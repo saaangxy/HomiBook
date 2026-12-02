@@ -78,20 +78,13 @@
 
 ## 📸 页面预览
 
-### 首页
-![首页](screenshots/home.png)
+<a href="screenshots/home.png"><img src="screenshots/home.png" alt="首页" width="400" /></a>
+<a href="screenshots/stats.png"><img src="screenshots/stats.png" alt="统计分析" width="400" /></a>
 
-### 统计分析
-![统计分析](screenshots/stats.png)
+<a href="screenshots/calendar.png"><img src="screenshots/calendar.png" alt="流水日历" width="400" /></a>
+<a href="screenshots/records.png"><img src="screenshots/records.png" alt="流水管理" width="400" /></a>
 
-### 流水日历
-![流水日历](screenshots/calendar.png)
-
-### 流水管理
-![流水管理](screenshots/records.png)
-
-### AI 记账助手
-![AI 记账助手](screenshots/ai-assistant.png)
+<a href="screenshots/ai-assistant.png"><img src="screenshots/ai-assistant.png" alt="AI 记账助手" width="400" /></a>
 
 ## 🛠 技术栈
 
@@ -259,6 +252,12 @@ IMAGE_REPO=ghcr.io/saaangxy/homibook docker compose up -d
 ## 📄 许可证
 
 本项目采用 MIT 许可证 - 详情请参阅 [LICENSE](LICENSE) 文件。
+
+## 💬 交流群
+
+有问题或建议，欢迎加入 QQ 交流群：
+
+[<img src="screenshots/qq-group-qrcode.jpg" alt="HomiBook QQ 交流群" width="240" />](screenshots/qq-group-qrcode.jpg)
 
 ## 🔗 相关链接
 
