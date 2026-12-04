@@ -337,8 +337,8 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
   if (isConfirmed) {
     return (
       <View style={{ marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <CheckCircle2 size={14} color="#22c55e" />
-        <Text style={{ fontSize: 11.5, color: '#22c55e' }}>已确认，等待导入...</Text>
+        <CheckCircle2 size={14} color={colors.income} />
+        <Text style={{ fontSize: 11.5, color: colors.income }}>已确认，等待导入...</Text>
       </View>
     );
   }
@@ -348,7 +348,7 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
       {/* 统计摘要 */}
       {stats && (
         <View style={{ flexDirection: 'row', gap: 4 }}>
-          {([['待处理', String(progress.pending), '#ef4444'], ['已映射', String(progress.mapped), '#22c55e'], ['将跳过', String(progress.willSkip), '#f59e0b']] as const).map(([label, val, color]) => (
+          {([['待处理', String(progress.pending), colors.expense], ['已映射', String(progress.mapped), colors.income], ['将跳过', String(progress.willSkip), colors.warning]] as const).map(([label, val, color]) => (
             <View key={label} style={{ flex: 1, backgroundColor: colors.card, borderRadius: 6, paddingHorizontal: 4, paddingVertical: 3, alignItems: 'center' }}>
               <Text style={{ fontSize: 9.5, color: colors.mutedForeground }}>{label}</Text>
               <Text style={{ fontSize: 11, fontWeight: '600', color }}>{val}</Text>
@@ -414,7 +414,7 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                       <Text style={{ flex: 1, fontSize: 11.5, fontWeight: '600' }} numberOfLines={1}>{ua.csvName}</Text>
                       {!res ? (
-                        <Text style={{ fontSize: 9.5, color: '#ef4444' }}>待选择</Text>
+                        <Text style={{ fontSize: 9.5, color: colors.expense }}>待选择</Text>
                       ) : res.isDefault ? (
                         <Text style={{ fontSize: 9.5, color: colors.mutedForeground }}>建议</Text>
                       ) : null}
@@ -482,7 +482,7 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
                           <Copy size={12} color={colors.mutedForeground} />
                         </Pressable>
                         <Pressable hitSlop={4} onPress={() => setCategoryRes((prev) => prev.filter((e) => e.id !== cr.id))} style={{ padding: 2 }}>
-                          <Trash2 size={12} color="#ef4444" />
+                          <Trash2 size={12} color={colors.expense} />
                         </Pressable>
                       </View>
                       <View style={{ flexDirection: 'row', gap: 6 }}>
@@ -565,20 +565,20 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
                 </Pressable>
               );
               return (
-                <View key={r.rowIndex} style={{ borderRadius: 10, borderWidth: 1, padding: 10, gap: 7, borderColor: resolved ? alpha('#22c55e', 0.3) : '#fb923c', backgroundColor: resolved ? alpha('#22c55e', 0.05) : alpha('#fb923c', 0.08) }}>
+                <View key={r.rowIndex} style={{ borderRadius: 10, borderWidth: 1, padding: 10, gap: 7, borderColor: resolved ? alpha(colors.income, 0.3) : colors.warning, backgroundColor: resolved ? alpha(colors.income, 0.05) : alpha(colors.warning, 0.08) }}>
                   {/* 第一行:金额 + 本地时间 + 状态徽标;第二行:账户/交易方/备注(原来全挤一行会被裁) */}
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                     <Text style={{ fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{(r.amount ?? 0).toFixed(2)}</Text>
                     <Text style={{ fontSize: 10.5, color: colors.mutedForeground }}>{formatLocalMinute(r.date)}</Text>
                     <View style={{ flex: 1 }} />
                     {resolved ? (
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: alpha('#22c55e', 0.15) }}>
-                        <CheckCircle2 size={10} color="#22c55e" />
-                        <Text style={{ fontSize: 9.5, fontWeight: '600', color: '#22c55e' }}>已设置</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: alpha(colors.income, 0.15) }}>
+                        <CheckCircle2 size={10} color={colors.income} />
+                        <Text style={{ fontSize: 9.5, fontWeight: '600', color: colors.income }}>已设置</Text>
                       </View>
                     ) : (
-                      <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: alpha('#fb923c', 0.18) }}>
-                        <Text style={{ fontSize: 9.5, fontWeight: '600', color: '#fb923c' }}>未设置</Text>
+                      <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: alpha(colors.warning, 0.18) }}>
+                        <Text style={{ fontSize: 9.5, fontWeight: '600', color: colors.warning }}>未设置</Text>
                       </View>
                     )}
                   </View>
@@ -606,7 +606,7 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
                   )}
                   {/* 账户没有可选项(无已有账户、无将新建账户):提示去上方账户映射配置 */}
                   {unrecAccountOptions.length === 0 ? (
-                    <Text style={{ fontSize: 10, color: '#fb923c' }}>
+                    <Text style={{ fontSize: 10, color: colors.warning }}>
                       请先在上方账户映射中为「{r.accountName || '该账户'}」配置账户
                     </Text>
                   ) : null}
@@ -619,8 +619,8 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
 
       {/* 操作栏 */}
       {confirmError ? (
-        <View style={{ borderRadius: 8, borderWidth: 1, borderColor: alpha('#ef4444', 0.4), backgroundColor: alpha('#ef4444', 0.08), padding: 8 }}>
-          <Text style={{ fontSize: 11, color: '#ef4444' }}>{confirmError}</Text>
+        <View style={{ borderRadius: 8, borderWidth: 1, borderColor: alpha(colors.expense, 0.4), backgroundColor: alpha(colors.expense, 0.08), padding: 8 }}>
+          <Text style={{ fontSize: 11, color: colors.expense }}>{confirmError}</Text>
         </View>
       ) : null}
       <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -694,7 +694,7 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
                         <Text style={{ fontSize: 10, color: colors.mutedForeground, paddingHorizontal: 4, paddingVertical: 4, fontWeight: '600' }}>{IMPORT_GROUP_HEADING[group] ?? group}</Text>
                         {items.map((d) => (
                           <Pressable key={d.code} onPress={() => { const p = picker; setCategoryRes((prev) => prev.map((e) => (e.id === p.key ? { ...e, targetCode: d.code } : e))); setPicker(null); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 6, paddingVertical: 12 }}>
-                            <CheckCircle2 size={14} color={categoryRes.find((e) => e.id === picker.key)?.targetCode === d.code ? '#22c55e' : 'transparent'} />
+                            <CheckCircle2 size={14} color={categoryRes.find((e) => e.id === picker.key)?.targetCode === d.code ? colors.income : 'transparent'} />
                             <Text style={{ fontSize: 14 }}>{d.label}</Text>
                           </Pressable>
                         ))}
@@ -709,7 +709,7 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
                 <ScrollView style={{ maxHeight: 340 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
                   {pickerOptions.map((o) => (
                     <Pressable key={o.value} onPress={() => onPickerSelect(o.value)} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 13 }}>
-                      <CheckCircle2 size={14} color={pickerValue === o.value ? '#22c55e' : 'transparent'} />
+                      <CheckCircle2 size={14} color={pickerValue === o.value ? colors.income : 'transparent'} />
                       <Text style={{ flex: 1, fontSize: 14 }} numberOfLines={2}>{o.label}</Text>
                     </Pressable>
                   ))}

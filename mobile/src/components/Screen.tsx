@@ -1,7 +1,6 @@
 import { type ReactNode } from 'react';
-import { View } from 'react-native';
+import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { KeyboardAvoidingView, Platform, RefreshControl, ScrollView } from 'react-native';
 import { useTheme, ThemeBackdrop } from '@/theme';
 
 interface ScreenProps {

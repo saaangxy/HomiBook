@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useIsFocused } from 'expo-router';
 import { ArrowUpRight, ArrowDownRight, ArrowLeftRight, SlidersHorizontal, X, Copy, Trash2, CopyMinus, FileUp, Download, Save, Share2, ChevronDown, ChevronUp, Undo2 } from 'lucide-react-native';
-import { useTheme, alpha, haptics } from '@/theme';
+import { useTheme, alpha, haptics, glassCardStyle } from '@/theme';
 import { useUIShell, usePageRefresh } from '@/components/chrome/chrome';
 import { useRecords } from '@/stores/records';
 import { fetchRecordsPaged, fetchSummary, batchOffset } from '@/services/records';
@@ -92,7 +92,7 @@ const DayCard = memo(function DayCard({ date, records, index, onClone, onDelete,
 // 流水管理:单行汇总条 + 高级筛选抽屉(FilterSheet) + 活跃条件胶囊 + 左滑克隆/删除 + 下拉刷新
 // 列表走后端分页(20 条/页);记一笔/编辑保存后由 RecordModal 触发静默重拉第一页
 export default function RecordsScreen() {
-  const { colors } = useTheme();
+  const { colors, palette } = useTheme();
   const { openRecord, currentLedger, importSheetOpen, closeImportSheet } = useUIShell();
   const bookId = currentLedger.id;
   const { accounts, categories, refresh, cloneRecord, deleteRecord } = useRecords();
@@ -400,7 +400,7 @@ export default function RecordsScreen() {
 
         {/* 汇总条:四项整合为一行,减少纵向空间占用 */}
         <FadeInView>
-          <View style={{ flexDirection: 'row', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 16, marginBottom: 16, overflow: 'hidden' }}>
+          <View style={[{ flexDirection: 'row', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 16, marginBottom: 16, overflow: 'hidden' }, glassCardStyle(palette)]}>
             {summaryCards.map(({ label, value, icon: Icon, color }, i) => (
               <View
                 key={label}

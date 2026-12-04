@@ -1,39 +1,56 @@
 import { View } from 'react-native';
 import { useRouter } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Check, ChevronLeft, MonitorSmartphone } from 'lucide-react-native';
-import { useTheme, haptics, paletteOrder, getPalette, type Palette } from '@/theme';
+import { useTheme, haptics, paletteOrder, getPalette, alpha, ThemeBackdrop, type Palette } from '@/theme';
 import { Screen } from '@/components/Screen';
 import { Text } from '@/components/ui/Text';
 import { FadeInView } from '@/components/FadeInView';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 
-/** 迷你账页预览:用目标主题自身配色/字体渲染,所见即所得 */
+/** 迷你账页预览:用目标主题自身配色/字体/底纹渲染,所见即所得 */
 function ThemePreview({ palette }: { palette: Palette }) {
   const c = palette.colors;
   const pillRadius = palette.radius.button === 999 ? 9 : 3;
+  const glass = !!palette.glass;
   return (
-    <View style={{ height: 92, borderRadius: 12, overflow: 'hidden', backgroundColor: c.background, padding: 10 }}>
-      <View
-        style={{
-          backgroundColor: c.card,
-          borderRadius: Math.min(palette.radius.card, 10),
-          padding: 8,
-          borderWidth: palette.cardStyle.borderWidth > 1 ? 1 : 0,
-          borderColor: c.border,
-        }}
-      >
-        <View style={{ width: '45%', height: 5, borderRadius: 3, backgroundColor: c.mutedForeground, opacity: 0.4 }} />
-        <Text
-          numberOfLines={1}
-          style={{ fontFamily: palette.fonts.numeric, color: c.foreground, fontSize: 17, fontWeight: '700', marginTop: 4 }}
+    <View style={{ height: 98, borderRadius: 12, overflow: 'hidden', backgroundColor: c.background }}>
+      {/* 主题底纹(与真实页面同一套 SVG 装饰) */}
+      <ThemeBackdrop palette={palette} />
+      <View style={{ flex: 1, padding: 10 }}>
+        <View
+          style={{
+            backgroundColor: glass ? alpha(c.card, 0.58) : c.card,
+            borderRadius: Math.min(palette.radius.card, 10),
+            padding: 8,
+            borderWidth: 1,
+            // 卡面材质随主题:霜玻璃白高光边 / 洛可可香槟金线 / 其余走主题边线
+            borderColor: glass
+              ? alpha('#ffffff', palette.mode === 'dark' ? 0.24 : 0.72)
+              : palette.id === 'rococo'
+                ? alpha(c.accent, 0.45)
+                : c.border,
+          }}
         >
-          ¥1,234.56
-        </Text>
-      </View>
-      <View style={{ flexDirection: 'row', gap: 6, marginTop: 8, alignItems: 'center' }}>
-        <View style={{ flex: 1, height: 16, borderRadius: pillRadius, backgroundColor: c.primary }} />
-        <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: c.income }} />
-        <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: c.expense }} />
+          <View style={{ width: '45%', height: 5, borderRadius: 3, backgroundColor: c.mutedForeground, opacity: 0.4 }} />
+          <Text
+            numberOfLines={1}
+            style={{ fontFamily: palette.fonts.numeric, color: c.foreground, fontSize: 17, fontWeight: '700', marginTop: 4 }}
+          >
+            ¥1,234.56
+          </Text>
+        </View>
+        <View style={{ flexDirection: 'row', gap: 6, marginTop: 8, alignItems: 'center' }}>
+          {/* 主按钮:展示主题渐变与圆角 */}
+          <LinearGradient
+            colors={c.gradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={{ flex: 1, height: 16, borderRadius: pillRadius }}
+          />
+          <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: c.income }} />
+          <View style={{ width: 16, height: 16, borderRadius: 8, backgroundColor: c.expense }} />
+        </View>
       </View>
     </View>
   );

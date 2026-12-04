@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { Pressable, ScrollView, TextInput, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Eye, EyeOff, KeyRound, Plus, Server as ServerIcon } from 'lucide-react-native';
-import { useTheme, haptics } from '@/theme';
+import { useTheme, haptics, inputTheme, glassCardStyle, ThemeBackdrop, alpha } from '@/theme';
 import { useAuth } from '@/stores/auth';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/ui/Button';
@@ -13,7 +13,7 @@ import { FadeInView } from '@/components/FadeInView';
 type LoginMode = 'password' | 'apikey';
 
 export default function LoginScreen() {
-  const { colors, fonts } = useTheme();
+  const { colors, fonts, palette } = useTheme();
   const { servers, currentServer, login, loginWithApiKey } = useAuth();
   const insets = useSafeAreaInsets();
 
@@ -79,11 +79,14 @@ export default function LoginScreen() {
     paddingVertical: 13,
     color: colors.foreground,
     fontSize: 15,
+    ...inputTheme(palette),
   };
 
   return (
     <View style={{ flex: 1 }}>
-      <LinearGradient colors={[colors.background, colors.muted]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, paddingTop: insets.top }}>
+      {/* 霜玻璃:壁纸打底,渐变改成半透明,让主题底纹透出来 */}
+      <ThemeBackdrop palette={palette} />
+      <LinearGradient colors={palette.glass ? [alpha(colors.background, 0.5), alpha(colors.muted, 0.3)] : [colors.background, colors.muted]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, paddingTop: insets.top }}>
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 20, paddingBottom: 100 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
           <FadeInView>
             {/* 品牌 */}
@@ -94,7 +97,7 @@ export default function LoginScreen() {
             </Text>
 
             {/* 登录卡片 */}
-            <View style={{ backgroundColor: colors.card, borderRadius: 24, padding: 24, borderWidth: 1, borderColor: colors.border, shadowColor: '#0f172a', shadowOpacity: 0.08, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 4 }}>
+            <View style={[{ backgroundColor: colors.card, borderRadius: 24, padding: 24, borderWidth: 1, borderColor: colors.border, shadowColor: '#0f172a', shadowOpacity: 0.08, shadowRadius: 20, shadowOffset: { width: 0, height: 10 }, elevation: 4 }, glassCardStyle(palette)]}>
               {/* 服务器选择 */}
               <Text variant="label">服务器</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 16 }} contentContainerStyle={{ gap: 8 }}>

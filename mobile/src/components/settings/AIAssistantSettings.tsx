@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, ScrollView, View } from 'react-native';
 import { Pencil, Plus, Trash2, Zap } from 'lucide-react-native';
-import { useTheme } from '@/theme';
+import { useTheme, glassCardStyle } from '@/theme';
 import { Text } from '@/components/ui/Text';
 import {
   aiAdminApi, type ProviderInfo, type ToolInfo, type UserProviderConfig,
@@ -27,12 +27,13 @@ const BOOL_OPTIONS = [
   { value: 'true', label: '开启' },
 ];
 
-const TEST_STATUS_COLOR: Record<string, string> = { pass: '#22c55e', fail: '#ef4444', untested: '#9ca3af' };
+const testStatusColor = (colors: ReturnType<typeof useTheme>['colors'], status: string) =>
+  status === 'pass' ? colors.income : status === 'fail' ? colors.expense : colors.mutedForeground;
 
 // AI 助手设置(所有用户可见:助手开关/模型槽位/模型配置/工具管理均为用户级;
 // 搜索引擎是服务端级设置,仅管理员可改 → 见下方 isAdmin 判断)
 export function AIAssistantSettings() {
-  const { colors } = useTheme();
+  const { colors, palette } = useTheme();
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
   const [loading, setLoading] = useState(true);
@@ -326,7 +327,7 @@ export function AIAssistantSettings() {
           <View style={{ gap: 8 }}>
             {configs.map((c) => (
               <View key={c.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 12 }}>
-                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: TEST_STATUS_COLOR[c.testStatus] ?? '#9ca3af' }} />
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: testStatusColor(colors, c.testStatus) }} />
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={{ fontSize: 13, fontWeight: '600' }} numberOfLines={1}>{c.name || providerLabel(c.provider)}</Text>
                   <Text variant="muted" style={{ fontSize: 11 }} numberOfLines={1}>
@@ -408,7 +409,7 @@ export function AIAssistantSettings() {
         <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 }} onPress={() => setFormOpen(false)}>
           <ScrollView keyboardShouldPersistTaps="handled">
-            <Pressable style={{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 12 }} onPress={() => {}}>
+            <Pressable style={[{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 12 }, glassCardStyle(palette)]} onPress={() => {}}>
               <Text style={{ fontSize: 16, fontWeight: '700' }}>{editing ? '编辑模型配置' : '新增模型配置'}</Text>
               <ErrorText msg={formError} />
               {testMsg && (

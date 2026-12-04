@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { BackHandler, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useTheme, alpha, haptics, sheetShadow } from '@/theme';
+import { useTheme, alpha, haptics, sheetShadow, glassSurfaceColor, inputTheme } from '@/theme';
 import { Text } from '@/components/ui/Text';
 import { Button } from '@/components/ui/Button';
 import { DatePicker } from '@/components/ui/DatePicker';
@@ -105,6 +105,7 @@ export function FilterSheet({ visible, initial, onApply, onClose }: FilterSheetP
     paddingVertical: 11,
     color: colors.foreground,
     fontSize: 14,
+    ...inputTheme(palette),
   };
 
   const appliedCount = countActiveFilters(draft);
@@ -141,9 +142,12 @@ export function FilterSheet({ visible, initial, onApply, onClose }: FilterSheetP
           style={[
             sheetShadow(palette),
             {
-              backgroundColor: colors.card,
+              backgroundColor: palette.glass ? glassSurfaceColor(palette, 'panel') : colors.card,
               borderTopLeftRadius: palette.radius.sheet,
               borderTopRightRadius: palette.radius.sheet,
+              overflow: 'hidden',
+              borderWidth: palette.glass ? StyleSheet.hairlineWidth : 0,
+              borderColor: palette.glass ? alpha('#ffffff', palette.mode === 'dark' ? 0.18 : 0.6) : 'transparent',
               paddingHorizontal: 20,
               paddingTop: 10,
               paddingBottom: Math.max(insets.bottom + 12, 24),
@@ -151,7 +155,7 @@ export function FilterSheet({ visible, initial, onApply, onClose }: FilterSheetP
             },
             sheetAnim,
           ]}
-        >
+        >
           <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: colors.muted, alignSelf: 'center', marginBottom: 10 }} />
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
             <Text style={{ fontSize: 17, fontWeight: '700' }}>筛选流水</Text>

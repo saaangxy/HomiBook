@@ -986,12 +986,12 @@ function CandidateRow({ candidate, previewRow, checked, onToggle, onOpenDetail, 
             {candidate.type === 'EXPENSE' ? '-' : candidate.type === 'INCOME' ? '+' : ''}{candidate.amount.toFixed(2)}
           </Text>
           {dup ? (
-            <View style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, backgroundColor: alpha('#f59e0b', 0.15) }}>
-              <Text style={{ fontSize: 10, color: '#f59e0b' }}>疑似重复</Text>
+            <View style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, backgroundColor: alpha(colors.warning, 0.15) }}>
+              <Text style={{ fontSize: 10, color: colors.warning }}>疑似重复</Text>
             </View>
           ) : needConfirm ? (
-            <View style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, backgroundColor: alpha('#f59e0b', 0.15) }}>
-              <Text style={{ fontSize: 10, color: '#f59e0b' }}>需确认</Text>
+            <View style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, backgroundColor: alpha(colors.warning, 0.15) }}>
+              <Text style={{ fontSize: 10, color: colors.warning }}>需确认</Text>
             </View>
           ) : null}
         </View>

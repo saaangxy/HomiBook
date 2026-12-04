@@ -145,7 +145,7 @@
 [data-theme="craft"] h2,
 [data-theme="craft"] [data-sidebar="sidebar"] span[class*="font-extrabold"],
 [data-theme="craft"] header span[class*="font-semibold"] {
-  font-family: "Amatic SC", "ZCOOL XiaoWei", cursive;
+  font-family: "Amatic SC", "ZCOOL KuaiLe", "Noto Serif SC", serif;
   font-weight: 700;
   letter-spacing: 0.02em;
 }
@@ -258,6 +258,54 @@
   z-index: 1;
 }
 
+/* ---- 按钮：手压橡胶章 + 错版油墨偏移 ---- */
+[data-theme="craft"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]) {
+  border-radius: 3px !important;
+  background-image: none !important;
+  background-color: hsl(15 50% 44%) !important;
+  border: 1px solid hsl(15 45% 33%) !important;
+  color: hsl(42 35% 96%) !important;
+  letter-spacing: 0.04em;
+  text-shadow: 0 1px 0 hsl(15 45% 30% / 0.45);
+  box-shadow:
+    2px 2px 0 hsl(15 45% 30% / 0.32),
+    inset 0 1px 0 hsl(0 0% 100% / 0.14) !important;
+  transition: transform 0.16s ease, box-shadow 0.16s ease;
+}
+
+[data-theme="craft"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):hover {
+  transform: translate(-1px, -1px);
+  box-shadow:
+    3px 3px 0 hsl(15 45% 30% / 0.38),
+    inset 0 1px 0 hsl(0 0% 100% / 0.18) !important;
+}
+
+[data-theme="craft"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):active {
+  transform: translate(1px, 1px);
+  box-shadow:
+    1px 1px 0 hsl(15 45% 30% / 0.3),
+    inset 0 2px 3px hsl(15 45% 26% / 0.35) !important;
+}
+
+/* 线框按钮：裁切纸条 */
+[data-theme="craft"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]) {
+  border-radius: 3px !important;
+  border: 1.5px dashed hsl(215 12% 62% / 0.85) !important;
+  background-color: hsl(42 32% 97% / 0.9) !important;
+  transition: border-color 0.16s ease, color 0.16s ease;
+}
+
+[data-theme="craft"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]):hover {
+  border-style: solid !important;
+  border-color: hsl(15 50% 44%) !important;
+  color: hsl(15 50% 40%) !important;
+}
+
+[data-theme="craft"] button[class*="ghost"]:hover {
+  background-color: hsl(15 50% 44% / 0.1) !important;
+  color: hsl(15 50% 40%) !important;
+}
+
 /* ---- 选中文字：复古蓝墨水色 ---- */
 [data-theme="craft"] ::selection {
   background: hsl(212 28% 38% / 0.2);
@@ -267,14 +315,15 @@
 /* ---- 橡皮章圆章 — 用于 badge/标签 ---- */
 [data-theme="craft"] [class*="badge"] {
   transform: rotate(-1.5deg);
-  border-radius: 50% !important;
+  border-radius: 999px !important;
   border: 2px solid hsl(0 45% 50% / 0.5) !important;
   background: transparent !important;
   color: hsl(0 45% 45%) !important;
-  font-family: "Amatic SC", cursive;
+  font-family: "Amatic SC", "ZCOOL KuaiLe", "Noto Serif SC", serif;
   font-weight: 700;
   letter-spacing: 0.05em;
-  padding: 4px 10px !important;
+  padding: 2px 12px !important;
+  white-space: nowrap;
   box-shadow: 0 0 0 1px hsl(0 45% 50% / 0.15);
 }
 
@@ -344,7 +393,7 @@
 
 /* 覆盖层面板标题：Amatic SC */
 [data-theme="craft"] .login-overlay-panel h2 {
-  font-family: "Amatic SC", "ZCOOL XiaoWei", cursive !important;
+  font-family: "Amatic SC", "ZCOOL KuaiLe", "Noto Serif SC", serif !important;
   font-weight: 700;
   font-size: 32px;
   letter-spacing: 0.03em;
@@ -352,7 +401,7 @@
 
 /* 覆盖层按钮：手绘圆角 */
 [data-theme="craft"] .login-overlay-panel button {
-  font-family: "Amatic SC", "ZCOOL XiaoWei", cursive !important;
+  font-family: "Amatic SC", "ZCOOL KuaiLe", "Noto Serif SC", serif !important;
   font-weight: 700;
   font-size: 16px !important;
   letter-spacing: 0.05em;
@@ -520,6 +569,7 @@
 /* ===== 卡片：打印纸票据（方角 + 穿孔边） ===== */
 [data-theme="telegram"] .card:not([role="dialog"]),
 [data-theme="telegram"] [class*="rounded-xl"][class*="border"]:not([role="dialog"]) {
+  position: relative;
   border-radius: 0 !important;
   border: 1.5px solid hsl(120 10% 72% / 0.7) !important;
   background-color: hsl(42 25% 95%) !important;
@@ -564,7 +614,7 @@
 }
 
 /* ===== 按钮：方括号终端风格 ===== */
-[data-theme="telegram"] button:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-toggle-btn]) {
+[data-theme="telegram"] button:where(:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-toggle-btn])) {
   border-radius: 0 !important;
   border: 2px solid hsl(120 10% 60%) !important;
   background: hsl(120 8% 16%) !important;
@@ -575,11 +625,17 @@
   font-size: 13px;
 }
 
-[data-theme="telegram"] button:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-toggle-btn]):hover {
+[data-theme="telegram"] button:where(:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-toggle-btn])):hover {
   background: hsl(120 28% 16%) !important;
   border-color: hsl(120 45% 48%) !important;
   color: hsl(120 75% 85%) !important;
   box-shadow: 0 0 12px hsl(120 45% 42% / 0.35);
+}
+
+/* 按下：键位下沉 */
+[data-theme="telegram"] button:where(:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-toggle-btn])):active {
+  transform: translateY(1px);
+  box-shadow: inset 0 0 10px hsl(120 45% 42% / 0.3);
 }
 
 /* Primary 按钮：绿屏强调 */
@@ -1031,6 +1087,7 @@
 /* ===== 卡片：种子纸信封内页 + 标本标签 ===== */
 [data-theme="botanical"] .card:not([role="dialog"]),
 [data-theme="botanical"] [class*="rounded-xl"][class*="border"]:not([role="dialog"]) {
+  position: relative;
   border: 1.5px solid hsl(40 20% 76% / 0.45) !important;
   border-radius: 2px !important;
   background-color: hsl(45 55% 97%) !important;
@@ -1090,7 +1147,7 @@
 }
 
 /* ===== 按钮：橄榄绿 3D 偏移阴影（参照按钮风格） ===== */
-[data-theme="botanical"] button:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-toggle-btn]) {
+[data-theme="botanical"] button:where(:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-toggle-btn])) {
   border-radius: 2px !important;
   border: none !important;
   background: hsl(95 25% 32%) !important;
@@ -1103,13 +1160,13 @@
   transition: all 0.2s ease;
 }
 
-[data-theme="botanical"] button:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-toggle-btn]):hover {
+[data-theme="botanical"] button:where(:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-toggle-btn])):hover {
   background: hsl(95 22% 24%) !important;
   box-shadow: 5px 5px 0 hsl(95 22% 22% / 0.35) !important;
   transform: translate(-1px, -1px);
 }
 
-[data-theme="botanical"] button:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-toggle-btn]):active {
+[data-theme="botanical"] button:where(:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-toggle-btn])):active {
   box-shadow: 1px 1px 0 hsl(95 22% 22% / 0.3) !important;
   transform: translate(2px, 2px);
   transition: all 0.05s ease;
@@ -1549,6 +1606,7 @@
 /* ===== 卡片：白底 + 粗黑线边框（零圆角） ===== */
 [data-theme="mondrian"] .card:not([role="dialog"]),
 [data-theme="mondrian"] [class*="rounded-xl"][class*="border"]:not([role="dialog"]) {
+  position: relative;
   border: 3px solid hsl(0 0% 10%) !important;
   border-radius: 0 !important;
   background-color: hsl(0 0% 100%) !important;
@@ -1587,7 +1645,7 @@
 }
 
 /* ===== 按钮：黑底白字 + 偏移阴影 + hover 变红 ===== */
-[data-theme="mondrian"] button:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-calendar-cell]):not([data-toggle-btn]) {
+[data-theme="mondrian"] button:where(:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-calendar-cell]):not([data-toggle-btn])) {
   border-radius: 0 !important;
   border: 2px solid hsl(0 0% 10%) !important;
   background: hsl(0 0% 10%) !important;
@@ -1600,14 +1658,14 @@
   transition: all 0.2s ease;
 }
 
-[data-theme="mondrian"] button:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-calendar-cell]):not([data-toggle-btn]):hover {
+[data-theme="mondrian"] button:where(:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-calendar-cell]):not([data-toggle-btn])):hover {
   background: hsl(355 78% 56%) !important;
   border-color: hsl(355 78% 56%) !important;
   box-shadow: 6px 6px 0 hsla(355, 78%, 56%, 0.25) !important;
   transform: translate(-1px, -1px);
 }
 
-[data-theme="mondrian"] button:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-calendar-cell]):not([data-toggle-btn]):active {
+[data-theme="mondrian"] button:where(:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-calendar-cell]):not([data-toggle-btn])):active {
   box-shadow: 2px 2px 0 hsla(0, 0%, 10%, 0.2) !important;
   transform: translate(2px, 2px);
   transition: all 0.05s ease;
@@ -1641,7 +1699,7 @@
 }
 
 /* Outline 按钮 */
-[data-theme="mondrian"] button[class*="outline"] {
+[data-theme="mondrian"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]) {
   background: hsl(0 0% 100%) !important;
   border: 2px solid hsl(0 0% 10%) !important;
   color: hsl(0 0% 10%) !important;
@@ -1996,7 +2054,7 @@
   box-shadow:
     0 8px 32px hsl(289 14% 22% / 0.1),
     inset 0 1px 0 hsl(0 0% 100% / 0.9) !important;
-  transform: translateY(-1px);
+  transform: scale(1.02);
 }
 
 /* ===== 按钮：草莓糖按钮 ===== */
@@ -2038,12 +2096,12 @@
 }
 
 /* outline 按钮 */
-[data-theme="candy"] button[class*="outline"] {
+[data-theme="candy"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]) {
   border-radius: 50px !important;
   border-color: hsl(160 38% 75% / 0.5) !important;
 }
 
-[data-theme="candy"] button[class*="outline"]:hover {
+[data-theme="candy"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]):hover {
   background: hsl(160 38% 75% / 0.15) !important;
   border-color: hsl(160 38% 75%) !important;
 }
@@ -2293,18 +2351,6 @@
 
 [data-theme="candy"] .card {
 	position: relative;
-	transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-}
-
-[data-theme="candy"] .card:hover {
-	transform: translateY(-2px);
-	animation: gummy-wobble 0.6s ease;
-}
-
-@keyframes gummy-wobble {
-	0%, 100% { transform: translateY(-2px); }
-	25% { transform: translateY(-2px) scale(1.015); }
-	75% { transform: translateY(1px) scale(0.99); }
 }
 
 /* ===== 表格行悬停糖果色 ===== */
@@ -2336,6 +2382,1597 @@
 	pointer-events: none;
 	z-index: 1;
 	animation: candy-shine 3s ease-in-out infinite;
+}
+
+/* ===== 动效降级：既有主题在减少动态时只保留颜色反馈 =====
+   关键帧末态均为可见状态（opacity 1 / translate 0），压到一次极短播放不会隐藏内容 */
+@media (prefers-reduced-motion: reduce) {
+  [data-theme="telegram"] *,
+  [data-theme="telegram"] *::before,
+  [data-theme="telegram"] *::after,
+  [data-theme="botanical"] *,
+  [data-theme="botanical"] *::before,
+  [data-theme="botanical"] *::after,
+  [data-theme="mondrian"] *,
+  [data-theme="mondrian"] *::before,
+  [data-theme="mondrian"] *::after,
+  [data-theme="candy"] *,
+  [data-theme="candy"] *::before,
+  [data-theme="candy"] *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  [data-theme="craft"] .card:hover,
+  [data-theme="telegram"] .card:hover,
+  [data-theme="botanical"] .card:hover,
+  [data-theme="mondrian"] .card:hover,
+  [data-theme="candy"] .card:hover,
+  [data-theme="craft"] button:hover,
+  [data-theme="telegram"] button:hover,
+  [data-theme="botanical"] button:hover,
+  [data-theme="mondrian"] button:hover,
+  [data-theme="candy"] button:hover {
+    transform: none !important;
+  }
+}
+
+/* ---- 蕾丝洛可可：象牙奶油纸 + 香槟金双描边 + 藕粉缎带 + 四角花饰 ---- */
+[data-theme="rococo"] {
+  --theme-font: "Cormorant Garamond", "Noto Serif SC", "Songti SC", "STSong", serif;
+}
+
+/* ===== 标题：Playfair Display 高对比衬线 ===== */
+[data-theme="rococo"] h1,
+[data-theme="rococo"] h2,
+[data-theme="rococo"] h3,
+[data-theme="rococo"] [data-sidebar="sidebar"] span[class*="font-extrabold"],
+[data-theme="rococo"] header span[class*="font-semibold"] {
+  font-family: "Playfair Display", "Noto Serif SC", "Songti SC", serif;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+}
+
+/* ===== 底纹：奶油纸 + 金粉圆点网格 + 斜向纸纤维 ===== */
+[data-theme="rococo"] body {
+  background-color: hsl(var(--background));
+  background-image:
+    radial-gradient(ellipse at 8% 0%, hsl(38 65% 85% / 0.4) 0%, transparent 40%),
+    radial-gradient(ellipse at 94% 100%, hsl(345 45% 85% / 0.2) 0%, transparent 42%),
+    radial-gradient(circle, hsl(38 42% 58% / 0.13) 0.9px, transparent 1.3px),
+    repeating-linear-gradient(52deg, hsl(38 30% 70% / 0.05) 0 1px, transparent 1px 10px);
+  background-size: 100% 100%, 100% 100%, 24px 24px, auto;
+  background-attachment: fixed;
+}
+
+/* ===== 主内容区：奶油纸页 ===== */
+[data-theme="rococo"] main {
+  background-color: hsl(40 52% 99% / 0.5);
+  box-shadow:
+    inset 1px 0 0 hsl(38 42% 76% / 0.35),
+    inset -1px 0 0 hsl(38 42% 76% / 0.35);
+}
+
+/* ===== 页眉：金线 + 下沿蕾丝牙边 ===== */
+[data-theme="rococo"] header {
+  border-bottom: 1px solid hsl(38 40% 78% / 0.9) !important;
+  background-image: radial-gradient(
+    circle at 50% 100%,
+    hsl(38 55% 93%) 0 5px,
+    hsl(38 42% 74% / 0.9) 5px 5.7px,
+    transparent 5.8px
+  );
+  background-size: 12px 6px;
+  background-position: 0 100%;
+  background-repeat: repeat-x;
+  box-shadow: inset 0 1px 0 hsl(40 60% 97% / 0.9);
+}
+
+/* ===== 侧边栏：藕紫丝绒 + 金线内框 ===== */
+[data-theme="rococo"] [data-sidebar="sidebar"] {
+  background-color: hsl(var(--sidebar-background)) !important;
+  background-image:
+    radial-gradient(ellipse at 25% 10%, hsl(344 35% 62% / 0.18) 0%, transparent 55%),
+    radial-gradient(ellipse at 75% 92%, hsl(332 25% 12% / 0.45) 0%, transparent 55%),
+    radial-gradient(circle, hsl(38 55% 72% / 0.07) 0.9px, transparent 1.3px);
+  background-size: 100% 100%, 100% 100%, 18px 18px;
+  border-right: 1px solid hsl(38 45% 60% / 0.4) !important;
+  box-shadow:
+    inset -1px 0 0 hsl(38 45% 62% / 0.2),
+    6px 0 26px hsl(332 20% 15% / 0.22) !important;
+}
+
+[data-theme="rococo"] [data-sidebar="sidebar"]::after {
+  content: '';
+  position: absolute;
+  inset: 10px;
+  border: 1px solid hsl(38 45% 66% / 0.26);
+  border-radius: 3px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* ===== 卡片：金线双描边 + 对角花饰 ===== */
+[data-theme="rococo"] [class~="bg-card"][class~="border"]:not([role="dialog"]) {
+  position: relative;
+}
+
+[data-theme="rococo"] [class~="bg-card"][class~="border"]:not([role="dialog"]),
+[data-theme="rococo"] [class*="rounded-xl"][class*="border"]:not([role="dialog"]) {
+  border: 1px solid hsl(38 38% 76% / 0.9) !important;
+  border-radius: 14px !important;
+  background-color: hsl(40 56% 99% / 0.92) !important;
+  box-shadow:
+    inset 0 0 0 3px hsl(40 56% 99%),
+    inset 0 0 0 4px hsl(38 45% 79% / 0.55),
+    0 2px 10px hsl(330 22% 32% / 0.05) !important;
+  transition: box-shadow 0.3s ease, transform 0.3s ease;
+}
+
+[data-theme="rococo"] [class~="bg-card"][class~="border"]:not([role="dialog"]):hover {
+  box-shadow:
+    inset 0 0 0 3px hsl(40 56% 99%),
+    inset 0 0 0 4px hsl(38 46% 66% / 0.85),
+    0 6px 20px hsl(330 22% 32% / 0.09) !important;
+  transform: translateY(-1px);
+}
+
+[data-theme="rococo"] [class~="bg-card"][class~="border"]:not([role="dialog"])::before,
+[data-theme="rococo"] [class~="bg-card"][class~="border"]:not([role="dialog"])::after {
+  content: '❧';
+  position: absolute;
+  font-size: 11px;
+  line-height: 1;
+  color: hsl(38 46% 60% / 0.6);
+  pointer-events: none;
+  z-index: 2;
+}
+
+[data-theme="rococo"] [class~="bg-card"][class~="border"]:not([role="dialog"])::before {
+  top: 5px;
+  left: 8px;
+}
+
+[data-theme="rococo"] [class~="bg-card"][class~="border"]:not([role="dialog"])::after {
+  bottom: 5px;
+  right: 8px;
+  transform: rotate(180deg);
+}
+
+/* ===== 按钮：藕粉缎带 + 悬停光泽扫过 ===== */
+[data-theme="rococo"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]) {
+  position: relative;
+  overflow: hidden;
+  background-image: linear-gradient(
+    180deg,
+    hsl(345 55% 67%) 0%,
+    hsl(344 46% 55%) 52%,
+    hsl(342 44% 49%) 100%
+  ) !important;
+  color: hsl(40 56% 99%) !important;
+  border: 1px solid hsl(342 38% 45% / 0.55) !important;
+  border-radius: 999px !important;
+  letter-spacing: 0.02em;
+  box-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / 0.5),
+    inset 0 -1px 0 hsl(342 40% 35% / 0.3),
+    0 3px 10px hsl(344 45% 45% / 0.22) !important;
+  transition: box-shadow 0.25s ease, transform 0.25s ease;
+}
+
+[data-theme="rococo"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"])::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    105deg,
+    transparent 36%,
+    hsl(0 0% 100% / 0.42) 50%,
+    transparent 64%
+  );
+  transform: translateX(-130%);
+  pointer-events: none;
+}
+
+[data-theme="rococo"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):hover {
+  box-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / 0.6),
+    inset 0 -1px 0 hsl(342 40% 35% / 0.3),
+    0 6px 18px hsl(344 45% 45% / 0.32) !important;
+  transform: translateY(-1px);
+}
+
+[data-theme="rococo"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):hover::after {
+  animation: rococo-sheen 0.75s ease;
+}
+
+@keyframes rococo-sheen {
+  from { transform: translateX(-130%); }
+  to { transform: translateX(130%); }
+}
+
+[data-theme="rococo"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):active {
+  transform: translateY(0) scale(0.98);
+}
+
+/* outline / ghost：细金线按钮 */
+[data-theme="rococo"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]) {
+  border-radius: 999px !important;
+  border-color: hsl(38 40% 76%) !important;
+  background-color: hsl(40 54% 99% / 0.75) !important;
+  box-shadow: inset 0 0 0 2px hsl(38 48% 88% / 0.7);
+}
+
+[data-theme="rococo"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]):hover {
+  border-color: hsl(38 46% 64%) !important;
+  background-color: hsl(38 50% 94%) !important;
+  color: hsl(344 42% 44%) !important;
+}
+
+[data-theme="rococo"] button[class*="ghost"]:hover {
+  background-color: hsl(344 45% 62% / 0.12) !important;
+  color: hsl(344 42% 44%) !important;
+}
+
+/* ===== 输入框：奶油圆角 + 金线聚焦 ===== */
+[data-theme="rococo"] input:not([type="checkbox"]):not([type="radio"]),
+[data-theme="rococo"] textarea,
+[data-theme="rococo"] select {
+  border-radius: 10px !important;
+  border: 1px solid hsl(38 36% 79%) !important;
+  background-color: hsl(40 54% 99%) !important;
+  box-shadow: inset 0 1px 2px hsl(330 20% 40% / 0.05);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+[data-theme="rococo"] input:not([type="checkbox"]):not([type="radio"]):focus,
+[data-theme="rococo"] textarea:focus,
+[data-theme="rococo"] select:focus {
+  border-color: hsl(38 46% 62%) !important;
+  box-shadow: 0 0 0 3px hsl(38 50% 70% / 0.25);
+}
+
+/* ===== Badge：虚线花边小标签 ===== */
+[data-theme="rococo"] [class*="badge"],
+[data-theme="rococo"] [class~="rounded-full"][class~="border"][class~="px-2.5"] {
+  border-radius: 999px !important;
+  border: 1px dashed hsl(38 45% 62% / 0.75) !important;
+  background-color: hsl(40 54% 99% / 0.9) !important;
+  color: hsl(344 42% 44%) !important;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+/* ===== 标签页 / 分割线 / 表格 ===== */
+[data-theme="rococo"] [role="tab"][data-state="active"] {
+  color: hsl(344 42% 44%) !important;
+  box-shadow: inset 0 -1.5px 0 hsl(344 42% 55%);
+}
+
+[data-theme="rococo"] hr {
+  border: none;
+  height: 1px;
+  background-image: linear-gradient(
+    90deg,
+    transparent,
+    hsl(38 42% 66% / 0.9) 12%,
+    hsl(38 42% 66% / 0.9) 88%,
+    transparent
+  );
+}
+
+[data-theme="rococo"] th {
+  border-bottom: 1px solid hsl(38 40% 74% / 0.8);
+  color: hsl(330 10% 40%);
+  letter-spacing: 0.03em;
+}
+
+[data-theme="rococo"] td {
+  border-bottom: 1px solid hsl(38 30% 84% / 0.55);
+}
+
+[data-theme="rococo"] tbody tr:hover {
+  background-color: hsl(38 50% 96% / 0.7) !important;
+}
+
+/* ===== 弹窗 / 菜单：金框卡片 ===== */
+[data-theme="rococo"] [role="dialog"],
+[data-theme="rococo"] [role="alertdialog"],
+[data-theme="rococo"] [role="menu"],
+[data-theme="rococo"] [role="listbox"] {
+  background-color: hsl(40 56% 99%) !important;
+  color: hsl(330 12% 21%) !important;
+  border: 1px solid hsl(38 40% 76%) !important;
+  border-radius: 16px !important;
+  box-shadow:
+    inset 0 0 0 3px hsl(40 56% 99%),
+    inset 0 0 0 4px hsl(38 45% 80% / 0.5),
+    0 20px 48px -16px hsl(330 25% 25% / 0.25) !important;
+}
+
+/* ===== 选中文字 / 滚动条 ===== */
+[data-theme="rococo"] ::selection {
+  background: hsl(344 45% 62% / 0.22);
+  color: hsl(330 14% 18%);
+}
+
+[data-theme="rococo"] ::-webkit-scrollbar-thumb {
+  background: hsl(38 30% 78%);
+  border-radius: 3px;
+}
+
+[data-theme="rococo"] ::-webkit-scrollbar-thumb:hover {
+  background: hsl(38 34% 66%);
+}
+
+/* ===== 登录页：丝绒面板 + 金框卡片 ===== */
+[data-theme="rococo"] .login-bg-orb {
+  background-color: hsl(344 40% 62% / 0.08) !important;
+}
+
+[data-theme="rococo"] .login-bg-accent {
+  background: radial-gradient(ellipse, hsl(38 50% 70% / 0.1) 0%, transparent 70%) !important;
+}
+
+[data-theme="rococo"] .login-card {
+  border: 1px solid hsl(38 40% 76%) !important;
+  border-radius: 18px !important;
+  box-shadow:
+    inset 0 0 0 4px hsl(40 56% 99%),
+    inset 0 0 0 5px hsl(38 45% 80% / 0.55),
+    0 25px 50px -12px hsl(330 25% 30% / 0.18) !important;
+}
+
+[data-theme="rococo"] .login-overlay {
+  background-color: hsl(332 18% 26%) !important;
+  background-image:
+    radial-gradient(ellipse at 28% 18%, hsl(344 35% 65% / 0.22) 0%, transparent 55%),
+    radial-gradient(circle, hsl(38 55% 72% / 0.06) 0.9px, transparent 1.3px) !important;
+  background-size: 100% 100%, 18px 18px !important;
+}
+
+[data-theme="rococo"] .login-overlay-container::after {
+  content: '';
+  position: absolute;
+  inset: 12px;
+  border: 1px solid hsl(38 45% 66% / 0.3);
+  border-radius: 20px;
+  pointer-events: none;
+  z-index: 101;
+}
+
+[data-theme="rococo"] .login-overlay-panel h2 {
+  font-family: "Playfair Display", "Noto Serif SC", serif !important;
+  letter-spacing: 0.02em;
+}
+
+[data-theme="rococo"] .login-overlay-panel button {
+  border-radius: 999px !important;
+  font-family: "Cormorant Garamond", "Noto Serif SC", serif !important;
+  font-size: 15px !important;
+  letter-spacing: 0.06em;
+}
+
+/* ---- 和风茶室：和纸 + 青海波 + 朱印按钮 + 墨线双框 ---- */
+[data-theme="washi"] {
+  --theme-font: "Cormorant Garamond", "Noto Serif SC", "Songti SC", "STSong", serif;
+}
+
+/* ===== 标题：小薇宋体 ===== */
+[data-theme="washi"] h1,
+[data-theme="washi"] h2,
+[data-theme="washi"] [data-sidebar="sidebar"] span[class*="font-extrabold"],
+[data-theme="washi"] header span[class*="font-semibold"] {
+  font-family: "Cormorant Garamond", "Noto Serif SC", "Songti SC", serif;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+/* ===== 底纹：和纸 + 青海波 + 顶部柔光 ===== */
+[data-theme="washi"] body {
+  background-color: hsl(var(--background));
+  background-image:
+    radial-gradient(
+      circle at 50% 100%,
+      transparent 0 9px,
+      hsl(6 40% 52% / 0.07) 9px 10px,
+      transparent 10px 19px,
+      hsl(30 25% 55% / 0.06) 19px 20px,
+      transparent 20px
+    ),
+    radial-gradient(
+      circle at 50% 100%,
+      transparent 0 9px,
+      hsl(6 40% 52% / 0.07) 9px 10px,
+      transparent 10px 19px,
+      hsl(30 25% 55% / 0.06) 19px 20px,
+      transparent 20px
+    ),
+    radial-gradient(ellipse at 10% 0%, hsl(40 45% 99% / 0.8) 0%, transparent 45%);
+  background-size: 40px 20px, 40px 20px, 100% 100%;
+  background-position: 0 0, 20px 10px, 0 0;
+  background-attachment: fixed;
+}
+
+/* ===== 主内容区：两层和纸 ===== */
+[data-theme="washi"] main {
+  background-color: hsl(40 32% 95% / 0.6);
+  box-shadow:
+    inset 1px 0 0 hsl(30 18% 68% / 0.35),
+    inset -1px 0 0 hsl(30 18% 68% / 0.35);
+}
+
+/* ===== 页眉：墨线 + 内衬淡带 ===== */
+[data-theme="washi"] header {
+  border-bottom: 1px solid hsl(30 18% 62% / 0.7) !important;
+  background-image: linear-gradient(180deg, hsl(40 40% 98% / 0.9), hsl(40 28% 92% / 0.75));
+  box-shadow: inset 0 -3px 0 hsl(40 30% 88% / 0.8);
+}
+
+/* ===== 侧边栏：墨绿漆面 + 麻叶网纹 + 朱色边线 ===== */
+[data-theme="washi"] [data-sidebar="sidebar"] {
+  background-color: hsl(var(--sidebar-background)) !important;
+  background-image:
+    linear-gradient(180deg, hsl(160 14% 24% / 0.85) 0%, transparent 30%),
+    repeating-linear-gradient(45deg, transparent 0 7px, hsl(160 10% 26% / 0.5) 7px 8px),
+    repeating-linear-gradient(-45deg, transparent 0 7px, hsl(160 10% 24% / 0.35) 7px 8px);
+  border-right: 1px solid hsl(6 40% 38% / 0.5) !important;
+  box-shadow:
+    inset -3px 0 0 hsl(6 50% 40% / 0.22),
+    5px 0 20px hsl(160 15% 10% / 0.18) !important;
+}
+
+/* ===== 卡片：墨线双框 + 朱色装裱边 ===== */
+[data-theme="washi"] [class~="bg-card"][class~="border"]:not([role="dialog"]),
+[data-theme="washi"] [class*="rounded-xl"][class*="border"]:not([role="dialog"]) {
+  border: 1px solid hsl(30 18% 70%) !important;
+  border-radius: 6px !important;
+  background-color: hsl(40 34% 97%) !important;
+  background-image: linear-gradient(90deg, hsl(6 52% 46% / 0.8) 0 3px, transparent 3px);
+  box-shadow:
+    inset 0 0 0 4px hsl(40 34% 97%),
+    inset 0 0 0 5px hsl(30 20% 78% / 0.7),
+    0 1px 4px hsl(25 20% 30% / 0.05) !important;
+  transition: box-shadow 0.3s ease;
+}
+
+[data-theme="washi"] [class~="bg-card"][class~="border"]:not([role="dialog"]):hover {
+  box-shadow:
+    inset 0 0 0 4px hsl(40 34% 97%),
+    inset 0 0 0 5px hsl(30 22% 68% / 0.85),
+    0 4px 14px hsl(25 20% 30% / 0.08) !important;
+}
+
+/* ===== 按钮：朱印红 + 墨边下沉 ===== */
+[data-theme="washi"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]) {
+  background-image: linear-gradient(180deg, hsl(6 62% 54%) 0%, hsl(6 58% 46%) 100%) !important;
+  color: hsl(40 40% 97%) !important;
+  border: 1px solid hsl(6 45% 34%) !important;
+  border-radius: 4px !important;
+  letter-spacing: 0.06em;
+  box-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / 0.16),
+    0 2px 0 hsl(6 45% 30% / 0.3) !important;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+[data-theme="washi"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):hover {
+  transform: translateY(-1px);
+  box-shadow:
+    inset 0 1px 0 hsl(0 0% 100% / 0.2),
+    0 3px 0 hsl(6 45% 30% / 0.3),
+    0 6px 14px hsl(6 45% 30% / 0.18) !important;
+}
+
+[data-theme="washi"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):active {
+  transform: translateY(1px);
+  box-shadow:
+    inset 0 2px 4px hsl(6 45% 26% / 0.4),
+    0 1px 0 hsl(6 45% 30% / 0.25) !important;
+}
+
+[data-theme="washi"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]) {
+  border-radius: 4px !important;
+  border-color: hsl(30 20% 66%) !important;
+  background-color: hsl(40 36% 97% / 0.8) !important;
+}
+
+[data-theme="washi"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]):hover {
+  border-color: hsl(6 50% 46%) !important;
+  color: hsl(6 55% 42%) !important;
+}
+
+[data-theme="washi"] button[class*="ghost"]:hover {
+  background-color: hsl(6 50% 46% / 0.08) !important;
+  color: hsl(6 55% 42%) !important;
+}
+
+/* ===== 输入框：和纸底 + 墨色下框 ===== */
+[data-theme="washi"] input:not([type="checkbox"]):not([type="radio"]),
+[data-theme="washi"] textarea,
+[data-theme="washi"] select {
+  border-radius: 4px !important;
+  border: 1px solid hsl(30 18% 74%) !important;
+  border-bottom: 2px solid hsl(25 20% 55% / 0.55) !important;
+  background-color: hsl(40 36% 98%) !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+[data-theme="washi"] input:not([type="checkbox"]):not([type="radio"]):focus,
+[data-theme="washi"] textarea:focus,
+[data-theme="washi"] select:focus {
+  border-bottom-color: hsl(6 58% 47%) !important;
+  box-shadow: 0 2px 0 hsl(6 58% 47% / 0.18);
+}
+
+/* ===== Badge：朱印小方章 ===== */
+[data-theme="washi"] [class*="badge"],
+[data-theme="washi"] [class~="rounded-full"][class~="border"][class~="px-2.5"] {
+  border-radius: 3px !important;
+  border: 1px solid hsl(6 55% 46% / 0.6) !important;
+  background-color: hsl(6 55% 46% / 0.06) !important;
+  color: hsl(6 55% 40%) !important;
+  font-family: "Noto Serif SC", "Songti SC", serif;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  padding: 2px 8px !important;
+  white-space: nowrap;
+}
+
+/* ===== 标签页 / 分割线 / 表格 ===== */
+[data-theme="washi"] [role="tab"][data-state="active"] {
+  color: hsl(6 55% 42%) !important;
+  box-shadow: inset 0 -2px 0 hsl(6 55% 46%);
+}
+
+[data-theme="washi"] hr {
+  border: none;
+  height: 1px;
+  background-image: repeating-linear-gradient(90deg, hsl(6 55% 46% / 0.55) 0 4px, transparent 4px 8px);
+}
+
+[data-theme="washi"] th {
+  border-bottom: 1px solid hsl(30 20% 62% / 0.7);
+  letter-spacing: 0.06em;
+}
+
+[data-theme="washi"] td {
+  border-bottom: 1px solid hsl(30 16% 80% / 0.6);
+}
+
+[data-theme="washi"] tbody tr:hover {
+  background-color: hsl(40 30% 94% / 0.9) !important;
+}
+
+/* ===== 弹窗 / 菜单：和纸墨框 ===== */
+[data-theme="washi"] [role="dialog"],
+[data-theme="washi"] [role="alertdialog"],
+[data-theme="washi"] [role="menu"],
+[data-theme="washi"] [role="listbox"] {
+  background-color: hsl(40 34% 97%) !important;
+  color: hsl(25 14% 19%) !important;
+  border: 1px solid hsl(30 18% 66%) !important;
+  border-radius: 8px !important;
+  box-shadow:
+    inset 0 0 0 4px hsl(40 34% 97%),
+    inset 0 0 0 5px hsl(30 20% 80% / 0.7),
+    0 18px 44px -16px hsl(25 30% 20% / 0.28) !important;
+}
+
+/* ===== 选中文字 / 滚动条 ===== */
+[data-theme="washi"] ::selection {
+  background: hsl(6 55% 46% / 0.2);
+  color: hsl(25 14% 16%);
+}
+
+[data-theme="washi"] ::-webkit-scrollbar-thumb {
+  background: hsl(30 16% 68%);
+  border-radius: 2px;
+}
+
+[data-theme="washi"] ::-webkit-scrollbar-thumb:hover {
+  background: hsl(6 30% 55%);
+}
+
+/* ===== 登录页：和纸卡片 + 朱印 ===== */
+[data-theme="washi"] .login-bg-orb {
+  background-color: hsl(6 40% 52% / 0.07) !important;
+}
+
+[data-theme="washi"] .login-bg-accent {
+  background: radial-gradient(ellipse, hsl(100 25% 40% / 0.06) 0%, transparent 70%) !important;
+}
+
+[data-theme="washi"] .login-card {
+  position: relative;
+  border: 1px solid hsl(30 18% 64%) !important;
+  border-radius: 8px !important;
+  box-shadow:
+    inset 0 0 0 5px hsl(40 36% 98%),
+    inset 0 0 0 6px hsl(30 20% 78% / 0.8),
+    0 22px 46px -14px hsl(25 30% 22% / 0.2) !important;
+}
+
+[data-theme="washi"] .login-card::after {
+  content: '家';
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  font-family: "Noto Serif SC", "Songti SC", serif;
+  font-size: 16px;
+  line-height: 1;
+  color: hsl(40 40% 97%);
+  background-color: hsl(6 55% 46%);
+  border-radius: 3px;
+  box-shadow: inset 0 0 0 1px hsl(40 40% 97% / 0.5);
+  transform: rotate(-5deg);
+  pointer-events: none;
+}
+
+[data-theme="washi"] .login-overlay {
+  background-color: hsl(160 12% 19%) !important;
+  background-image:
+    linear-gradient(180deg, hsl(160 14% 24% / 0.85) 0%, transparent 45%),
+    repeating-linear-gradient(45deg, transparent 0 7px, hsl(160 10% 26% / 0.5) 7px 8px),
+    repeating-linear-gradient(-45deg, transparent 0 7px, hsl(160 10% 24% / 0.35) 7px 8px) !important;
+}
+
+[data-theme="washi"] .login-overlay-container::after {
+  content: '';
+  position: absolute;
+  inset: 12px;
+  border: 1px solid hsl(40 30% 80% / 0.22);
+  border-radius: 20px;
+  pointer-events: none;
+  z-index: 101;
+}
+
+[data-theme="washi"] .login-overlay-panel h2 {
+  font-family: "Cormorant Garamond", "Noto Serif SC", serif !important;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+[data-theme="washi"] .login-overlay-panel button {
+  border-radius: 4px !important;
+  letter-spacing: 0.08em;
+}
+
+/* ---- 黑金账簿：墨黑漆面 + 金丝双描边 + 金箔渐变按钮 ---- */
+[data-theme="noir"] {
+  --theme-font: "Cormorant Garamond", "Noto Serif SC", "Songti SC", "STSong", serif;
+}
+
+/* ===== 标题：Playfair Display ===== */
+[data-theme="noir"] h1,
+[data-theme="noir"] h2,
+[data-theme="noir"] h3,
+[data-theme="noir"] [data-sidebar="sidebar"] span[class*="font-extrabold"],
+[data-theme="noir"] header span[class*="font-semibold"] {
+  font-family: "Playfair Display", "Noto Serif SC", "Songti SC", serif;
+  font-weight: 600;
+  letter-spacing: 0.015em;
+}
+
+/* ===== 底纹：漆面 + 顶部金光 + 细斜纹 ===== */
+[data-theme="noir"] body {
+  background-color: hsl(var(--background));
+  background-image:
+    radial-gradient(ellipse at 50% -12%, hsl(38 45% 42% / 0.16) 0%, transparent 55%),
+    radial-gradient(ellipse at 100% 105%, hsl(38 40% 32% / 0.1) 0%, transparent 45%),
+    repeating-linear-gradient(135deg, hsl(0 0% 100% / 0.012) 0 1px, transparent 1px 4px);
+  background-size: 100% 100%, 100% 100%, auto;
+  background-attachment: fixed;
+}
+
+/* ===== 主内容区 ===== */
+[data-theme="noir"] main {
+  background-color: hsl(220 9% 9% / 0.55);
+  box-shadow:
+    inset 1px 0 0 hsl(38 25% 26% / 0.35),
+    inset -1px 0 0 hsl(38 25% 26% / 0.35);
+}
+
+/* ===== 页眉：金线 + 顶部微光 ===== */
+[data-theme="noir"] header {
+  border-bottom: 1px solid hsl(38 28% 28% / 0.8) !important;
+  background-image: linear-gradient(180deg, hsl(38 40% 30% / 0.12), transparent);
+  box-shadow: inset 0 1px 0 hsl(38 45% 45% / 0.18);
+}
+
+/* ===== 侧边栏：漆面 + 金线内框 ===== */
+[data-theme="noir"] [data-sidebar="sidebar"] {
+  background-color: hsl(var(--sidebar-background)) !important;
+  background-image:
+    radial-gradient(ellipse at 30% 6%, hsl(38 40% 38% / 0.16) 0%, transparent 55%),
+    repeating-linear-gradient(90deg, hsl(0 0% 100% / 0.012) 0 1px, transparent 1px 6px);
+  border-right: 1px solid hsl(38 28% 24% / 0.8) !important;
+  box-shadow:
+    inset -1px 0 0 hsl(38 40% 40% / 0.2),
+    6px 0 28px hsl(0 0% 0% / 0.45) !important;
+}
+
+[data-theme="noir"] [data-sidebar="sidebar"]::after {
+  content: '';
+  position: absolute;
+  inset: 10px;
+  border: 1px solid hsl(38 35% 45% / 0.18);
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* ===== 卡片：金丝双描边 + 角饰 + 悬停点亮 ===== */
+[data-theme="noir"] [class~="bg-card"][class~="border"]:not([role="dialog"]) {
+  position: relative;
+}
+
+[data-theme="noir"] [class~="bg-card"][class~="border"]:not([role="dialog"]),
+[data-theme="noir"] [class*="rounded-xl"][class*="border"]:not([role="dialog"]) {
+  border: 1px solid hsl(40 12% 22% / 0.9) !important;
+  border-radius: 10px !important;
+  background-color: hsl(220 8% 11%) !important;
+  background-image: linear-gradient(160deg, hsl(38 30% 30% / 0.06) 0%, transparent 45%);
+  box-shadow:
+    inset 0 0 0 2px hsl(220 8% 11%),
+    inset 0 0 0 3px hsl(40 12% 23% / 0.6),
+    0 10px 26px hsl(0 0% 0% / 0.35) !important;
+  transition: box-shadow 0.3s ease, transform 0.3s ease;
+}
+
+[data-theme="noir"] [class~="bg-card"][class~="border"]:not([role="dialog"]):hover {
+  box-shadow:
+    inset 0 0 0 2px hsl(220 8% 11%),
+    inset 0 0 0 3px hsl(38 32% 38% / 0.55),
+    0 12px 30px hsl(0 0% 0% / 0.45),
+    0 0 20px hsl(38 40% 40% / 0.12) !important;
+  transform: translateY(-1px);
+}
+
+[data-theme="noir"] [class~="bg-card"][class~="border"]:not([role="dialog"])::before,
+[data-theme="noir"] [class~="bg-card"][class~="border"]:not([role="dialog"])::after {
+  content: '❖';
+  position: absolute;
+  font-size: 9px;
+  line-height: 1;
+  color: hsl(38 40% 46% / 0.5);
+  pointer-events: none;
+  z-index: 2;
+}
+
+[data-theme="noir"] [class~="bg-card"][class~="border"]:not([role="dialog"])::before {
+  top: 6px;
+  left: 8px;
+}
+
+[data-theme="noir"] [class~="bg-card"][class~="border"]:not([role="dialog"])::after {
+  bottom: 6px;
+  right: 8px;
+}
+
+/* ===== 按钮：金箔渐变 + 悬停金光 ===== */
+[data-theme="noir"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]) {
+  background-image: linear-gradient(
+    180deg,
+    hsl(40 58% 64%) 0%,
+    hsl(36 50% 50%) 55%,
+    hsl(34 46% 44%) 100%
+  ) !important;
+  color: hsl(220 12% 8%) !important;
+  border: 1px solid hsl(38 45% 36%) !important;
+  border-radius: 6px !important;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  box-shadow:
+    inset 0 1px 0 hsl(45 70% 86% / 0.55),
+    0 3px 12px hsl(38 50% 40% / 0.22) !important;
+  transition: box-shadow 0.25s ease, transform 0.25s ease;
+}
+
+[data-theme="noir"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):hover {
+  box-shadow:
+    inset 0 1px 0 hsl(45 70% 88% / 0.65),
+    0 6px 18px hsl(0 0% 0% / 0.4),
+    0 0 20px hsl(38 50% 50% / 0.3) !important;
+  transform: translateY(-1px);
+}
+
+[data-theme="noir"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):active {
+  transform: translateY(0) scale(0.98);
+}
+
+[data-theme="noir"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]) {
+  border-radius: 6px !important;
+  border-color: hsl(38 25% 30%) !important;
+  background-color: hsl(220 8% 11% / 0.6) !important;
+}
+
+[data-theme="noir"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]):hover {
+  border-color: hsl(38 40% 44%) !important;
+  color: hsl(38 45% 70%) !important;
+}
+
+[data-theme="noir"] button[class*="ghost"]:hover {
+  background-color: hsl(38 40% 45% / 0.12) !important;
+  color: hsl(38 45% 72%) !important;
+}
+
+/* ===== 输入框：暗槽 + 金色聚焦 ===== */
+[data-theme="noir"] input:not([type="checkbox"]):not([type="radio"]),
+[data-theme="noir"] textarea,
+[data-theme="noir"] select {
+  border-radius: 6px !important;
+  border: 1px solid hsl(40 12% 22%) !important;
+  background-color: hsl(220 8% 10%) !important;
+  box-shadow: inset 0 1px 3px hsl(0 0% 0% / 0.4);
+  transition: border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+[data-theme="noir"] input:not([type="checkbox"]):not([type="radio"]):focus,
+[data-theme="noir"] textarea:focus,
+[data-theme="noir"] select:focus {
+  border-color: hsl(38 40% 45%) !important;
+  box-shadow: 0 0 0 3px hsl(38 45% 45% / 0.18);
+}
+
+/* ===== Badge：金线小签 ===== */
+[data-theme="noir"] [class*="badge"],
+[data-theme="noir"] [class~="rounded-full"][class~="border"][class~="px-2.5"] {
+  border-radius: 999px !important;
+  border: 1px solid hsl(38 32% 34%) !important;
+  background-color: hsl(38 40% 45% / 0.1) !important;
+  color: hsl(38 45% 72%) !important;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+
+/* ===== 标签页 / 分割线 / 表格 ===== */
+[data-theme="noir"] [role="tab"][data-state="active"] {
+  color: hsl(38 45% 72%) !important;
+  box-shadow: inset 0 -1.5px 0 hsl(38 45% 55%);
+}
+
+[data-theme="noir"] hr {
+  border: none;
+  height: 1px;
+  background-image: linear-gradient(
+    90deg,
+    transparent,
+    hsl(38 30% 40% / 0.8) 12%,
+    hsl(38 30% 40% / 0.8) 88%,
+    transparent
+  );
+}
+
+[data-theme="noir"] th {
+  border-bottom: 1px solid hsl(38 25% 26% / 0.8);
+  color: hsl(40 12% 62%);
+  letter-spacing: 0.04em;
+}
+
+[data-theme="noir"] td {
+  border-bottom: 1px solid hsl(40 8% 18% / 0.9);
+}
+
+[data-theme="noir"] tbody tr:hover {
+  background-color: hsl(38 40% 45% / 0.06) !important;
+}
+
+/* ===== 弹窗 / 菜单：金框漆面 ===== */
+[data-theme="noir"] [role="dialog"],
+[data-theme="noir"] [role="alertdialog"],
+[data-theme="noir"] [role="menu"],
+[data-theme="noir"] [role="listbox"] {
+  background-color: hsl(220 8% 12%) !important;
+  color: hsl(40 18% 90%) !important;
+  border: 1px solid hsl(38 28% 30%) !important;
+  border-radius: 10px !important;
+  box-shadow:
+    inset 0 0 0 2px hsl(220 8% 12%),
+    inset 0 0 0 3px hsl(38 30% 38% / 0.45),
+    0 24px 52px -18px hsl(0 0% 0% / 0.7) !important;
+}
+
+/* ===== 选中文字 / 滚动条 ===== */
+[data-theme="noir"] ::selection {
+  background: hsl(38 45% 55% / 0.28);
+  color: hsl(40 20% 95%);
+}
+
+[data-theme="noir"] ::-webkit-scrollbar-thumb {
+  background: hsl(38 18% 28%);
+  border-radius: 3px;
+}
+
+[data-theme="noir"] ::-webkit-scrollbar-thumb:hover {
+  background: hsl(38 30% 42%);
+}
+
+/* ===== 登录页：漆面金框 ===== */
+[data-theme="noir"] .login-bg-orb {
+  background-color: hsl(38 40% 42% / 0.07) !important;
+}
+
+[data-theme="noir"] .login-bg-accent {
+  background: radial-gradient(ellipse, hsl(38 40% 40% / 0.08) 0%, transparent 70%) !important;
+}
+
+[data-theme="noir"] .login-card {
+  border: 1px solid hsl(38 28% 30%) !important;
+  border-radius: 12px !important;
+  box-shadow:
+    inset 0 0 0 3px hsl(220 8% 12%),
+    inset 0 0 0 4px hsl(38 30% 38% / 0.5),
+    0 30px 60px -20px hsl(0 0% 0% / 0.8) !important;
+}
+
+[data-theme="noir"] .login-overlay {
+  background-color: hsl(220 11% 6%) !important;
+  background-image:
+    radial-gradient(ellipse at 30% 15%, hsl(38 40% 40% / 0.18) 0%, transparent 55%),
+    repeating-linear-gradient(90deg, hsl(0 0% 100% / 0.012) 0 1px, transparent 1px 6px) !important;
+}
+
+[data-theme="noir"] .login-overlay-container::after {
+  content: '';
+  position: absolute;
+  inset: 12px;
+  border: 1px solid hsl(38 35% 45% / 0.22);
+  border-radius: 20px;
+  pointer-events: none;
+  z-index: 101;
+}
+
+[data-theme="noir"] .login-overlay-panel h2 {
+  font-family: "Playfair Display", "Noto Serif SC", serif !important;
+  letter-spacing: 0.02em;
+}
+
+[data-theme="noir"] .login-overlay-panel button {
+  border-radius: 6px !important;
+  letter-spacing: 0.04em;
+}
+
+/* ---- 霜玻璃：五色柔光壁纸 + 三档亚克力材质 + 胶囊按钮 + 分段控件 ---- */
+[data-theme="frost"] {
+  --theme-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --radius: 1.1rem;
+}
+
+/* ===== 标题：系统字体，收紧字距 ===== */
+[data-theme="frost"] h1,
+[data-theme="frost"] h2,
+[data-theme="frost"] h3,
+[data-theme="frost"] [data-sidebar="sidebar"] span[class*="font-extrabold"],
+[data-theme="frost"] header span[class*="font-semibold"] {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei", sans-serif;
+  letter-spacing: -0.015em;
+}
+
+/* ===== 壁纸：五点彩色柔光 + 顶部提亮 + 底部压暗 ===== */
+[data-theme="frost"] body {
+  background-color: hsl(var(--background));
+  background-image:
+    radial-gradient(72% 56% at 2% -6%, hsl(203 100% 74% / 0.9) 0%, transparent 62%),
+    radial-gradient(60% 50% at 106% 0%, hsl(332 100% 86% / 0.78) 0%, transparent 64%),
+    radial-gradient(66% 54% at 98% 98%, hsl(163 72% 76% / 0.78) 0%, transparent 64%),
+    radial-gradient(54% 46% at -6% 104%, hsl(43 100% 78% / 0.74) 0%, transparent 64%),
+    radial-gradient(90% 52% at 46% -14%, hsl(205 100% 90% / 0.8) 0%, transparent 66%),
+    radial-gradient(46% 40% at 52% 52%, hsl(190 100% 90% / 0.34) 0%, transparent 72%),
+    linear-gradient(180deg, hsl(0 0% 100% / 0.32) 0%, hsl(210 40% 98% / 0.08) 34%, hsl(215 30% 92% / 0.3) 100%);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  background-attachment: fixed;
+}
+
+/* ===== 外壳：导航栏玻璃（更厚的一档：模糊 26 + 饱和 200%） ===== */
+[data-theme="frost"] header {
+  background-color: rgba(255, 255, 255, 0.52) !important;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.52) 0%, rgba(255, 255, 255, 0.2) 100%);
+  -webkit-backdrop-filter: blur(26px) saturate(200%);
+  backdrop-filter: blur(26px) saturate(200%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.62) !important;
+  box-shadow:
+    0 1px 0 rgba(15, 23, 42, 0.05),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* ===== 侧边栏：同样的厚玻璃 + 蓝色胶囊选中项 ===== */
+[data-theme="frost"] [data-sidebar="sidebar"] {
+  background-color: rgba(255, 255, 255, 0.4) !important;
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.48) 0%,
+    rgba(255, 255, 255, 0.18) 55%,
+    rgba(255, 255, 255, 0.34) 100%
+  );
+  -webkit-backdrop-filter: blur(28px) saturate(200%);
+  backdrop-filter: blur(28px) saturate(200%);
+  border-right: 1px solid rgba(255, 255, 255, 0.62) !important;
+  box-shadow:
+    1px 0 0 rgba(15, 23, 42, 0.05),
+    14px 0 40px rgba(15, 23, 42, 0.07) !important;
+}
+
+[data-theme="frost"] [data-sidebar="sidebar"] [data-active="true"] {
+  background-color: hsl(211 100% 50% / 0.14) !important;
+  border-radius: 10px !important;
+  color: hsl(211 95% 38%) !important;
+  box-shadow: inset 0 0 0 1px hsl(211 100% 50% / 0.1);
+}
+
+/* ===== 主内容区：几乎不放纱，让壁纸颜色走进来 ===== */
+[data-theme="frost"] main {
+  background-color: rgba(255, 255, 255, 0.03);
+}
+
+/* ===== 卡片：亚克力板材（模糊 + 纵向白色渐变 + 双层投影） ===== */
+[data-theme="frost"] .card:not([role="dialog"]),
+[data-theme="frost"] [class*="rounded-xl"][class*="border"]:not([role="dialog"]) {
+  border: 1px solid rgba(255, 255, 255, 0.72) !important;
+  border-radius: 18px !important;
+  background-color: rgba(255, 255, 255, 0.36) !important;
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.32) 0%,
+    rgba(255, 255, 255, 0.04) 55%,
+    rgba(255, 255, 255, 0.18) 100%
+  );
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  backdrop-filter: blur(20px) saturate(180%);
+  box-shadow:
+    0 18px 40px -18px rgba(15, 23, 42, 0.28),
+    0 4px 10px -6px rgba(15, 23, 42, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95) !important;
+  transition: background-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
+}
+
+[data-theme="frost"] .card:not([role="dialog"]):hover,
+[data-theme="frost"] [class*="rounded-xl"][class*="border"]:not([role="dialog"]):hover {
+  background-color: rgba(255, 255, 255, 0.5) !important;
+  box-shadow:
+    0 24px 50px -20px rgba(15, 23, 42, 0.32),
+    0 6px 14px -8px rgba(15, 23, 42, 0.16),
+    inset 0 1px 0 #fff !important;
+  transform: translateY(-1px);
+}
+
+/* ===== 主按钮：系统蓝渐变 + 彩色投影，按下回弹 ===== */
+[data-theme="frost"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]) {
+  border-radius: 980px !important;
+  background-color: #0071e3 !important;
+  background-image: linear-gradient(180deg, #0a84ff 0%, #0071e3 100%) !important;
+  border: 1px solid rgba(0, 60, 130, 0.22) !important;
+  color: #fff !important;
+  letter-spacing: -0.005em;
+  box-shadow:
+    0 6px 16px -6px rgba(0, 122, 255, 0.55),
+    0 1px 2px rgba(15, 23, 42, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.34) !important;
+  transition: filter 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+}
+
+[data-theme="frost"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):hover {
+  filter: brightness(1.07);
+  box-shadow:
+    0 10px 24px -8px rgba(0, 122, 255, 0.6),
+    0 1px 2px rgba(15, 23, 42, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.38) !important;
+}
+
+[data-theme="frost"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):active {
+  transform: scale(0.97);
+  filter: brightness(0.94);
+}
+
+[data-theme="frost"] :is(button, a):is([class~="bg-[hsl(var(--destructive))]"]) {
+  border-radius: 980px !important;
+}
+
+/* 次级按钮：玻璃胶囊（半透明白 + 白色 hairline） */
+[data-theme="frost"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]) {
+  border-radius: 980px !important;
+  border-color: rgba(255, 255, 255, 0.78) !important;
+  background-color: rgba(255, 255, 255, 0.55) !important;
+  color: hsl(222 30% 20%) !important;
+  box-shadow:
+    0 1px 2px rgba(15, 23, 42, 0.06),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+[data-theme="frost"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]):hover {
+  background-color: rgba(255, 255, 255, 0.85) !important;
+  border-color: #fff !important;
+}
+
+[data-theme="frost"] button[class*="ghost"]:hover {
+  background-color: rgba(15, 23, 42, 0.05) !important;
+}
+
+/* ===== 输入框：半透明白槽 + 蓝色聚焦环 ===== */
+[data-theme="frost"] input:not([type="checkbox"]):not([type="radio"]),
+[data-theme="frost"] textarea,
+[data-theme="frost"] select {
+  border-radius: 12px !important;
+  border: 1px solid rgba(255, 255, 255, 0.75) !important;
+  background-color: rgba(255, 255, 255, 0.6) !important;
+  box-shadow:
+    inset 0 1px 2px rgba(15, 23, 42, 0.05),
+    0 1px 0 rgba(255, 255, 255, 0.6);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+
+[data-theme="frost"] input:not([type="checkbox"]):not([type="radio"]):focus,
+[data-theme="frost"] textarea:focus,
+[data-theme="frost"] select:focus {
+  border-color: hsl(211 100% 50% / 0.5) !important;
+  background-color: #fff !important;
+  box-shadow:
+    0 0 0 3.5px hsl(211 100% 50% / 0.16),
+    inset 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+/* ===== 标签页：iOS 分段控件（选中丸两层小阴影） ===== */
+[data-theme="frost"] [role="tablist"] {
+  background-color: rgba(118, 118, 128, 0.16) !important;
+  border-radius: 12px !important;
+  padding: 3px !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+}
+
+[data-theme="frost"] [role="tab"] {
+  border-radius: 9px !important;
+  border: none !important;
+  padding: 5px 14px !important;
+  color: hsl(215 16% 40%) !important;
+  transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+[data-theme="frost"] [role="tab"][data-state="active"] {
+  background-color: #fff !important;
+  color: hsl(222 30% 14%) !important;
+  box-shadow:
+    0 3px 8px rgba(15, 23, 42, 0.12),
+    0 3px 1px rgba(15, 23, 42, 0.04) !important;
+}
+
+/* ===== 徽章：胶囊 + 细投影（保留各变体底色） ===== */
+[data-theme="frost"] [class*="badge"],
+[data-theme="frost"] [class~="rounded-full"][class~="border"][class~="px-2.5"] {
+  border-radius: 999px !important;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+/* ===== 表格 / 分割线：hairline ===== */
+[data-theme="frost"] th {
+  border-bottom: 1px solid rgba(15, 23, 42, 0.07);
+  color: hsl(215 16% 40%);
+  font-weight: 600;
+}
+
+[data-theme="frost"] td {
+  border-bottom: 1px solid rgba(15, 23, 42, 0.055);
+}
+
+[data-theme="frost"] tbody tr:hover {
+  background-color: rgba(255, 255, 255, 0.45) !important;
+}
+
+[data-theme="frost"] hr {
+  border: none;
+  height: 1px;
+  background-color: rgba(15, 23, 42, 0.07);
+}
+
+/* ===== 弹窗 / 菜单：最厚一档玻璃（模糊 34） ===== */
+[data-theme="frost"] [role="dialog"],
+[data-theme="frost"] [role="alertdialog"],
+[data-theme="frost"] [role="menu"],
+[data-theme="frost"] [role="listbox"] {
+  background-color: rgba(250, 251, 253, 0.72) !important;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.5) 0%, rgba(255, 255, 255, 0.12) 100%);
+  -webkit-backdrop-filter: blur(34px) saturate(200%);
+  backdrop-filter: blur(34px) saturate(200%);
+  border: 1px solid rgba(255, 255, 255, 0.8) !important;
+  border-radius: 22px !important;
+  color: hsl(222 30% 16%) !important;
+  box-shadow:
+    0 40px 90px -30px rgba(15, 23, 42, 0.45),
+    0 8px 20px -12px rgba(15, 23, 42, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 1) !important;
+}
+
+/* ===== 选中文字 / 滚动条 ===== */
+[data-theme="frost"] ::selection {
+  background: hsl(211 100% 50% / 0.2);
+  color: hsl(222 22% 16%);
+}
+
+[data-theme="frost"] ::-webkit-scrollbar-thumb {
+  background: rgba(15, 23, 42, 0.18);
+  border-radius: 3px;
+}
+
+[data-theme="frost"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(15, 23, 42, 0.3);
+}
+
+/* 登录页容器默认用内联 background 盖住壁纸，让毛玻璃透出壁纸色 */
+[data-theme="frost"] .login-page,
+[data-theme="frost-dark"] .login-page {
+  background: transparent !important;
+}
+
+/* ===== 登录页：玻璃卡片 + 品牌蓝磨砂面板 ===== */
+[data-theme="frost"] .login-bg-orb,
+[data-theme="frost"] .login-bg-accent {
+  display: none !important;
+}
+
+[data-theme="frost"] .login-card {
+  border-radius: 26px !important;
+  border: 1px solid rgba(255, 255, 255, 0.8) !important;
+  background-color: rgba(255, 255, 255, 0.6) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(200%);
+  backdrop-filter: blur(30px) saturate(200%);
+  box-shadow:
+    0 44px 90px -34px rgba(15, 23, 42, 0.38),
+    inset 0 1px 0 #fff !important;
+}
+
+[data-theme="frost"] .login-overlay {
+  background-color: transparent !important;
+  background-image: linear-gradient(160deg, hsl(211 100% 48% / 0.94) 0%, hsl(203 100% 34% / 0.94) 100%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+[data-theme="frost"] .login-overlay-panel h2 {
+  letter-spacing: -0.015em;
+}
+
+[data-theme="frost"] .login-overlay-panel button {
+  border-radius: 980px !important;
+}
+
+/* ---- 夜间霜玻璃：深海军蓝壁纸 + 同结构的三档材质 ---- */
+[data-theme="frost-dark"] {
+  --theme-font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --radius: 1.1rem;
+}
+
+[data-theme="frost-dark"] h1,
+[data-theme="frost-dark"] h2,
+[data-theme="frost-dark"] h3,
+[data-theme="frost-dark"] [data-sidebar="sidebar"] span[class*="font-extrabold"],
+[data-theme="frost-dark"] header span[class*="font-semibold"] {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", "Microsoft YaHei", sans-serif;
+  letter-spacing: -0.015em;
+}
+
+[data-theme="frost-dark"] body {
+  background-color: hsl(var(--background));
+  background-image:
+    radial-gradient(72% 56% at 0% -8%, hsl(214 92% 40% / 0.78) 0%, transparent 62%),
+    radial-gradient(60% 50% at 104% -2%, hsl(190 82% 30% / 0.62) 0%, transparent 64%),
+    radial-gradient(66% 54% at 100% 100%, hsl(28 68% 34% / 0.4) 0%, transparent 64%),
+    radial-gradient(54% 46% at -6% 104%, hsl(226 78% 30% / 0.66) 0%, transparent 64%),
+    linear-gradient(180deg, hsl(220 30% 14% / 0.25) 0%, hsl(220 30% 6% / 0.7) 100%);
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  background-attachment: fixed;
+}
+
+[data-theme="frost-dark"] header {
+  background-color: rgba(28, 30, 34, 0.52) !important;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.07) 0%, rgba(255, 255, 255, 0) 100%);
+  -webkit-backdrop-filter: blur(26px) saturate(180%);
+  backdrop-filter: blur(26px) saturate(180%);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09) !important;
+  box-shadow:
+    0 1px 0 rgba(0, 0, 0, 0.4),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.05);
+}
+
+[data-theme="frost-dark"] [data-sidebar="sidebar"] {
+  background-color: rgba(24, 26, 30, 0.5) !important;
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.06) 0%,
+    rgba(255, 255, 255, 0.01) 55%,
+    rgba(255, 255, 255, 0.04) 100%
+  );
+  -webkit-backdrop-filter: blur(28px) saturate(170%);
+  backdrop-filter: blur(28px) saturate(170%);
+  border-right: 1px solid rgba(255, 255, 255, 0.08) !important;
+  box-shadow:
+    1px 0 0 rgba(0, 0, 0, 0.35),
+    14px 0 40px rgba(0, 0, 0, 0.4) !important;
+}
+
+[data-theme="frost-dark"] [data-sidebar="sidebar"] [data-active="true"] {
+  background-color: hsl(211 100% 58% / 0.22) !important;
+  border-radius: 10px !important;
+  color: hsl(211 100% 82%) !important;
+  box-shadow: inset 0 0 0 1px hsl(211 100% 62% / 0.16);
+}
+
+[data-theme="frost-dark"] main {
+  background-color: rgba(255, 255, 255, 0.015);
+}
+
+[data-theme="frost-dark"] .card:not([role="dialog"]),
+[data-theme="frost-dark"] [class*="rounded-xl"][class*="border"]:not([role="dialog"]) {
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  border-radius: 18px !important;
+  background-color: rgba(28, 28, 30, 0.62) !important;
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.09) 0%,
+    rgba(255, 255, 255, 0.02) 55%,
+    rgba(255, 255, 255, 0.05) 100%
+  );
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  backdrop-filter: blur(20px) saturate(160%);
+  box-shadow:
+    0 20px 44px -20px rgba(0, 0, 0, 0.8),
+    0 4px 10px -6px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+  transition: background-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
+}
+
+[data-theme="frost-dark"] .card:not([role="dialog"]):hover,
+[data-theme="frost-dark"] [class*="rounded-xl"][class*="border"]:not([role="dialog"]):hover {
+  background-color: rgba(38, 38, 41, 0.72) !important;
+  box-shadow:
+    0 26px 56px -22px rgba(0, 0, 0, 0.85),
+    0 6px 14px -8px rgba(0, 0, 0, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14) !important;
+  transform: translateY(-1px);
+}
+
+[data-theme="frost-dark"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]) {
+  border-radius: 980px !important;
+  background-color: #0a84ff !important;
+  background-image: linear-gradient(180deg, #3aa0ff 0%, #0a84ff 100%) !important;
+  border: 1px solid rgba(120, 190, 255, 0.3) !important;
+  color: #fff !important;
+  letter-spacing: -0.005em;
+  box-shadow:
+    0 6px 18px -6px rgba(10, 132, 255, 0.55),
+    0 1px 2px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28) !important;
+  transition: filter 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+}
+
+[data-theme="frost-dark"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):hover {
+  filter: brightness(1.1);
+  box-shadow:
+    0 10px 26px -8px rgba(10, 132, 255, 0.65),
+    0 1px 2px rgba(0, 0, 0, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
+}
+
+[data-theme="frost-dark"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):active {
+  transform: scale(0.97);
+  filter: brightness(0.94);
+}
+
+[data-theme="frost-dark"] :is(button, a):is([class~="bg-[hsl(var(--destructive))]"]) {
+  border-radius: 980px !important;
+}
+
+[data-theme="frost-dark"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]) {
+  border-radius: 980px !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  background-color: rgba(255, 255, 255, 0.08) !important;
+  color: hsl(210 20% 92%) !important;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08) !important;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+[data-theme="frost-dark"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]):hover {
+  background-color: rgba(255, 255, 255, 0.14) !important;
+  border-color: rgba(255, 255, 255, 0.22) !important;
+}
+
+[data-theme="frost-dark"] button[class*="ghost"]:hover {
+  background-color: rgba(255, 255, 255, 0.08) !important;
+}
+
+[data-theme="frost-dark"] input:not([type="checkbox"]):not([type="radio"]),
+[data-theme="frost-dark"] textarea,
+[data-theme="frost-dark"] select {
+  border-radius: 12px !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+  background-color: rgba(255, 255, 255, 0.06) !important;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+}
+
+[data-theme="frost-dark"] input:not([type="checkbox"]):not([type="radio"]):focus,
+[data-theme="frost-dark"] textarea:focus,
+[data-theme="frost-dark"] select:focus {
+  border-color: hsl(211 100% 62% / 0.55) !important;
+  background-color: rgba(255, 255, 255, 0.11) !important;
+  box-shadow: 0 0 0 3.5px hsl(211 100% 62% / 0.22);
+}
+
+[data-theme="frost-dark"] [role="tablist"] {
+  background-color: rgba(118, 118, 128, 0.28) !important;
+  border-radius: 12px !important;
+  padding: 3px !important;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+[data-theme="frost-dark"] [role="tab"] {
+  border-radius: 9px !important;
+  border: none !important;
+  padding: 5px 14px !important;
+  color: hsl(215 12% 72%) !important;
+  transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
+}
+
+[data-theme="frost-dark"] [role="tab"][data-state="active"] {
+  background-color: rgba(255, 255, 255, 0.18) !important;
+  color: hsl(210 20% 98%) !important;
+  box-shadow:
+    0 3px 8px rgba(0, 0, 0, 0.45),
+    0 3px 1px rgba(0, 0, 0, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12) !important;
+}
+
+[data-theme="frost-dark"] [class*="badge"],
+[data-theme="frost-dark"] [class~="rounded-full"][class~="border"][class~="px-2.5"] {
+  border-radius: 999px !important;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+[data-theme="frost-dark"] th {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+  color: hsl(215 12% 70%);
+  font-weight: 600;
+}
+
+[data-theme="frost-dark"] td {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+[data-theme="frost-dark"] tbody tr:hover {
+  background-color: rgba(255, 255, 255, 0.05) !important;
+}
+
+[data-theme="frost-dark"] hr {
+  border: none;
+  height: 1px;
+  background-color: rgba(255, 255, 255, 0.09);
+}
+
+[data-theme="frost-dark"] [role="dialog"],
+[data-theme="frost-dark"] [role="alertdialog"],
+[data-theme="frost-dark"] [role="menu"],
+[data-theme="frost-dark"] [role="listbox"] {
+  background-color: rgba(32, 34, 38, 0.76) !important;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.08) 0%, rgba(255, 255, 255, 0.01) 100%);
+  -webkit-backdrop-filter: blur(34px) saturate(170%);
+  backdrop-filter: blur(34px) saturate(170%);
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  border-radius: 22px !important;
+  color: hsl(210 20% 96%) !important;
+  box-shadow:
+    0 40px 90px -30px rgba(0, 0, 0, 0.85),
+    0 8px 20px -12px rgba(0, 0, 0, 0.5),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+}
+
+[data-theme="frost-dark"] ::selection {
+  background: hsl(211 100% 58% / 0.32);
+  color: hsl(210 20% 98%);
+}
+
+[data-theme="frost-dark"] ::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 3px;
+}
+
+[data-theme="frost-dark"] ::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.32);
+}
+
+[data-theme="frost-dark"] .login-bg-orb,
+[data-theme="frost-dark"] .login-bg-accent {
+  display: none !important;
+}
+
+[data-theme="frost-dark"] .login-card {
+  border-radius: 26px !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+  background-color: rgba(28, 30, 34, 0.62) !important;
+  -webkit-backdrop-filter: blur(30px) saturate(170%);
+  backdrop-filter: blur(30px) saturate(170%);
+  box-shadow:
+    0 44px 90px -34px rgba(0, 0, 0, 0.9),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1) !important;
+}
+
+[data-theme="frost-dark"] .login-overlay {
+  background-color: transparent !important;
+  background-image: linear-gradient(160deg, hsl(214 90% 40% / 0.9) 0%, hsl(200 92% 24% / 0.92) 100%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(150%);
+  backdrop-filter: blur(18px) saturate(150%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+[data-theme="frost-dark"] .login-overlay-panel h2 {
+  letter-spacing: -0.015em;
+}
+
+[data-theme="frost-dark"] .login-overlay-panel button {
+  border-radius: 980px !important;
+}
+
+/* ===== 毛玻璃兜底：不支持 backdrop-filter 时退回不透明面 ===== */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  [data-theme="frost"] header,
+  [data-theme="frost"] [data-sidebar="sidebar"],
+  [data-theme="frost"] [class*="rounded-xl"][class*="border"]:not([role="dialog"]),
+  [data-theme="frost"] [role="dialog"],
+  [data-theme="frost"] [role="menu"],
+  [data-theme="frost"] .login-card {
+    background-color: rgba(252, 253, 255, 0.95) !important;
+    background-image: none !important;
+  }
+
+  [data-theme="frost"] body {
+    background-image: none;
+    background-color: hsl(210 40% 96%);
+  }
+
+  [data-theme="frost-dark"] header,
+  [data-theme="frost-dark"] [data-sidebar="sidebar"],
+  [data-theme="frost-dark"] [class*="rounded-xl"][class*="border"]:not([role="dialog"]),
+  [data-theme="frost-dark"] [role="dialog"],
+  [data-theme="frost-dark"] [role="menu"],
+  [data-theme="frost-dark"] .login-card {
+    background-color: rgba(30, 32, 36, 0.96) !important;
+    background-image: none !important;
+  }
+
+  [data-theme="frost-dark"] body {
+    background-image: none;
+    background-color: hsl(220 20% 10%);
+  }
+}
+
+/* ===== 动效降级：三套新主题在减少动态时只保留颜色反馈 ===== */
+@media (prefers-reduced-motion: reduce) {
+  [data-theme="rococo"] [class~="bg-card"][class~="border"]:not([role="dialog"]):hover,
+  [data-theme="washi"] [class~="bg-card"][class~="border"]:not([role="dialog"]):hover,
+  [data-theme="noir"] [class~="bg-card"][class~="border"]:not([role="dialog"]):hover,
+  [data-theme="rococo"] button:not([role="menuitem"]):hover,
+  [data-theme="washi"] button:not([role="menuitem"]):hover,
+  [data-theme="noir"] button:not([role="menuitem"]):hover,
+  [data-theme="frost"] button:hover,
+  [data-theme="frost-dark"] button:hover,
+  [data-theme="frost"] button:active,
+  [data-theme="frost-dark"] button:active {
+    transform: none !important;
+  }
+
+  [data-theme="rococo"] button:hover::after {
+    animation: none !important;
+  }
 }
 
 /* ================================================================

@@ -101,18 +101,20 @@ function toTableData(raw: string): { keys: string[]; rows: Record<string, string
   } catch { return null; }
 }
 
-// 状态语义色(对齐 web:blue/red/amber/green/violet/emerald)
-const STATUS_COLORS: Record<string, string> = {
-  pending: '#3b82f6',
-  error: '#ef4444',
-  confirming: '#f59e0b',
-  suggesting: '#8b5cf6',
-  switching: '#10b981',
-  success: '#22c55e',
-};
+// 状态语义色(随主题:待处理=转账蓝 / 错误=支出红 / 待确认=预警琥珀 / 建议=点缀 / 成功=收入绿)
+const statusColor = (colors: ReturnType<typeof useTheme>['colors'], status: string) => (
+  status === 'pending' ? colors.transfer
+  : status === 'error' ? colors.expense
+  : status === 'confirming' ? colors.warning
+  : status === 'suggesting' ? colors.accent
+  : status === 'switching' ? colors.income
+  : status === 'success' ? colors.income
+  : colors.primary
+);
 
 
 export function BatchIndicator({ toolCallId }: { toolCallId: string }) {
+  const { colors } = useTheme();
   const { messages } = useSessionView();
   // 只统计**同一条 assistant 消息**:decisions 是按消息提交的,跨消息计数会误导(web 同口径)
   const parentMsg = messages.find((m) => m.role === 'assistant' && m.blocks.some((b) => b.type === 'tool-call' && b.toolCallId === toolCallId));
@@ -123,7 +125,7 @@ export function BatchIndicator({ toolCallId }: { toolCallId: string }) {
   // 同一条消息里有多张需要用户操作的卡时始终显示进度(点完第一张时 decisions 还没提交,需要提示)
   const total = cards.filter((b) => isAwaitingUserAction(b) || b.decided).length;
   if (remaining === 0 || total <= 1) return null;
-  return <Text style={{ fontSize: 11, color: '#f59e0b', marginTop: 4 }}>等待全部确认 · 剩余 {remaining} 个</Text>;
+  return <Text style={{ fontSize: 11, color: colors.warning, marginTop: 4 }}>等待全部确认 · 剩余 {remaining} 个</Text>;
 }
 
 // 确认预览(记录表格/变更对比/预算卡/通用 JSON 表格)
@@ -135,7 +137,7 @@ function ConfirmPreviewView({ preview, submitted, submitting, onConfirm }: {
 }) {
   const { colors } = useTheme();
   const parsed = parsePreview(preview);
-  const cellColor = (c?: 'green' | 'red') => (c === 'green' ? '#16a34a' : c === 'red' ? '#dc2626' : colors.foreground);
+  const cellColor = (c?: 'green' | 'red') => (c === 'green' ? colors.income : c === 'red' ? colors.expense : colors.foreground);
 
   return (
     <View style={{ marginTop: 8, gap: 8 }}>
@@ -192,9 +194,9 @@ function ConfirmPreviewView({ preview, submitted, submitting, onConfirm }: {
           {ch.fields.map((f) => (
             <View key={f.label} style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 4, borderTopWidth: 1, borderTopColor: colors.hairline }}>
               <Text style={{ fontSize: 10.5, color: colors.mutedForeground, width: 60 }}>{f.label}</Text>
-              <Text style={{ fontSize: 10.5, color: '#dc2626', textDecorationLine: 'line-through', flex: 1 }} numberOfLines={1}>{f.before}</Text>
+              <Text style={{ fontSize: 10.5, color: colors.expense, textDecorationLine: 'line-through', flex: 1 }} numberOfLines={1}>{f.before}</Text>
               <Text style={{ fontSize: 10.5, color: colors.mutedForeground, paddingHorizontal: 4 }}>→</Text>
-              <Text style={{ fontSize: 10.5, color: '#16a34a', fontWeight: '500', flex: 1 }} numberOfLines={1}>{f.after}</Text>
+              <Text style={{ fontSize: 10.5, color: colors.income, fontWeight: '500', flex: 1 }} numberOfLines={1}>{f.after}</Text>
             </View>
           ))}
         </View>
@@ -224,8 +226,8 @@ function ConfirmPreviewView({ preview, submitted, submitting, onConfirm }: {
 
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Pressable onPress={() => onConfirm(true)} disabled={submitted} style={{ flex: 1, borderRadius: 10, paddingVertical: 8, alignItems: 'center', backgroundColor: colors.primary, flexDirection: 'row', justifyContent: 'center', gap: 6, opacity: submitted ? 0.6 : 1 }}>
-          {submitting && <ActivityIndicator size="small" color="#fff" />}
-          <Text style={{ color: '#fff', fontSize: 12.5, fontWeight: '600' }}>{submitting ? '提交中...' : '确认'}</Text>
+          {submitting && <ActivityIndicator size="small" color={colors.primaryForeground} />}
+          <Text style={{ color: colors.primaryForeground, fontSize: 12.5, fontWeight: '600' }}>{submitting ? '提交中...' : '确认'}</Text>
         </Pressable>
         <Pressable onPress={() => onConfirm(false)} disabled={submitted} style={{ flex: 1, borderRadius: 10, paddingVertical: 8, alignItems: 'center', borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, opacity: submitted ? 0.6 : 1 }}>
           <Text style={{ fontSize: 12.5, color: colors.foreground }}>拒绝</Text>
@@ -298,7 +300,7 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
   const isConfirmCard = confirmResult && (confirmResult.mode === 'confirm_preview' || confirmResult.imported != null);
   const isImportPending = isInteractivePreview && effectiveStatus === 'success' && !(toolCall.result as any)?.data?.confirmed;
 
-  const color = STATUS_COLORS[effectiveStatus] ?? colors.primary;
+  const color = statusColor(colors, effectiveStatus);
   const StatusIcon =
     effectiveStatus === 'pending' ? Loader2
     : isImportPending ? HelpCircle
@@ -333,8 +335,8 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
           summary: (
             <View style={{ marginTop: 4, gap: 3 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <CheckCircle2 size={12} color="#22c55e" />
-                <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#22c55e' }}>{action}</Text>
+                <CheckCircle2 size={12} color={colors.income} />
+                <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.income }}>{action}</Text>
                 <Text style={{ fontSize: 11.5, fontWeight: '600', color: semanticTypeColor(colors, rd.type) }}>{typeSign(rd.type)}{(rd.amount ?? 0).toFixed(2)}</Text>
                 <Text style={{ fontSize: 11, color: colors.foreground }}>{typeLabel(rd.type)}</Text>
               </View>
@@ -350,8 +352,8 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
         return rd?.deleted ? {
           summary: (
             <View style={{ marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <CheckCircle2 size={12} color="#22c55e" />
-              <Text style={{ fontSize: 11.5, color: '#22c55e' }}>已删除该记录</Text>
+              <CheckCircle2 size={12} color={colors.income} />
+              <Text style={{ fontSize: 11.5, color: colors.income }}>已删除该记录</Text>
             </View>
           ),
         } : null;
@@ -360,8 +362,8 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
           summary: (
             <View style={{ marginTop: 4, gap: 3 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <CheckCircle2 size={12} color="#22c55e" />
-                <Text style={{ fontSize: 11.5, fontWeight: '600', color: '#22c55e' }}>已设置</Text>
+                <CheckCircle2 size={12} color={colors.income} />
+                <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.income }}>已设置</Text>
                 <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.foreground }}>{rd.name || cat(rd.categoryCode)}</Text>
               </View>
               <Text variant="muted" style={{ fontSize: 10.5 }}>
@@ -502,12 +504,12 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
 
       {/* 批量确认提示:同消息还有待决定工具时,全部决定后才会统一提交 */}
       {['confirming', 'suggesting', 'switching'].includes(effectiveStatus) && batchRemaining > 1 && (
-        <Text style={{ fontSize: 10.5, color: '#f59e0b' }}>等待全部确认 · 剩余 {batchRemaining} 个，全部决定后统一提交</Text>
+        <Text style={{ fontSize: 10.5, color: colors.warning }}>等待全部确认 · 剩余 {batchRemaining} 个，全部决定后统一提交</Text>
       )}
 
       {/* 错误信息(始终可见) */}
       {showError && (
-        <Text style={{ fontSize: 11.5, color: '#dc2626' }}>
+        <Text style={{ fontSize: 11.5, color: colors.expense }}>
           {typeof toolCall.result === 'object' && (toolCall.result as any)?.error ? (toolCall.result as any).error : '执行失败'}
         </Text>
       )}
@@ -521,8 +523,8 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
             return data.results.map((r: any, i: number) => (
               <Pressable key={i} onPress={() => { Linking.openURL(r.url).catch(() => {}); }} style={{ borderRadius: 8, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.card, padding: 8 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 4 }}>
-                  <ExternalLink size={11} color="#2563eb" style={{ marginTop: 2 }} />
-                  <Text style={{ flex: 1, fontSize: 11.5, fontWeight: '500', color: '#2563eb' }}>{r.title}</Text>
+                  <ExternalLink size={11} color={colors.primary} style={{ marginTop: 2 }} />
+                  <Text style={{ flex: 1, fontSize: 11.5, fontWeight: '500', color: colors.primary }}>{r.title}</Text>
                 </View>
                 {r.snippet ? <Text numberOfLines={2} style={{ fontSize: 10.5, color: colors.mutedForeground, marginTop: 3 }}>{r.snippet}</Text> : null}
               </Pressable>
@@ -564,8 +566,8 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
         if (data.mode !== 'confirm_preview') {
           // 导入完成结果
           return (
-            <View style={{ borderRadius: 8, borderWidth: 1, borderColor: alpha('#22c55e', 0.35), backgroundColor: alpha('#22c55e', 0.1), padding: 8, flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
-              <CheckCircle2 size={14} color="#22c55e" />
+            <View style={{ borderRadius: 8, borderWidth: 1, borderColor: alpha(colors.income, 0.35), backgroundColor: alpha(colors.income, 0.1), padding: 8, flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
+              <CheckCircle2 size={14} color={colors.income} />
               <Text style={{ fontSize: 11.5, color: colors.foreground }}>
                 已导入 <Text style={{ fontWeight: '700' }}>{data.imported}</Text> 条记录{data.accountsCreated ? `，新建 ${data.accountsCreated} 个账户` : ''}
               </Text>
@@ -619,10 +621,10 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
             )}
             {/* 服务端裁决不可继续:展示原因并禁用确认(与手动向导「下一步」同一道门禁) */}
             {data.canProceed === false && (
-              <View style={{ borderRadius: 8, borderWidth: 1, borderColor: alpha('#ef4444', 0.4), backgroundColor: alpha('#ef4444', 0.08), padding: 8, gap: 2 }}>
-                <Text style={{ fontSize: 11, fontWeight: '600', color: '#ef4444' }}>暂时无法导入，请先处理以下问题：</Text>
+              <View style={{ borderRadius: 8, borderWidth: 1, borderColor: alpha(colors.expense, 0.4), backgroundColor: alpha(colors.expense, 0.08), padding: 8, gap: 2 }}>
+                <Text style={{ fontSize: 11, fontWeight: '600', color: colors.expense }}>暂时无法导入，请先处理以下问题：</Text>
                 {((data.blockReasons?.length ? data.blockReasons : ['存在未处理的导入问题']) as string[]).map((r, i) => (
-                  <Text key={i} style={{ fontSize: 10.5, color: '#ef4444' }}>· {r}</Text>
+                  <Text key={i} style={{ fontSize: 10.5, color: colors.expense }}>· {r}</Text>
                 ))}
               </View>
             )}
@@ -632,8 +634,8 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
                 disabled={submitted || data.canProceed === false}
                 style={{ flex: 1.6, borderRadius: 10, paddingVertical: 8, alignItems: 'center', backgroundColor: colors.primary, flexDirection: 'row', justifyContent: 'center', gap: 6, opacity: submitted || data.canProceed === false ? 0.6 : 1 }}
               >
-                {submitted && <ActivityIndicator size="small" color="#fff" />}
-                <Text numberOfLines={1} style={{ color: '#fff', ...btnText }}>
+                {submitted && <ActivityIndicator size="small" color={colors.primaryForeground} />}
+                <Text numberOfLines={1} style={{ color: colors.primaryForeground, ...btnText }}>
                   {submitted ? '提交中...' : data.canProceed === false ? '请先处理上述问题' : `确认导入 ${data.stats?.totalRecords ?? 0} 条`}
                 </Text>
               </Pressable>
@@ -648,8 +650,8 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
       {/* 历史数据过期提示(始终可见) */}
       {isExpired && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 }}>
-          <AlertTriangle size={12} color={effectiveStatus === 'error' ? '#dc2626' : '#f59e0b'} />
-          <Text style={{ fontSize: 10.5, color: effectiveStatus === 'error' ? '#dc2626' : '#f59e0b', flex: 1 }}>
+          <AlertTriangle size={12} color={effectiveStatus === 'error' ? colors.expense : colors.warning} />
+          <Text style={{ fontSize: 10.5, color: effectiveStatus === 'error' ? colors.expense : colors.warning, flex: 1 }}>
             {expiredMessage || '此操作在重新加载后已过期，请重新发起请求'}
           </Text>
         </View>
@@ -674,7 +676,7 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
               <View key={q.field} style={{ gap: 6 }}>
                 <Text style={{ fontSize: 12.5, fontWeight: '600', color: colors.foreground }}>
                   {suggestionQuestions.length > 1 && <Text style={{ color: colors.mutedForeground }}>{qi + 1}. </Text>}{q.question}
-                  {q.multiple && <Text style={{ fontSize: 10, fontWeight: '400', color: '#8b5cf6' }}>（可多选）</Text>}
+                  {q.multiple && <Text style={{ fontSize: 10, fontWeight: '400', color: colors.accent }}>（可多选）</Text>}
                 </Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                   {q.options.map((opt) => {
@@ -707,8 +709,8 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
           })}
           {isExpired && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-              <AlertTriangle size={12} color="#f59e0b" />
-              <Text style={{ fontSize: 10.5, color: '#f59e0b', flex: 1 }}>此操作在重新加载后已过期，请在聊天输入框中直接回复你的选择</Text>
+              <AlertTriangle size={12} color={colors.warning} />
+              <Text style={{ fontSize: 10.5, color: colors.warning, flex: 1 }}>此操作在重新加载后已过期，请在聊天输入框中直接回复你的选择</Text>
             </View>
           )}
           <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -717,8 +719,8 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
               disabled={!allFilled || submitted}
               style={{ flex: 1, borderRadius: 10, paddingVertical: 8, alignItems: 'center', backgroundColor: colors.primary, flexDirection: 'row', justifyContent: 'center', gap: 6, opacity: (!allFilled || submitted) ? 0.5 : 1 }}
             >
-              {submitted && <ActivityIndicator size="small" color="#fff" />}
-              <Text style={{ color: '#fff', ...btnText }}>{submitted ? '提交中...' : '提交'}</Text>
+              {submitted && <ActivityIndicator size="small" color={colors.primaryForeground} />}
+              <Text style={{ color: colors.primaryForeground, ...btnText }}>{submitted ? '提交中...' : '提交'}</Text>
             </Pressable>
             <Pressable onPress={() => respondToSuggestion(bookId, toolCall.toolCallId, null)} disabled={submitted} style={{ flex: 1, borderRadius: 10, paddingVertical: 8, alignItems: 'center', opacity: submitted ? 0.6 : 1 }}>
               <Text style={{ fontSize: 12.5, color: colors.mutedForeground }}>取消</Text>
@@ -742,7 +744,7 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
                     key={b.id}
                     onPress={() => setBookChoice(b.id)}
                     disabled={switchLocked}
-                    style={{ width: 150, borderRadius: 10, borderWidth: 1, padding: 10, borderColor: active ? '#10b981' : colors.hairline, backgroundColor: active ? alpha('#10b981', 0.08) : colors.card, opacity: switchLocked && !active ? 0.6 : 1 }}
+                    style={{ width: 150, borderRadius: 10, borderWidth: 1, padding: 10, borderColor: active ? colors.income : colors.hairline, backgroundColor: active ? alpha(colors.income, 0.08) : colors.card, opacity: switchLocked && !active ? 0.6 : 1 }}
                   >
                     <Text style={{ fontSize: 12.5, fontWeight: '600', color: colors.foreground }} numberOfLines={1}>{b.name}</Text>
                     <Text style={{ fontSize: 10.5, color: colors.mutedForeground, marginTop: 2 }}>{b.memberCount} 位成员</Text>
@@ -752,22 +754,22 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
             </View>
             {switchLocked ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                <CheckCircle2 size={12} color="#16a34a" />
-                <Text style={{ fontSize: 10.5, color: '#16a34a' }}>已选择目标账本，等待提交处理</Text>
+                <CheckCircle2 size={12} color={colors.income} />
+                <Text style={{ fontSize: 10.5, color: colors.income }}>已选择目标账本，等待提交处理</Text>
               </View>
             ) : null}
             {isExpired && (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                <AlertTriangle size={12} color="#f59e0b" />
-                <Text style={{ fontSize: 10.5, color: '#f59e0b', flex: 1 }}>切换操作已过期，请在聊天输入框中直接说明要切换的账本</Text>
+                <AlertTriangle size={12} color={colors.warning} />
+                <Text style={{ fontSize: 10.5, color: colors.warning, flex: 1 }}>切换操作已过期，请在聊天输入框中直接说明要切换的账本</Text>
               </View>
             )}
             <Pressable
               onPress={() => { if (bookChoice && !switchLocked) { setSubmitted(true); switchBook(bookId, toolCall.toolCallId, bookChoice); } }}
               disabled={!bookChoice || switchLocked}
-              style={{ borderRadius: 10, paddingVertical: 8, alignItems: 'center', backgroundColor: '#10b981', opacity: !bookChoice || switchLocked ? 0.5 : 1 }}
+              style={{ borderRadius: 10, paddingVertical: 8, alignItems: 'center', backgroundColor: colors.income, opacity: !bookChoice || switchLocked ? 0.5 : 1 }}
             >
-              <Text style={{ color: '#fff', ...btnText }}>{switchLocked ? '已选择' : '切换到此账本'}</Text>
+              <Text style={{ color: colors.primaryForeground, ...btnText }}>{switchLocked ? '已选择' : '切换到此账本'}</Text>
             </Pressable>
           </View>
         );

@@ -4,6 +4,7 @@ import { Paperclip } from 'lucide-react-native';
 import type { RecordItem } from '@/types';
 import { useTheme, haptics } from '@/theme';
 import { Text } from '@/components/ui/Text';
+import { Badge } from '@/components/ui/Badge';
 import { AttachmentViewer } from '@/components/ui/AttachmentViewer';
 import { formatMoney } from '@/lib/format';
 import { RECORD_TYPE_LABELS as TYPE_LABEL } from '@homibook/core';
@@ -53,19 +54,7 @@ export const RecordRow = memo(function RecordRow({ record, showDivider = false }
               {title}
             </Text>
             {record.offsetAt && (
-              <Text
-                style={{
-                  fontSize: 10,
-                  color: colors.mutedForeground,
-                  borderWidth: 1,
-                  borderColor: colors.border,
-                  borderRadius: 4,
-                  paddingHorizontal: 4,
-                  paddingVertical: 1,
-                }}
-              >
-                已平账
-              </Text>
+              <Badge>已平账</Badge>
             )}
             {attCount > 0 && (
               <Pressable

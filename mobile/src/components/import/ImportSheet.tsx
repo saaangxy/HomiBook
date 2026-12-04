@@ -1034,8 +1034,8 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
                     <View key={v} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                       <Text style={{ fontSize: 13, flex: 1 }} numberOfLines={1}>{v}</Text>
                       {!typeMapping[v] ? (
-                        <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: alpha('#f59e0b', 0.15) }}>
-                          <Text style={{ fontSize: 10, color: '#f59e0b' }}>未映射</Text>
+                        <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: alpha(colors.warning, 0.15) }}>
+                          <Text style={{ fontSize: 10, color: colors.warning }}>未映射</Text>
                         </View>
                       ) : null}
                       <ChipSelect
@@ -1070,9 +1070,9 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
               {/* 统计摘要 */}
               <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
                 {[
-                  { label: '待处理', value: progress.pending, color: '#ef4444' },
+                  { label: '待处理', value: progress.pending, color: colors.expense },
                   { label: '已映射', value: progress.mapped, color: colors.income },
-                  { label: '将跳过', value: progress.willSkip, color: '#f59e0b' },
+                  { label: '将跳过', value: progress.willSkip, color: colors.warning },
                 ].map((s) => (
                   <View key={s.label} style={{ flex: 1, padding: 10, borderRadius: 12, backgroundColor: colors.muted, alignItems: 'center' }}>
                     <Text style={{ fontSize: 18, fontWeight: '700' }}>{s.value}</Text>
@@ -1152,7 +1152,7 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                           <Text style={{ fontSize: 13, fontWeight: '600', flex: 1 }} numberOfLines={1}>{ua.csvName}</Text>
                           {!res ? (
-                            <Text style={{ fontSize: 10, color: '#ef4444' }}>待选择</Text>
+                            <Text style={{ fontSize: 10, color: colors.expense }}>待选择</Text>
                           ) : res.isDefault ? (
                             <Text style={{ fontSize: 10, color: colors.mutedForeground }}>建议</Text>
                           ) : null}
@@ -1360,7 +1360,7 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
                           borderRadius: 12,
                           borderWidth: 1,
                           marginBottom: 8,
-                          borderColor: isResolved ? alpha(colors.income, 0.4) : alpha('#f59e0b', 0.5),
+                          borderColor: isResolved ? alpha(colors.income, 0.4) : alpha(colors.warning, 0.5),
                           backgroundColor: isResolved ? alpha(colors.income, 0.05) : colors.muted,
                         }}
                       >
@@ -1390,7 +1390,7 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
                         )}
                         {/* 账户没有可选项(无已有账户、无将新建账户):提示去上方账户映射配置 */}
                         {unrecognizedAccountOptions.length === 0 ? (
-                          <Text style={{ fontSize: 10.5, color: '#f59e0b', marginTop: 6 }}>
+                          <Text style={{ fontSize: 10.5, color: colors.warning, marginTop: 6 }}>
                             请先在上方账户映射中为「{r.accountName || '该账户'}」配置账户
                           </Text>
                         ) : null}
@@ -1481,18 +1481,18 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
           {step === 'preview' && (checking ? (
             <Text variant="muted" style={{ fontSize: 10.5, marginBottom: 6 }}>正在向服务端校验…</Text>
           ) : serverCheck && !serverCheck.canProceed ? (
-            <Text variant="muted" style={{ fontSize: 10.5, marginBottom: 6, color: '#ef4444' }}>
+            <Text variant="muted" style={{ fontSize: 10.5, marginBottom: 6, color: colors.expense }}>
               {serverCheck.reasons.join('；')}
             </Text>
           ) : null)}
           {step === 'confirm' && (checking ? (
             <Text variant="muted" style={{ fontSize: 10.5, marginBottom: 6 }}>正在按当前决议向服务端复核…</Text>
           ) : serverBlocked ? (
-            <Text variant="muted" style={{ fontSize: 10.5, marginBottom: 6, color: '#ef4444' }}>
+            <Text variant="muted" style={{ fontSize: 10.5, marginBottom: 6, color: colors.expense }}>
               {serverCheck?.reasons.join('；') || '服务端未放行，请返回修改'}
             </Text>
           ) : (serverCheck?.skippedCount ?? 0) > 0 ? (
-            <Text variant="muted" style={{ fontSize: 10.5, marginBottom: 6, color: '#f59e0b' }}>
+            <Text variant="muted" style={{ fontSize: 10.5, marginBottom: 6, color: colors.warning }}>
               本次将跳过 {serverCheck?.skippedCount ?? 0} 条未识别记录
             </Text>
           ) : null)}
@@ -1717,8 +1717,8 @@ function RecordPreviewRow({ r }: { r: ParsedImportRow }) {
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 }}>
           {/* 弱校验命中(同账户+同日+同金额+同方向已存在):提示用,不硬拦 */}
           {r.possibleDuplicate ? (
-            <View style={{ paddingHorizontal: 5, paddingVertical: 0.5, borderRadius: 5, backgroundColor: alpha('#f59e0b', 0.15) }}>
-              <Text style={{ fontSize: 9.5, color: '#f59e0b' }}>疑似重复</Text>
+            <View style={{ paddingHorizontal: 5, paddingVertical: 0.5, borderRadius: 5, backgroundColor: alpha(colors.warning, 0.15) }}>
+              <Text style={{ fontSize: 9.5, color: colors.warning }}>疑似重复</Text>
             </View>
           ) : null}
           <Text variant="muted" style={{ fontSize: 10 }} numberOfLines={1}>

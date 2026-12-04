@@ -524,7 +524,7 @@ export function LoginPage() {
   )
 
   return (
-    <div style={styles.container}>
+    <div style={styles.container} className="login-page">
       {/* 背景装饰 */}
       <div style={styles.bgOrb1} className="login-bg-orb" />
       <div style={styles.bgOrb2} className="login-bg-orb" />

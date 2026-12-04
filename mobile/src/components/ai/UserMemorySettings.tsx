@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
-import { useTheme } from '@/theme';
+import { useTheme, inputTheme } from '@/theme';
 import { memoryApi, type UserMemory } from '@/services/settings';
 import { Text } from '@/components/ui/Text';
 import { ConfirmSheet } from '@/components/chrome/ConfirmSheet';
@@ -9,7 +9,7 @@ import { MEMORY_TYPE_LABELS } from '@homibook/core';
 // 我的 AI 记忆(所有用户可见,对齐 web 设置页 AIMemorySettings):
 // 查看/编辑/删除 AI 自动保存的本人消费习惯与记账偏好
 export function UserMemorySettings() {
-  const { colors } = useTheme();
+  const { colors, palette } = useTheme();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [memories, setMemories] = useState<UserMemory[]>([]);
@@ -67,6 +67,7 @@ export function UserMemorySettings() {
     paddingVertical: 9,
     color: colors.foreground,
     fontSize: 13.5,
+    ...inputTheme(palette),
   };
 
   return (

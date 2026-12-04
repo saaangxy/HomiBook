@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { ChevronLeft } from 'lucide-react-native';
-import { useTheme, alpha, haptics } from '@/theme';
+import { useTheme, alpha, haptics, inputTheme } from '@/theme';
 import { useAuth } from '@/stores/auth';
 import { apiChangePassword } from '@/services/auth';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -13,7 +13,7 @@ import { FadeInView } from '@/components/FadeInView';
 import { PasswordStrength } from '@/components/PasswordStrength';
 import { showToast } from '@/components/chrome/Toast';
 
-const inputStyle = (colors: ReturnType<typeof useTheme>['colors']) => ({
+const inputStyle = (colors: ReturnType<typeof useTheme>['colors'], palette: ReturnType<typeof useTheme>['palette']) => ({
   backgroundColor: colors.elevated,
   borderWidth: 1,
   borderColor: colors.border,
@@ -22,11 +22,12 @@ const inputStyle = (colors: ReturnType<typeof useTheme>['colors']) => ({
   paddingVertical: 11,
   color: colors.foreground,
   fontSize: 15,
+  ...inputTheme(palette),
 });
 
 // 个人信息:昵称修改 + 密码修改(接口与网页端一致:PATCH /api/auth/me[・/password])
 export default function ProfileScreen() {
-  const { colors } = useTheme();
+  const { colors, palette } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user, updateNickname } = useAuth();
@@ -149,7 +150,7 @@ export default function ProfileScreen() {
               <TextInput
                 value={nickname}
                 onChangeText={setNickname}
-                style={inputStyle(colors)}
+                style={inputStyle(colors, palette)}
                 placeholder="输入新昵称"
                 placeholderTextColor={colors.mutedForeground}
                 maxLength={20}
@@ -170,13 +171,13 @@ export default function ProfileScreen() {
             <Card className="px-5 py-4">
               <Text style={{ fontSize: 15, fontWeight: '600' }}>修改密码</Text>
               <Text style={labelStyle}>当前密码</Text>
-              <TextInput value={curPwd} onChangeText={setCurPwd} secureTextEntry style={inputStyle(colors)} placeholder="输入当前密码" placeholderTextColor={colors.mutedForeground} />
+              <TextInput value={curPwd} onChangeText={setCurPwd} secureTextEntry style={inputStyle(colors, palette)} placeholder="输入当前密码" placeholderTextColor={colors.mutedForeground} />
               <Text style={labelStyle}>新密码(至少 8 位,需含大小写字母和数字)</Text>
-              <TextInput value={newPwd} onChangeText={setNewPwd} secureTextEntry style={inputStyle(colors)} placeholder="输入新密码" placeholderTextColor={colors.mutedForeground} />
+              <TextInput value={newPwd} onChangeText={setNewPwd} secureTextEntry style={inputStyle(colors, palette)} placeholder="输入新密码" placeholderTextColor={colors.mutedForeground} />
               {/* 实时强度提示(对齐 web 端注册) */}
               <PasswordStrength password={newPwd} />
               <Text style={labelStyle}>确认新密码</Text>
-              <TextInput value={confirmPwd} onChangeText={setConfirmPwd} secureTextEntry style={inputStyle(colors)} placeholder="再次输入新密码" placeholderTextColor={colors.mutedForeground} />
+              <TextInput value={confirmPwd} onChangeText={setConfirmPwd} secureTextEntry style={inputStyle(colors, palette)} placeholder="再次输入新密码" placeholderTextColor={colors.mutedForeground} />
               {!!pwdError && <Text style={{ fontSize: 12, color: colors.expense, marginTop: 8 }}>{pwdError}</Text>}
               <Pressable
                 onPress={savePassword}

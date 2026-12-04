@@ -1,6 +1,6 @@
 import { useThemeContext } from '@/components/ThemeProvider'
-import { creativeThemeIds, themes } from '@/themes'
-import { Monitor, Sun, Moon, Check } from 'lucide-react'
+import { creativeThemeIds, themes, type Theme } from '@/themes'
+import { Monitor, Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 interface ThemeSelectorProps {
@@ -12,6 +12,46 @@ interface ThemeSelectorProps {
   value?: string
   /** 受控模式：外部 onChange */
   onChange?: (id: string) => void
+}
+
+/** 主题变量 "H S% L%" → css hsl() */
+const hsl = (value?: string) => (value ? `hsl(${value})` : undefined)
+
+/** 主题预览小样：底色 + 侧栏 + 卡片 + 主按钮 + 强调色 */
+function ThemePreview({ theme, size }: { theme?: Theme; size: 'sm' | 'md' }) {
+  if (!theme) return null
+  const v = theme.vars
+
+  return (
+    <div
+      className={cn(
+        'relative shrink-0 overflow-hidden rounded-[4px] border',
+        size === 'sm' ? 'w-7 h-6' : 'w-12 h-9',
+      )}
+      style={{ backgroundColor: hsl(v['--background']), borderColor: hsl(v['--border']) }}
+    >
+      {/* 侧边栏 */}
+      <span
+        className="absolute inset-y-0 left-0 w-[22%]"
+        style={{ backgroundColor: hsl(v['--sidebar-background']) }}
+      />
+      {/* 卡片 */}
+      <span
+        className="absolute left-[30%] right-[9%] top-[16%] h-[40%] rounded-[2px] border"
+        style={{ backgroundColor: hsl(v['--card']), borderColor: hsl(v['--border']) }}
+      />
+      {/* 主按钮 */}
+      <span
+        className="absolute left-[30%] bottom-[16%] h-[18%] w-[38%] rounded-full"
+        style={{ backgroundColor: hsl(v['--primary']) }}
+      />
+      {/* 强调色 */}
+      <span
+        className="absolute right-[9%] bottom-[16%] h-[18%] w-[16%] rounded-[2px]"
+        style={{ backgroundColor: hsl(v['--accent']) }}
+      />
+    </div>
+  )
 }
 
 export function ThemeSelector({ showSystem = true, compact = false, value, onChange }: ThemeSelectorProps) {
@@ -37,39 +77,22 @@ export function ThemeSelector({ showSystem = true, compact = false, value, onCha
             <button
               key={opt.id}
               onClick={() => setTheme(opt.id)}
+              aria-pressed={isActive}
               className={cn(
-                'flex items-center gap-2.5 p-2.5 rounded-[10px] border text-left transition-all',
+                'flex items-center gap-2 p-2 rounded-[10px] border text-left transition-all',
                 isActive
-                  ? 'border-primary bg-primary text-primary-foreground shadow-sm'
-                  : 'border-border hover:bg-accent',
+                  ? 'border-[hsl(var(--ring))] bg-accent text-accent-foreground shadow-sm'
+                  : 'border-border hover:bg-accent hover:text-accent-foreground',
               )}
             >
               {opt.type === 'system' ? (
-                <div className="flex items-center justify-center w-7 h-7 rounded-full bg-muted">
-                  <Monitor size={14} className="text-muted-foreground" />
-                </div>
-              ) : opt.type === 'light' ? (
-                <div className="flex items-center justify-center w-7 h-7 rounded-full bg-amber-100">
-                  <Sun size={14} className="text-amber-500" />
-                </div>
-              ) : opt.type === 'dark' ? (
-                <div className="flex items-center justify-center w-7 h-7 rounded-full bg-slate-700">
-                  <Moon size={14} className="text-slate-200" />
+                <div className="flex items-center justify-center w-7 h-6 shrink-0 rounded-[4px] bg-muted">
+                  <Monitor size={13} className="text-muted-foreground" />
                 </div>
               ) : (
-                <div className="flex gap-0.5">
-                  <div
-                    className="w-3.5 h-3.5 rounded-full border border-white/20"
-                    style={{ backgroundColor: `hsl(${t!.vars['--primary']})` }}
-                  />
-                  <div
-                    className="w-3.5 h-3.5 rounded-full border border-white/20"
-                    style={{ backgroundColor: `hsl(${t!.vars['--background']})` }}
-                  />
-                </div>
+                <ThemePreview theme={t} size="sm" />
               )}
-              <span className="text-sm flex-1">{opt.name}</span>
-              {isActive && <Check size={14} className="text-primary-foreground shrink-0" />}
+              <span className="text-[13px] leading-tight flex-1 whitespace-nowrap">{opt.name}</span>
             </button>
           )
         })}
@@ -89,43 +112,22 @@ export function ThemeSelector({ showSystem = true, compact = false, value, onCha
             className={cn(
               'flex flex-col gap-2 p-4 rounded-xl border-2 text-left transition-all',
               isActive
-                ? 'border-primary bg-primary text-primary-foreground shadow-md'
-                : 'border-border hover:bg-accent hover:border-accent-foreground/20',
+                ? 'border-[hsl(var(--ring))] bg-accent text-accent-foreground shadow-md'
+                : 'border-border hover:bg-accent hover:border-[hsl(var(--ring))]',
             )}
           >
             <div className="flex items-center gap-2.5">
               {opt.type === 'system' ? (
-                <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-muted">
-                  <Monitor size={20} className="text-muted-foreground" />
-                </div>
-              ) : opt.type === 'light' ? (
-                <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-amber-100">
-                  <Sun size={20} className="text-amber-500" />
-                </div>
-              ) : opt.type === 'dark' ? (
-                <div className="flex items-center justify-center w-10 h-10 rounded-xl bg-slate-700">
-                  <Moon size={20} className="text-slate-200" />
+                <div className="flex items-center justify-center w-12 h-9 shrink-0 rounded-md bg-muted">
+                  <Monitor size={18} className="text-muted-foreground" />
                 </div>
               ) : (
-                <div className="flex gap-1">
-                  <div
-                    className="w-5 h-5 rounded-full border-2 border-white/30 shadow-sm"
-                    style={{ backgroundColor: `hsl(${t!.vars['--primary']})` }}
-                  />
-                  <div
-                    className="w-5 h-5 rounded-full border-2 border-white/30 shadow-sm"
-                    style={{ backgroundColor: `hsl(${t!.vars['--background']})` }}
-                  />
-                  <div
-                    className="w-5 h-5 rounded-full border-2 border-white/30 shadow-sm"
-                    style={{ backgroundColor: `hsl(${t!.vars['--accent'] || '0 0% 80%'})` }}
-                  />
-                </div>
+                <ThemePreview theme={t} size="md" />
               )}
               <span className="font-semibold text-sm">{opt.name}</span>
-              {isActive && <Check size={16} className="text-primary-foreground shrink-0 ml-auto" />}
+              {isActive && <Check size={16} className="text-[hsl(var(--ring))] shrink-0 ml-auto" />}
             </div>
-            <p className={cn('text-xs leading-relaxed', isActive ? 'text-primary-foreground/80' : 'text-muted-foreground')}>{opt.description}</p>
+            <p className="text-xs leading-relaxed text-muted-foreground">{opt.description}</p>
           </button>
         )
       })}

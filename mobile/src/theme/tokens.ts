@@ -1,4 +1,4 @@
-import type { ViewStyle } from 'react-native';
+import { StyleSheet, type ViewStyle } from 'react-native';
 import type { Palette } from './palettes';
 
 // 全局设计 Token(跨主题共享);主题相关值(圆角/阴影策略)走 palette
@@ -71,6 +71,42 @@ export function sheetShadow(palette: Palette): ViewStyle {
     shadowOpacity: palette.mode === 'dark' ? 0.5 : 0.12,
     shadowRadius: 32,
     shadowOffset: { width: 0, height: 12 },
-    elevation: 8,
+    // 玻璃面板半透明,Android 的 elevation 阴影会从面板四周透出灰边,玻璃主题下关掉
+    elevation: palette.glass ? 0 : 8,
   };
+}
+
+/**
+ * 主题化输入框覆盖层:展开在通用 input 样式之后,只覆盖材质相关字段
+ * (底色/描边/圆角由主题决定,内边距与字号仍由调用方管)。
+ */
+export interface InputThemeStyle {
+  backgroundColor?: string;
+  borderWidth?: number;
+  borderColor?: string;
+}
+
+export function inputTheme(palette: Palette): InputThemeStyle {
+  const c = palette.colors;
+  if (palette.glass) {
+    return {
+      backgroundColor: alpha(c.card, 0.66),
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: alpha('#ffffff', palette.mode === 'dark' ? 0.2 : 0.7),
+    };
+  }
+  switch (palette.id) {
+    case 'noir':
+      return { backgroundColor: alpha(c.background, 0.72), borderWidth: 1, borderColor: alpha(c.primary, 0.22) };
+    case 'rococo':
+      return { backgroundColor: c.card, borderWidth: 1, borderColor: alpha(c.accent, 0.4) };
+    case 'washi':
+      return { backgroundColor: c.card, borderWidth: 1, borderColor: alpha(c.foreground, 0.18) };
+    case 'telegram':
+      return { backgroundColor: alpha(c.background, 0.55), borderWidth: 1, borderColor: alpha(c.primary, 0.35) };
+    case 'mondrian':
+      return { backgroundColor: c.card, borderWidth: 1.5, borderColor: c.border };
+    default:
+      return {};
+  }
 }

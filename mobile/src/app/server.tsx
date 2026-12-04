@@ -6,7 +6,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { File } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { X, Plus, Check, Trash2, Pencil, Copy, Server as ServerIcon, User, LogIn, Upload, Download } from 'lucide-react-native';
-import { useTheme, alpha, haptics } from '@/theme';
+import { useTheme, alpha, haptics, inputTheme, glassCardStyle } from '@/theme';
 import { useAuth } from '@/stores/auth';
 import { importServers } from '@/services/auth';
 import { saveFileToSafDirectory, safDirLabel } from '@/services/http';
@@ -19,7 +19,7 @@ import type { Server } from '@/types';
 type EditState = { id: string; name: string; baseUrl: string; account: string; password: string; apiKey: string } | null;
 
 export default function ServerScreen() {
-  const { colors } = useTheme();
+  const { colors, palette } = useTheme();
   const insets = useSafeAreaInsets();
   const { servers, currentServer, addServer, updateServer, removeServer, quickLogin, refreshServers } = useAuth();
   const [name, setName] = useState('');
@@ -208,6 +208,7 @@ export default function ServerScreen() {
     paddingVertical: 11,
     color: colors.foreground,
     fontSize: 15,
+    ...inputTheme(palette),
   };
   const labelStyle = { fontSize: 12, color: colors.mutedForeground, marginBottom: 5 };
 
@@ -337,7 +338,7 @@ export default function ServerScreen() {
             return (
               <FadeInView key={s.id} index={i}>
                 {isEditingThis ? (
-                  <View style={{ backgroundColor: colors.card, borderRadius: 14, padding: 16, borderWidth: 1, borderColor: colors.border }}>
+                  <View style={[{ backgroundColor: colors.card, borderRadius: 14, padding: 16, borderWidth: 1, borderColor: colors.border }, glassCardStyle(palette)]}>
                     {renderForm(true)}
                   </View>
                 ) : (
@@ -414,7 +415,7 @@ export default function ServerScreen() {
 
           {/* 添加表单 */}
           {adding && (
-            <View style={{ backgroundColor: colors.card, borderRadius: 14, padding: 16, borderWidth: 1, borderColor: colors.border }}>
+            <View style={[{ backgroundColor: colors.card, borderRadius: 14, padding: 16, borderWidth: 1, borderColor: colors.border }, glassCardStyle(palette)]}>
               {renderForm(false)}
             </View>
           )}
@@ -470,7 +471,7 @@ export default function ServerScreen() {
         onRequestClose={() => setDeleting(null)}
       >
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-          <View style={{ width: '100%', backgroundColor: colors.card, borderRadius: 16, padding: 18 }}>
+          <View style={[{ width: '100%', backgroundColor: colors.card, borderRadius: 16, padding: 18 }, glassCardStyle(palette)]}>
             <Text style={{ fontSize: 16, fontWeight: '700', marginBottom: 6 }}>删除服务器</Text>
             <Text variant="muted" style={{ fontSize: 13, marginBottom: 18 }}>
               确定删除「{deleting?.name}」吗？删除后该服务器配置将从本机移除。
@@ -495,13 +496,13 @@ export default function ServerScreen() {
         onRequestClose={() => setExportConfirming(false)}
       >
         <View style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.4)', alignItems: 'center', justifyContent: 'center', padding: 24 }}>
-          <View style={{ width: '100%', backgroundColor: colors.card, borderRadius: 16, padding: 18 }}>
+          <View style={[{ width: '100%', backgroundColor: colors.card, borderRadius: 16, padding: 18 }, glassCardStyle(palette)]}>
             <Text style={{ fontSize: 16, fontWeight: '700', marginBottom: 6 }}>导出服务器配置</Text>
             <Text variant="muted" style={{ fontSize: 13, marginBottom: 10 }}>
               将导出 {servers.length} 个服务器配置。
             </Text>
-            <View style={{ padding: 10, borderRadius: 8, backgroundColor: alpha('#f59e0b', 0.12), marginBottom: 18 }}>
-              <Text style={{ fontSize: 12, color: '#f59e0b' }}>
+            <View style={{ padding: 10, borderRadius: 8, backgroundColor: alpha(colors.warning, 0.12), marginBottom: 18 }}>
+              <Text style={{ fontSize: 12, color: colors.warning }}>
                 ⚠ 导出文件包含账号、密码与 API Key 等敏感信息,将以明文保存。请妥善保管,不要分享给不可信的人。
               </Text>
             </View>

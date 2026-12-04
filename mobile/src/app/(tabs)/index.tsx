@@ -1,13 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { router, useIsFocused } from 'expo-router';
-import { Pressable, ScrollView, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { ArrowDownRight, ArrowUpRight, CalendarClock, Camera, ChevronRight, FileUp, MessageSquareText, Plus } from 'lucide-react-native';
-import { useTheme, alpha } from '@/theme';
+import { useTheme, alpha, glassCardStyle } from '@/theme';
 import { useAuth } from '@/stores/auth';
 import { useAIAvailability } from '@/hooks/useAIAvailability';
 import { Screen } from '@/components/Screen';
 import { FormSheet } from '@/components/chrome/FormSheet';
 import { Card } from '@/components/ui/Card';
+import { Badge } from '@/components/ui/Badge';
 import { Text } from '@/components/ui/Text';
 import { FadeInView } from '@/components/FadeInView';
 import { LoadingState } from '@/components/ui/LoadingState';
@@ -218,6 +219,20 @@ export default function HomeScreen() {
     return top ? `本月「${top[0]}」支出最高，共 ${formatMoney(top[1])}` : '本月暂无支出记录，记一笔开始吧';
   }, [totalBudget, totalUsed, pct, records, now]);
 
+  /** 首页收支总览是品牌渐变主卡:取三个渐变色的最亮一档判断,亮卡用深色文字、暗卡用白字,
+   *  避免糖果铺这类浅粉渐变上出现白字、也避免黑金账簿的金箔渐变上压白字 */
+  const heroFg = (() => {
+    const lums = colors.gradient.map((c) => {
+      const m = c.match(/hsl\(\s*[\d.]+\s*,\s*[\d.]+%\s*,\s*([\d.]+)%/);
+      return m ? Number(m[1]) : 50;
+    });
+    return Math.max(...lums) > 62 ? '#2a1b1f' : '#ffffff';
+  })();
+  const heroMuted = alpha(heroFg, 0.72);
+  const heroPanel = alpha(heroFg, 0.14);
+  /** 白字渐变上再压一层极淡暗纱,保证浅色主题的亮端也够对比 */
+  const heroScrim = heroFg === '#ffffff' ? alpha('#000000', 0.12) : 'transparent';
+
   return (
     <Screen scroll refreshing={refreshing} onRefresh={onRefresh}>
       <View className="px-5 pt-4">
@@ -258,17 +273,17 @@ export default function HomeScreen() {
         <>
         <FadeInView index={1}>
           {/* 卡壳固定,内部横向滑动切换月度/年度 —— 整卡滑动时背景跟着位移,观感很跳 */}
-          <View
-            style={{ backgroundColor: colors.card, borderRadius: palette.radius.card, borderWidth: 1, borderColor: colors.border, padding: 12, marginBottom: 12 }}
-          >
+          <Card variant="gradient" style={{ marginBottom: 12 }}>
+            {/* 内边距放在内容层:暗纱要铺满整张渐变卡,不能落在带 padding 的容器里(会被内缩成一块) */}
+            <View style={{ padding: 12 }}>
             {/* 头部:期间左上、指示点右上 —— 视觉重心上移,底部留给资产行 */}
             <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
-              <Text style={{ color: colors.mutedForeground, fontSize: 11.5, fontWeight: '600' }}>
+              <Text style={{ color: heroMuted, fontSize: 11.5, fontWeight: '600' }}>
                 {overviewPages[activeIdx].periodLabel}
               </Text>
               <View style={{ flexDirection: 'row', gap: 5 }}>
                 {[0, 1].map((i) => (
-                  <View key={i} style={{ width: 5, height: 5, borderRadius: 2.5, backgroundColor: activeIdx === i ? colors.primary : colors.border }} />
+                  <View key={i} style={{ width: 5, height: 5, borderRadius: 2.5, backgroundColor: activeIdx === i ? heroFg : alpha(heroFg, 0.35) }} />
                 ))}
               </View>
             </View>
@@ -293,11 +308,11 @@ export default function HomeScreen() {
             >
               {overviewPages.map((d) => (
                 <View key={d.key} style={{ width: innerW || undefined }}>
-                  <Text style={{ color: colors.mutedForeground, fontSize: 11, marginTop: 8 }}>
+                  <Text style={{ color: heroMuted, fontSize: 11, marginTop: 8 }}>
                     {d.key === '本月' ? '本月结余' : '本年结余'}
                   </Text>
                   <Text
-                    style={{ color: d.net >= 0 ? colors.foreground : colors.expense, fontSize: 24, fontWeight: '800', fontVariant: ['tabular-nums'], marginTop: 1 }}
+                    style={{ color: heroFg, fontSize: 26, fontWeight: '800', fontVariant: ['tabular-nums'], marginTop: 1 }}
                     numberOfLines={1}
                     adjustsFontSizeToFit
                   >
@@ -306,21 +321,21 @@ export default function HomeScreen() {
 
                   {/* 收支两个块:语义色标识,底色与卡片同系 */}
                   <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-                    <View style={{ flex: 1, borderRadius: 12, backgroundColor: colors.muted, paddingVertical: 8, paddingHorizontal: 10 }}>
+                    <View style={{ flex: 1, borderRadius: 12, backgroundColor: heroPanel, paddingVertical: 8, paddingHorizontal: 10 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                         <ArrowUpRight size={11} color={colors.income} />
-                        <Text style={{ color: colors.mutedForeground, fontSize: 10.5 }}>收入</Text>
+                        <Text style={{ color: heroMuted, fontSize: 10.5 }}>收入</Text>
                       </View>
-                      <Text style={{ color: colors.income, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'], marginTop: 2 }}>
+                      <Text style={{ color: heroFg, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'], marginTop: 2 }}>
                         {formatMoneyShort(d.income)}
                       </Text>
                     </View>
-                    <View style={{ flex: 1, borderRadius: 12, backgroundColor: colors.muted, paddingVertical: 8, paddingHorizontal: 10 }}>
+                    <View style={{ flex: 1, borderRadius: 12, backgroundColor: heroPanel, paddingVertical: 8, paddingHorizontal: 10 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                         <ArrowDownRight size={11} color={colors.expense} />
-                        <Text style={{ color: colors.mutedForeground, fontSize: 10.5 }}>支出</Text>
+                        <Text style={{ color: heroMuted, fontSize: 10.5 }}>支出</Text>
                       </View>
-                      <Text style={{ color: colors.expense, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'], marginTop: 2 }}>
+                      <Text style={{ color: heroFg, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'], marginTop: 2 }}>
                         {formatMoneyShort(d.expense)}
                       </Text>
                     </View>
@@ -328,13 +343,15 @@ export default function HomeScreen() {
                 </View>
               ))}
             </ScrollView>
+            </View>
 
-
-          </View>
+            {/* 极淡暗纱:压在白字渐变上,保证浅色主题的亮端也够对比 */}
+            <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: heroScrim }]} />
+          </Card>
         </FadeInView>
 
-        {/* 快捷操作:无边框圆形图标,视觉更轻。「导入」切到流水页并弹出其导入面板 */}
-        <View style={{ flexDirection: 'row', marginBottom: 10 }}>
+        {/* 快捷操作:四张并排小卡(卡片化后与主卡形成重量层级);「导入」切到流水页并弹出其导入面板 */}
+        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
           {[
             { icon: Plus, label: '记一笔', onPress: () => openRecord() },
             { icon: FileUp, label: '导入', onPress: () => { openImportSheet(); router.push('/(tabs)/records'); } },
@@ -344,17 +361,26 @@ export default function HomeScreen() {
             <Pressable
               key={a.label}
               onPress={a.onPress}
-              style={{ flex: 1, alignItems: 'center', gap: 6, paddingVertical: 6 }}
+              style={[
+                {
+                  flex: 1, alignItems: 'center', gap: 7, paddingVertical: 12,
+                  borderRadius: palette.radius.input,
+                  backgroundColor: colors.card,
+                  borderWidth: palette.cardStyle.borderWidth,
+                  borderColor: palette.id === 'rococo' ? alpha(colors.accent, 0.42) : colors.border,
+                },
+                glassCardStyle(palette),
+              ]}
             >
               <View
                 style={{
-                  width: 42, height: 42, borderRadius: 21, alignItems: 'center', justifyContent: 'center',
-                  backgroundColor: alpha(colors.primary, 0.1), borderWidth: 1, borderColor: alpha(colors.primary, 0.18),
+                  width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center',
+                  backgroundColor: alpha(colors.primary, 0.12), borderWidth: 1, borderColor: alpha(colors.primary, 0.22),
                 }}
               >
-                <a.icon size={18} color={colors.primary} />
+                <a.icon size={16} color={colors.primary} />
               </View>
-              <Text style={{ fontSize: 11, color: colors.mutedForeground }}>{a.label}</Text>
+              <Text style={{ fontSize: 11, color: colors.foreground }} numberOfLines={1}>{a.label}</Text>
             </Pressable>
           ))}
         </View>
@@ -371,13 +397,9 @@ export default function HomeScreen() {
                       <Text variant="muted" style={{ fontSize: 12 }}>本月总预算</Text>
                       {/* 轻量预警角标:替代原先独立的「预算预警」卡片,与 Web 首页一致 */}
                       {dangerBudgetCount > 0 ? (
-                        <View style={{ borderRadius: 4, backgroundColor: alpha(colors.expense, 0.1), paddingHorizontal: 5, paddingVertical: 1 }}>
-                          <Text style={{ fontSize: 10, fontWeight: '600', color: colors.expense }}>⚠ {dangerBudgetCount} 项超支</Text>
-                        </View>
+                        <Badge tone="danger">⚠ {dangerBudgetCount} 项超支</Badge>
                       ) : warnBudgetCount > 0 ? (
-                        <View style={{ borderRadius: 4, backgroundColor: alpha('#f97316', 0.1), paddingHorizontal: 5, paddingVertical: 1 }}>
-                          <Text style={{ fontSize: 10, fontWeight: '600', color: '#f97316' }}>{warnBudgetCount} 项接近上限</Text>
-                        </View>
+                        <Badge tone="warning">{warnBudgetCount} 项接近上限</Badge>
                       ) : null}
                     </View>
                     <Text style={{ fontSize: 22, fontWeight: '700', fontVariant: ['tabular-nums'], marginTop: 2 }}>{formatMoney(totalBudget)}</Text>

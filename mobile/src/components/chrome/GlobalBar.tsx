@@ -1,13 +1,13 @@
 import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useTheme } from '@/theme';
+import { useTheme, alpha, glassSurfaceColor } from '@/theme';
 import { Text } from '@/components/ui/Text';
 import { useUIShell } from './chrome';
 
 // 顶栏:☰ 菜单(开侧边栏) + 当前账本名(开账本弹窗)
 // 顶部加 insets.top,避免内容延伸到状态栏后(覆盖通知栏)
 export function GlobalBar() {
-  const { sidebar } = useTheme();
+  const { sidebar, palette } = useTheme();
   const insets = useSafeAreaInsets();
   const { currentLedger, openSidebar, openLedger } = useUIShell();
 
@@ -20,9 +20,9 @@ export function GlobalBar() {
         height: 56 + insets.top,
         paddingHorizontal: 12,
         gap: 10,
-        backgroundColor: sidebar.background,
+        backgroundColor: palette.glass ? glassSurfaceColor(palette, 'chrome') : sidebar.background,
         borderBottomWidth: 1,
-        borderBottomColor: sidebar.border,
+        borderBottomColor: palette.glass ? alpha('#ffffff', palette.mode === 'dark' ? 0.18 : 0.55) : sidebar.border,
       }}
     >
       <Pressable

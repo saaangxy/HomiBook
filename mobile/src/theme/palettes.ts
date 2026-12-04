@@ -3,7 +3,7 @@
 // 注意:RN 文字颜色取自 colors.foreground,因此深底主题(如 telegram)的 card 必须为深面,
 // 不能像网页端那样用浅色纸卡(否则卡内浅字不可读)——此类差异已逐主题注明。
 
-export type PaletteId = 'light' | 'dark' | 'craft' | 'telegram' | 'botanical' | 'candy' | 'mondrian';
+export type PaletteId = 'light' | 'dark' | 'craft' | 'telegram' | 'botanical' | 'candy' | 'mondrian' | 'rococo' | 'washi' | 'noir' | 'frost' | 'frost-dark';
 export type ThemeId = 'system' | PaletteId;
 
 export interface ThemeColors {
@@ -26,6 +26,8 @@ export interface ThemeColors {
   income: string;          // 收入绿(色相跨主题不变,仅调明度)
   expense: string;         // 支出红
   transfer: string;        // 转账蓝
+  /** 预警琥珀(接近上限/待处理),明度随主题调和 */
+  warning: string;
   white: string;
   /** 图表 6 色板 */
   chart: string[];
@@ -86,7 +88,7 @@ export interface ThemeFab {
 /** 主题装饰声明(数据层,渲染见 decor.tsx) */
 export interface ThemeDecor {
   /** 页面背景纹理类型 */
-  backdrop: 'none' | 'ledger' | 'scanlines' | 'fiber' | 'grid';
+  backdrop: 'none' | 'ledger' | 'scanlines' | 'fiber' | 'grid' | 'lace' | 'washi' | 'gold' | 'aurora';
   /** 抽屉遮罩 rgb 三元组(如 '0,0,0') */
   scrim: string;
 }
@@ -106,6 +108,8 @@ export interface Palette {
   fab?: ThemeFab;
   /** 装饰声明 */
   decor: ThemeDecor;
+  /** 毛玻璃主题:卡片/弹窗/外壳改用半透明填充 + 纵向高光 + 白描边(见 theme/glass.tsx) */
+  glass?: boolean;
 }
 
 const hsl = (h: number, s: number, l: number) => `hsl(${h}, ${s}%, ${l}%)`;
@@ -136,6 +140,7 @@ const light: Palette = {
     income: hsl(142, 71, 45),
     expense: hsl(0, 72, 51),
     transfer: hsl(217, 91, 60),
+    warning: hsl(32, 95, 52),
     white: '#ffffff',
     chart: [hsl(24, 95, 53), hsl(142, 71, 45), hsl(217, 91, 60), hsl(45, 93, 47), hsl(330, 81, 60), hsl(262, 83, 58)],
     gradient: [hsl(32, 95, 58), hsl(24, 95, 53), hsl(17, 88, 45)],
@@ -172,6 +177,7 @@ const dark: Palette = {
     income: hsl(142, 69, 58),
     expense: hsl(0, 84, 60),
     transfer: hsl(213, 94, 68),
+    warning: hsl(32, 92, 58),
     white: '#ffffff',
     chart: [hsl(24, 95, 53), hsl(142, 69, 58), hsl(213, 94, 68), hsl(45, 93, 55), hsl(330, 81, 65), hsl(262, 83, 68)],
     gradient: [hsl(32, 95, 58), hsl(24, 95, 53), hsl(17, 88, 45)],
@@ -209,6 +215,7 @@ const craft: Palette = {
     income: hsl(120, 25, 36),
     expense: hsl(0, 60, 48),
     transfer: hsl(212, 28, 38),
+    warning: hsl(32, 62, 44),
     white: '#ffffff',
     chart: ['#c67a4b', '#4a7c9a', '#d4a574', '#9a6b4e', '#c44e3a', '#5c8a7a', '#e0b878', '#8b5e4b', '#4a7c8c', '#b84a3c'],
     gradient: [hsl(15, 55, 48), hsl(15, 50, 44), hsl(15, 46, 36)],
@@ -264,6 +271,7 @@ const telegram: Palette = {
     income: hsl(120, 55, 55),
     expense: hsl(6, 70, 56),
     transfer: hsl(190, 65, 55),
+    warning: hsl(45, 88, 56),
     white: '#ffffff',
     chart: ['#3b9b3b', '#5cb85c', '#d94a3a', '#c4a44a', '#1a8a3a', '#6b8b5a', '#e0c878', '#4a8a4a', '#f0d060', '#8b7355'],
     gradient: [hsl(120, 45, 36), hsl(120, 42, 28), hsl(120, 38, 20)],
@@ -318,6 +326,7 @@ const botanical: Palette = {
     income: hsl(110, 32, 38),
     expense: hsl(0, 45, 50),
     transfer: hsl(200, 30, 45),
+    warning: hsl(30, 62, 45),
     white: '#ffffff',
     chart: ['#3d664e', '#b46478', '#6b7a4a', '#c98a9a', '#2e3a22', '#9c8b6e', '#5a7a4a', '#c4b89a', '#7a6a4a', '#5a6a3a'],
     gradient: [hsl(95, 28, 40), hsl(95, 25, 32), hsl(95, 22, 24)],
@@ -372,6 +381,7 @@ const candy: Palette = {
     income: hsl(160, 50, 38),
     expense: hsl(0, 77, 62),
     transfer: hsl(200, 70, 55),
+    warning: hsl(45, 88, 62),
     white: '#ffffff',
     chart: ['#f4a0b8', '#7dd8c5', '#f5d060', '#c4a0e8', '#f09878', '#68c8e8', '#f0b0c8', '#8ad8b8', '#f8d878', '#b8a0e0'],
     gradient: [hsl(0, 80, 78), hsl(0, 77, 74), hsl(350, 75, 68)],
@@ -416,6 +426,7 @@ const mondrian: Palette = {
     income: hsl(130, 65, 32),
     expense: hsl(355, 78, 56),
     transfer: hsl(203, 100, 36),
+    warning: hsl(45, 95, 52),
     white: '#ffffff',
     chart: ['#e63946', '#0077b6', '#ffd60a', '#1a1a1a', '#c1121f', '#023e8a', '#e6be0a', '#8d99ae', '#d90429', '#457b9d'],
     gradient: [hsl(355, 78, 56), hsl(45, 95, 55), hsl(203, 100, 36)],
@@ -444,12 +455,275 @@ const mondrian: Palette = {
   decor: { backdrop: 'grid', scrim: '0,0,0' },
 };
 
+// ==================== 蕾丝洛可可 ====================
+// 象牙奶油纸 + 藕粉主色 + 香槟金细线;圆角克制,卡片用玫瑰色柔影(tinted),
+// 侧边栏藕紫丝绒配金色激活色(对齐 web rococo --sidebar-*),底纹为金点网 + 双角光晕
+const rococo: Palette = {
+  id: 'rococo',
+  name: '蕾丝洛可可',
+  description: '象牙奶油纸、香槟金线、藕粉缎带',
+  mode: 'light',
+  colors: {
+    background: hsl(38, 42, 96),
+    card: hsl(40, 56, 99),
+    elevated: hsl(38, 30, 95),
+    foreground: hsl(330, 12, 21),
+    muted: hsl(36, 26, 91),
+    mutedForeground: hsl(330, 8, 44),
+    border: hsl(36, 26, 83),
+    hairline: hsl(38, 45, 88),
+    primary: hsl(344, 42, 55),
+    primaryForeground: hsl(40, 56, 98),
+    secondary: hsl(36, 32, 91),
+    secondaryForeground: hsl(330, 12, 23),
+    accent: hsl(38, 46, 63),
+    accentForeground: hsl(330, 14, 16),
+    destructive: hsl(0, 52, 48),
+    ring: hsl(344, 42, 55),
+    income: hsl(150, 30, 40),
+    expense: hsl(352, 45, 48),
+    transfer: hsl(212, 32, 44),
+    warning: hsl(38, 55, 55),
+    white: '#ffffff',
+    chart: ['#c97b8f', '#c9a227', '#8a6a8f', '#7c9a7e', '#b5495b', '#d8b48a', '#6b7f9e', '#a86a7a', '#c98f4a', '#8f7f9f'],
+    gradient: [hsl(345, 55, 67), hsl(344, 46, 55), hsl(342, 44, 49)],
+  },
+  radius: { card: 14, input: 10, button: 999, sheet: 22 },
+  fonts: {
+    regular: 'CormorantGaramond_400Regular',
+    medium: 'CormorantGaramond_500Medium',
+    bold: 'CormorantGaramond_600SemiBold',
+    display: 'CormorantGaramond_600SemiBold',
+    numeric: 'CormorantGaramond_600SemiBold',
+  },
+  cardStyle: { borderWidth: 1, shadow: 'tinted' },
+  // 藕紫丝绒侧栏 + 香槟金激活色
+  sidebar: {
+    background: hsl(332, 16, 23),
+    foreground: hsl(40, 42, 91),
+    primary: hsl(38, 50, 64),
+    primaryForeground: hsl(332, 16, 14),
+    accent: hsl(332, 14, 29),
+    accentForeground: hsl(40, 42, 91),
+    border: hsl(332, 14, 34),
+  },
+  // 藕粉缎带渐变 + 底栏同色开口(与浅色默认 FAB 形态一致)
+  fab: { gradient: true, borderWidth: 3, borderColor: null, shadow: 'glow' },
+  decor: { backdrop: 'lace', scrim: '20,12,18' },
+};
+
+// ==================== 和风茶室 ====================
+// 和纸米底 + 朱印红主色 + 抹茶点缀;方角克制(卡片 10 / 按钮 6),侧边栏墨绿配朱色,
+// 底纹为青海波与纸纤维(对齐 web washi 的双层墨线 + 篆印气质)
+const washi: Palette = {
+  id: 'washi',
+  name: '和风茶室',
+  description: '和纸、青海波、朱印红、抹茶绿',
+  mode: 'light',
+  colors: {
+    background: hsl(40, 28, 93),
+    card: hsl(40, 34, 97),
+    elevated: hsl(40, 22, 90),
+    foreground: hsl(25, 14, 19),
+    muted: hsl(40, 18, 87),
+    mutedForeground: hsl(25, 8, 43),
+    border: hsl(30, 16, 73),
+    hairline: hsl(40, 22, 88),
+    primary: hsl(6, 58, 47),
+    primaryForeground: hsl(40, 40, 97),
+    secondary: hsl(40, 22, 87),
+    secondaryForeground: hsl(25, 14, 21),
+    accent: hsl(100, 20, 35),
+    accentForeground: hsl(40, 40, 97),
+    destructive: hsl(0, 55, 44),
+    ring: hsl(6, 58, 47),
+    income: hsl(150, 28, 36),
+    expense: hsl(358, 46, 46),
+    transfer: hsl(210, 26, 42),
+    warning: hsl(38, 58, 48),
+    white: '#ffffff',
+    chart: ['#b8382e', '#4a6b4f', '#2f3a32', '#c9a06a', '#7a8f6a', '#8c3a2f', '#d9c9a8', '#556b6b', '#a8622f', '#6b7f7a'],
+    gradient: [hsl(6, 62, 54), hsl(6, 55, 46), hsl(6, 50, 40)],
+  },
+  radius: { card: 10, input: 8, button: 6, sheet: 16 },
+  fonts: {
+    // 中文交回系统字,只有金额走衬线,和纸账簿里数字是手写体
+    numeric: 'CormorantGaramond_600SemiBold',
+  },
+  cardStyle: { borderWidth: 1.5, shadow: 'soft' },
+  // 墨绿侧栏 + 朱印激活色
+  sidebar: {
+    background: hsl(160, 12, 19),
+    foreground: hsl(40, 28, 88),
+    primary: hsl(6, 55, 52),
+    primaryForeground: hsl(40, 40, 97),
+    accent: hsl(160, 10, 25),
+    accentForeground: hsl(40, 28, 88),
+    border: hsl(6, 32, 30),
+  },
+  // 朱红渐变 + 底栏同色开口(印章压在底栏上)
+  fab: { gradient: true, borderWidth: 3, borderColor: null, shadow: 'glow' },
+  decor: { backdrop: 'washi', scrim: '12,20,16' },
+};
+
+// ==================== 黑金账簿 ====================
+// 墨黑漆面 + 金丝描边 + 金箔渐变;正文用系统字(深色下更清爽),标题与金额走衬线,
+// 侧边栏比内容区再深一档(对齐 web noir --sidebar-*)
+const noir: Palette = {
+  id: 'noir',
+  name: '黑金账簿',
+  description: '墨黑漆面、金丝描边、金箔渐变',
+  mode: 'dark',
+  colors: {
+    background: hsl(220, 9, 8),
+    card: hsl(220, 8, 12),
+    elevated: hsl(220, 6, 15),
+    foreground: hsl(40, 18, 88),
+    muted: hsl(220, 6, 15),
+    mutedForeground: hsl(40, 9, 60),
+    border: hsl(40, 10, 26),
+    hairline: hsl(40, 8, 20),
+    primary: hsl(38, 50, 55),
+    primaryForeground: hsl(220, 12, 8),
+    secondary: hsl(220, 6, 17),
+    secondaryForeground: hsl(40, 18, 88),
+    accent: hsl(38, 38, 44),
+    accentForeground: hsl(220, 12, 8),
+    destructive: hsl(0, 55, 48),
+    ring: hsl(38, 50, 58),
+    income: hsl(150, 32, 50),
+    expense: hsl(0, 52, 58),
+    transfer: hsl(210, 45, 62),
+    warning: hsl(38, 52, 55),
+    white: '#ffffff',
+    chart: ['#c9a227', '#e0c070', '#8f7a3f', '#b08d57', '#6f6144', '#d9c08a', '#9c7b3c', '#7a6a4f', '#e8d9a3', '#a98a4b'],
+    gradient: [hsl(40, 58, 64), hsl(36, 50, 50), hsl(34, 46, 44)],
+  },
+  radius: { card: 10, input: 8, button: 6, sheet: 20 },
+  fonts: {
+    display: 'CormorantGaramond_600SemiBold',
+    numeric: 'CormorantGaramond_600SemiBold',
+  },
+  cardStyle: { borderWidth: 1, shadow: 'soft' },
+  // 漆面侧栏 + 金色激活色
+  sidebar: {
+    background: hsl(220, 11, 6),
+    foreground: hsl(40, 16, 80),
+    primary: hsl(38, 50, 56),
+    primaryForeground: hsl(220, 12, 8),
+    accent: hsl(220, 8, 12),
+    accentForeground: hsl(40, 16, 80),
+    border: hsl(40, 8, 20),
+  },
+  // 金箔渐变 + 底栏同色开口;图标取 primaryForeground(深墨色)压在金面上
+  fab: { gradient: true, borderWidth: 3, borderColor: null, shadow: 'glow' },
+  decor: { backdrop: 'gold', scrim: '0,0,0' },
+};
+
+// ==================== 霜玻璃(iOS 毛玻璃,浅) ====================
+// 五色柔光壁纸 + 半透明玻璃卡面(填充 + 纵向高光 + 白描边);系统蓝主色,胶囊按钮 + 分段控件
+const frost: Palette = {
+  id: 'frost',
+  name: '霜玻璃',
+  description: '彩色柔光壁纸、毛玻璃卡片、系统蓝',
+  mode: 'light',
+  colors: {
+    background: hsl(210, 40, 97),
+    card: hsl(0, 0, 100),
+    elevated: hsl(210, 30, 94),
+    foreground: hsl(222, 22, 18),
+    muted: hsl(210, 25, 93),
+    mutedForeground: hsl(215, 14, 45),
+    border: 'hsla(220, 20%, 20%, 0.1)',
+    hairline: 'hsla(220, 20%, 20%, 0.07)',
+    primary: hsl(211, 100, 50),
+    primaryForeground: hsl(0, 0, 100),
+    secondary: hsl(210, 26, 93),
+    secondaryForeground: hsl(222, 22, 20),
+    accent: hsl(199, 90, 52),
+    accentForeground: hsl(0, 0, 100),
+    destructive: hsl(0, 72, 51),
+    ring: hsl(211, 100, 50),
+    income: hsl(142, 71, 45),
+    expense: hsl(0, 72, 51),
+    transfer: hsl(217, 91, 60),
+    warning: hsl(35, 100, 50),
+    white: '#ffffff',
+    chart: ['#007aff', '#34c759', '#ff9500', '#ff3b30', '#5ac8fa', '#ffcc00', '#ff2d55', '#30b0c7', '#a2845e', '#8e8e93'],
+    gradient: [hsl(211, 100, 58), hsl(211, 100, 50), hsl(211, 96, 42)],
+  },
+  radius: { card: 18, input: 12, button: 999, sheet: 22 },
+  fonts: {},
+  cardStyle: { borderWidth: 1, shadow: 'soft' },
+  // 系统浅灰玻璃栏(保持不透明,避免底栏文字压在滚动内容上)
+  sidebar: {
+    background: hsl(210, 30, 97),
+    foreground: hsl(222, 22, 20),
+    primary: hsl(211, 100, 50),
+    primaryForeground: hsl(0, 0, 100),
+    accent: hsl(210, 26, 94),
+    accentForeground: hsl(222, 22, 20),
+    border: 'hsla(220, 20%, 20%, 0.08)',
+  },
+  fab: { gradient: true, borderWidth: 3, borderColor: null, shadow: 'glow' },
+  decor: { backdrop: 'aurora', scrim: '10,20,40' },
+  glass: true,
+};
+
+// ==================== 夜间霜玻璃(深) ====================
+const frostDark: Palette = {
+  id: 'frost-dark',
+  name: '夜间霜玻璃',
+  description: '深蓝壁纸、暗色毛玻璃、系统蓝',
+  mode: 'dark',
+  colors: {
+    background: hsl(220, 20, 10),
+    card: hsl(220, 16, 16),
+    elevated: hsl(220, 14, 20),
+    foreground: hsl(210, 20, 96),
+    muted: hsl(220, 12, 20),
+    mutedForeground: hsl(215, 12, 66),
+    border: 'hsla(0, 0%, 100%, 0.1)',
+    hairline: 'hsla(0, 0%, 100%, 0.07)',
+    primary: hsl(211, 100, 58),
+    primaryForeground: hsl(0, 0, 100),
+    secondary: hsl(220, 12, 20),
+    secondaryForeground: hsl(210, 20, 94),
+    accent: hsl(199, 88, 50),
+    accentForeground: hsl(0, 0, 100),
+    destructive: hsl(0, 65, 52),
+    ring: hsl(211, 100, 62),
+    income: hsl(142, 60, 52),
+    expense: hsl(0, 70, 58),
+    transfer: hsl(211, 90, 64),
+    warning: hsl(35, 95, 56),
+    white: '#ffffff',
+    chart: ['#0a84ff', '#30d158', '#ff9f0a', '#ff453a', '#64d2ff', '#ffd60a', '#ff375f', '#40c8e0', '#ac8e68', '#98989d'],
+    gradient: [hsl(211, 100, 64), hsl(211, 100, 56), hsl(211, 96, 46)],
+  },
+  radius: { card: 18, input: 12, button: 999, sheet: 22 },
+  fonts: {},
+  cardStyle: { borderWidth: 1, shadow: 'soft' },
+  sidebar: {
+    background: hsl(220, 18, 12),
+    foreground: hsl(210, 18, 88),
+    primary: hsl(211, 100, 62),
+    primaryForeground: hsl(0, 0, 100),
+    accent: hsl(220, 12, 22),
+    accentForeground: hsl(210, 18, 92),
+    border: 'hsla(0, 0%, 100%, 0.08)',
+  },
+  fab: { gradient: true, borderWidth: 3, borderColor: null, shadow: 'glow' },
+  decor: { backdrop: 'aurora', scrim: '0,0,0' },
+  glass: true,
+};
+
 export const palettes: Record<PaletteId, Palette> = {
-  light, dark, craft, telegram, botanical, candy, mondrian,
+  light, dark, craft, telegram, botanical, candy, mondrian, rococo, washi, noir, frost, 'frost-dark': frostDark,
 };
 
 /** 主题选择器展示顺序(system 由 ThemeProvider 单独处理) */
-export const paletteOrder: PaletteId[] = ['light', 'dark', 'craft', 'telegram', 'botanical', 'candy', 'mondrian'];
+export const paletteOrder: PaletteId[] = ['light', 'dark', 'craft', 'telegram', 'botanical', 'candy', 'mondrian', 'rococo', 'washi', 'noir', 'frost', 'frost-dark'];
 
 export const defaultThemeId: ThemeId = 'system';
 

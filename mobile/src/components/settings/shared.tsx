@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { KeyboardAvoidingView, Modal, Pressable, TextInput, View } from 'react-native';
 import { Check, ChevronDown, ChevronRight } from 'lucide-react-native';
-import { useTheme, alpha } from '@/theme';
+import { useTheme, alpha, glassCardStyle } from '@/theme';
 import { Text } from '@/components/ui/Text';
 
 // 设置页共享 UI 原语:手风琴分区 / 字段行 / 选项组 / 列表选择弹窗 / 输入框
@@ -9,10 +9,10 @@ import { Text } from '@/components/ui/Text';
 export function Section({ icon, title, children, defaultOpen = false }: {
   icon: ReactNode; title: string; children: ReactNode; defaultOpen?: boolean;
 }) {
-  const { colors } = useTheme();
+  const { colors, palette } = useTheme();
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <View style={{ borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, overflow: 'hidden' }}>
+    <View style={[{ borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, overflow: 'hidden' }, glassCardStyle(palette)]}>
       <Pressable onPress={() => setOpen((v) => !v)} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 }}>
         <View style={{ width: 30, height: 30, borderRadius: 9, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.primary }}>
           {icon}

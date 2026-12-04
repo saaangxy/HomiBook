@@ -6,6 +6,7 @@ import { ArchiveRestore, ArrowLeft, Brain, BookOpen, Database, FolderOpen, Key, 
 import { useTheme, paletteOrder, palettes } from '@/theme';
 import { useAuth } from '@/stores/auth';
 import { Text } from '@/components/ui/Text';
+import { Screen } from '@/components/Screen';
 import { Section, Field, Chips, Btn, ErrorText, OkText, LabeledInput } from '@/components/settings/shared';
 import { AccountMappingManager, ApiKeyManager, CategoryMappingManager, DictManager, DICT_GROUPS } from '@/components/settings/Managers';
 import { McpSettings } from '@/components/settings/MCPSettings';
@@ -332,7 +333,7 @@ export default function ServerSettingsScreen() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <Screen>
       <ConfirmProvider>
         {/* 头部 */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 16, paddingTop: insets.top + 8, paddingBottom: 12 }}>
@@ -381,6 +382,6 @@ export default function ServerSettingsScreen() {
           </View>
         </ScrollView>
       </ConfirmProvider>
-    </View>
+    </Screen>
   );
 }

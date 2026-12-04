@@ -1,9 +1,9 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { useTheme, alpha, useChartColors } from '@/theme';
+import { useTheme, alpha, useChartColors, glassCardStyle } from '@/theme';
 import { useIsFocused } from 'expo-router';
 import {
   RefreshControl, ScrollView, View, Pressable, ActivityIndicator, FlatList, } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Screen } from '@/components/Screen';
 import Animated from 'react-native-reanimated';
 import {
   TrendingUp, TrendingDown, Wallet, PieChart as PieIcon, Activity, Search, ChevronLeft, ChevronRight, ChevronDown, Users, X, } from 'lucide-react-native';
@@ -54,9 +54,9 @@ const BALANCE_RANGES = [
 function SummaryCard({ icon: Icon, label, value, color }: {
   icon: typeof TrendingUp; label: string; value: number; color: string;
 }) {
-  const { colors } = useTheme();
+  const { colors, palette } = useTheme();
   return (
-    <View style={{ flex: 1, padding: 12, borderRadius: 12, gap: 6, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}>
+    <View style={[{ flex: 1, padding: 12, borderRadius: 12, gap: 6, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }, glassCardStyle(palette)]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: alpha(color, 0.12), alignItems: 'center', justifyContent: 'center' }}>
           <Icon size={15} color={color} />
@@ -69,9 +69,9 @@ function SummaryCard({ icon: Icon, label, value, color }: {
 }
 
 function ChartCard({ title, children }: { title: string; children: React.ReactNode }) {
-  const { colors } = useTheme();
+  const { colors, palette } = useTheme();
   return (
-    <View style={{ backgroundColor: colors.card, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: colors.border, gap: 10, overflow: 'hidden' }}>
+    <View style={[{ backgroundColor: colors.card, borderRadius: 14, padding: 14, borderWidth: 1, borderColor: colors.border, gap: 10, overflow: 'hidden' }, glassCardStyle(palette)]}>
       <Text style={{ fontSize: 15, fontWeight: '600', color: colors.foreground }}>{title}</Text>
       {children}
     </View>
@@ -106,7 +106,7 @@ function SelectionBlock({ label, amount, color, onCancel, onDetail }: {
 // 主页面
 // ════════════════════════════════════════
 export default function StatsPage() {
-  const { colors } = useTheme();
+  const { colors, palette } = useTheme();
   const cc = useChartColors();
   const { summary, refresh, accounts } = useRecords();
   // 刷新时机:切到本页时(isFocused)重拉各视图数据
@@ -520,7 +520,7 @@ export default function StatsPage() {
         <View style={{ gap: 6, marginTop: 8 }}>
           {radar.map(m => (
             <View key={m.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: m.value >= 80 ? '#22c55e' : m.value >= 50 ? '#f59e0b' : '#ef4444' }} />
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: m.value >= 80 ? colors.income : m.value >= 50 ? colors.warning : colors.expense }} />
               <Text style={{ fontSize: 12, color: colors.mutedForeground, flex: 1 }}>{m.name}</Text>
               <Text style={{ fontSize: 12, fontWeight: '600', color: colors.foreground }}>{m.value}分</Text>
               <Text style={{ fontSize: 11, color: colors.mutedForeground, flex: 1.2, textAlign: 'right' }}>{m.detail}</Text>
@@ -678,7 +678,7 @@ export default function StatsPage() {
             <View style={{ gap: 6, marginTop: 8 }}>
               {timeRadar.map(m => (
                 <View key={m.name} style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: m.value >= 80 ? '#22c55e' : m.value >= 50 ? '#f59e0b' : '#ef4444' }} />
+                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: m.value >= 80 ? colors.income : m.value >= 50 ? colors.warning : colors.expense }} />
                   <Text style={{ fontSize: 12, color: colors.mutedForeground, flex: 1 }}>{m.name}</Text>
                   <Text style={{ fontSize: 12, fontWeight: '600', color: colors.foreground }}>{m.value}分</Text>
                   <Text style={{ fontSize: 11, color: colors.mutedForeground, flex: 1.2, textAlign: 'right' }}>{m.detail}</Text>
@@ -778,11 +778,11 @@ export default function StatsPage() {
   );
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['bottom']}>
+    <Screen>
       {/* Tab 栏:4视图对齐网页端 */}
       <View style={{
         paddingHorizontal: 16, paddingTop: 8, paddingBottom: 4,
-        backgroundColor: colors.background, zIndex: 10,
+        backgroundColor: palette.glass ? 'transparent' : colors.background, zIndex: 10,
       }}>
         <View style={{ flexDirection: 'row', backgroundColor: colors.muted, borderRadius: 12, padding: 3, gap: 2 }}>
           {TABS.map(t => {
@@ -877,6 +877,6 @@ export default function StatsPage() {
           />
         )}
       </FormSheet>
-    </SafeAreaView>
+    </Screen>
   );
 }

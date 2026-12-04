@@ -4,10 +4,6 @@ import { useTheme } from '@/theme';
 import { Text } from '@/components/ui/Text';
 
 // 密码强度实时提示(对齐 web 端 components/PasswordStrength):强度条 + 四项校验清单
-const GREEN = '#22c55e';
-const AMBER = '#f59e0b';
-const RED = '#ef4444';
-
 interface CheckItem {
   label: string;
   met: boolean;
@@ -22,11 +18,11 @@ function getChecks(password: string): CheckItem[] {
   ];
 }
 
-function getStrength(password: string): { level: string; color: string; width: number } {
+function getStrength(password: string, colors: ReturnType<typeof useTheme>['colors']): { level: string; color: string; width: number } {
   const met = getChecks(password).filter((c) => c.met).length;
-  if (met <= 1) return { level: '低', color: RED, width: 25 };
-  if (met <= 3) return { level: '中', color: AMBER, width: 60 };
-  return { level: '高', color: GREEN, width: 100 };
+  if (met <= 1) return { level: '低', color: colors.expense, width: 25 };
+  if (met <= 3) return { level: '中', color: colors.warning, width: 60 };
+  return { level: '高', color: colors.income, width: 100 };
 }
 
 export function PasswordStrength({ password }: { password: string }) {
@@ -34,7 +30,7 @@ export function PasswordStrength({ password }: { password: string }) {
   if (!password) return null;
 
   const checks = getChecks(password);
-  const strength = getStrength(password);
+  const strength = getStrength(password, colors);
 
   return (
     <View style={{ gap: 6, marginTop: 8 }}>
@@ -51,11 +47,11 @@ export function PasswordStrength({ password }: { password: string }) {
         {checks.map((check) => (
           <View key={check.label} style={{ width: '50%', flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 1 }}>
             {check.met ? (
-              <Check size={11} color={GREEN} />
+              <Check size={11} color={colors.income} />
             ) : (
               <X size={11} color={colors.mutedForeground} />
             )}
-            <Text style={{ fontSize: 11, color: check.met ? GREEN : colors.mutedForeground }}>{check.label}</Text>
+            <Text style={{ fontSize: 11, color: check.met ? colors.income : colors.mutedForeground }}>{check.label}</Text>
           </View>
         ))}
       </View>

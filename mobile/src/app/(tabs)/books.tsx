@@ -2,10 +2,10 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 import {
   ActivityIndicator, ScrollView, View, Pressable, TextInput, Keyboard, Dimensions,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Screen } from '@/components/Screen';
 import * as Clipboard from 'expo-clipboard';
 import { BookPlus, Pencil, Trash2, Users, Link, Copy, LogOut, Crown, UserCheck, Plus, RefreshCw, X } from 'lucide-react-native';
-import { useTheme, alpha } from '@/theme';
+import { useTheme, alpha, glassCardStyle } from '@/theme';
 import { Text } from '@/components/ui/Text';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { LoadingState } from '@/components/ui/LoadingState';
@@ -22,7 +22,7 @@ import type { Ledger, LedgerMember, ShareCodeItem } from '@/types';
 
 // 账本管理页:对齐网页端 CRUD(创建/编辑/删除/成员管理/分享码/加入/退出)
 export default function BooksPage() {
-  const { colors } = useTheme();
+  const { colors, palette } = useTheme();
   const { ledgers, ledgersLoading, createLedger, refreshLedgers } = useUIShell();
   const { user } = useAuth();
   const [creating, setCreating] = useState(false);
@@ -296,7 +296,7 @@ export default function BooksPage() {
   const activeSheet = creating ? 'create' : editing ? 'edit' : joining ? 'join' : managing ? 'manage' : null;
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['bottom']}>
+    <Screen>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
         {/* 顶部操作 */}
         <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -322,10 +322,10 @@ export default function BooksPage() {
         ) : ledgers.length === 0 ? (
           <EmptyState icon="BookOpen" title="暂无账本" description="创建或加入一个账本开始记账" />
         ) : ledgers.map(ledger => (
-          <View key={ledger.id} style={{
+          <View key={ledger.id} style={[{
             backgroundColor: colors.card, borderRadius: 14, padding: 14,
             borderWidth: 1, borderColor: colors.border, gap: 12,
-          }}>
+          }, glassCardStyle(palette)]}>
             {/* 主体行 */}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
               <View style={{ flex: 1, gap: 2 }}>
@@ -413,6 +413,6 @@ export default function BooksPage() {
         onConfirm={() => { const c = confirm; setConfirm(null); c?.onConfirm(); }}
         onClose={() => setConfirm(null)}
       />
-    </SafeAreaView>
+    </Screen>
   );
 }

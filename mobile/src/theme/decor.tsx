@@ -76,6 +76,107 @@ export function ThemeBackdrop({ palette }: { palette: Palette }) {
           <Rect width="100%" height="100%" fill="url(#bdMondGrid)" />
         </Svg>
       );
+    // 蕾丝洛可可:左上香槟金光晕 + 右下藕粉光晕 + 金点网格
+    case 'lace':
+      return (
+        <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Defs>
+            <RadialGradient id="bdRcGold" cx="6%" cy="0%" rx="70%" ry="55%">
+              <Stop offset="0%" stopColor={c.accent} stopOpacity={0.18} />
+              <Stop offset="100%" stopColor={c.accent} stopOpacity={0} />
+            </RadialGradient>
+            <RadialGradient id="bdRcRose" cx="96%" cy="100%" rx="70%" ry="55%">
+              <Stop offset="0%" stopColor={c.primary} stopOpacity={0.13} />
+              <Stop offset="100%" stopColor={c.primary} stopOpacity={0} />
+            </RadialGradient>
+            <Pattern id="bdRcDots" width="24" height="24" patternUnits="userSpaceOnUse">
+              <Circle cx="3" cy="3" r="0.9" fill={alpha(c.accent, 0.32)} />
+            </Pattern>
+          </Defs>
+          <Rect width="100%" height="100%" fill="url(#bdRcGold)" />
+          <Rect width="100%" height="100%" fill="url(#bdRcRose)" />
+          <Rect width="100%" height="100%" fill="url(#bdRcDots)" />
+        </Svg>
+      );
+    // 和风茶室:青海波(两层错位半圆环) + 和纸横纤维
+    case 'washi':
+      return (
+        <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Defs>
+            <Pattern id="bdWaWave" width="44" height="22" patternUnits="userSpaceOnUse">
+              <Circle cx="0" cy="22" r="15" fill="none" stroke={alpha(c.primary, 0.1)} strokeWidth={1} />
+              <Circle cx="0" cy="22" r="8" fill="none" stroke={alpha(c.accent, 0.08)} strokeWidth={1} />
+              <Circle cx="22" cy="11" r="15" fill="none" stroke={alpha(c.primary, 0.09)} strokeWidth={1} />
+              <Circle cx="22" cy="11" r="8" fill="none" stroke={alpha(c.accent, 0.07)} strokeWidth={1} />
+              <Circle cx="44" cy="22" r="15" fill="none" stroke={alpha(c.primary, 0.1)} strokeWidth={1} />
+            </Pattern>
+            <Pattern id="bdWaFiber" width="90" height="9" patternUnits="userSpaceOnUse">
+              <Rect x="0" y="8" width="90" height="1" fill={alpha(c.foreground, 0.03)} />
+            </Pattern>
+          </Defs>
+          <Rect width="100%" height="100%" fill="url(#bdWaWave)" />
+          <Rect width="100%" height="100%" fill="url(#bdWaFiber)" />
+        </Svg>
+      );
+    // 黑金账簿:顶部金色柔光 + 斜向细纹 + 金屑
+    case 'gold':
+      return (
+        <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Defs>
+            <RadialGradient id="bdNrGlow" cx="50%" cy="0%" rx="90%" ry="55%">
+              <Stop offset="0%" stopColor={c.primary} stopOpacity={0.16} />
+              <Stop offset="100%" stopColor={c.primary} stopOpacity={0} />
+            </RadialGradient>
+            <Pattern id="bdNrLine" width="6" height="6" patternUnits="userSpaceOnUse">
+              <Path d="M0,6 L6,0" stroke={alpha(c.foreground, 0.02)} strokeWidth={1} fill="none" />
+            </Pattern>
+            <Pattern id="bdNrDust" width="86" height="86" patternUnits="userSpaceOnUse">
+              <Circle cx="12" cy="18" r="1" fill={alpha(c.primary, 0.16)} />
+              <Circle cx="58" cy="40" r="0.8" fill={alpha(c.primary, 0.12)} />
+              <Circle cx="30" cy="66" r="1.2" fill={alpha(c.primary, 0.1)} />
+            </Pattern>
+          </Defs>
+          <Rect width="100%" height="100%" fill="url(#bdNrGlow)" />
+          <Rect width="100%" height="100%" fill="url(#bdNrLine)" />
+          <Rect width="100%" height="100%" fill="url(#bdNrDust)" />
+        </Svg>
+      );
+    // 霜玻璃:五点彩色柔光壁纸(浅) / 深蓝夜色(深)
+    case 'aurora': {
+      const light = palette.mode === 'light';
+      const sky = light ? 'hsl(203, 100%, 82%)' : 'hsl(214, 92%, 42%)';
+      const rose = light ? 'hsl(332, 100%, 88%)' : 'hsl(190, 82%, 30%)';
+      const mint = light ? 'hsl(163, 72%, 82%)' : 'hsl(28, 68%, 34%)';
+      const amber = light ? 'hsl(43, 100%, 86%)' : 'hsl(226, 78%, 30%)';
+      // 深色壁纸压低饱和与不透明度:夜间玻璃卡面偏实,壁纸太亮会把卡面糊成灰褐色
+      const o = light ? 0.9 : 0.5;
+      return (
+        <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
+          <Defs>
+            <RadialGradient id="bdFrSky" cx="6%" cy="0%" rx="72%" ry="58%">
+              <Stop offset="0%" stopColor={sky} stopOpacity={o} />
+              <Stop offset="100%" stopColor={sky} stopOpacity={0} />
+            </RadialGradient>
+            <RadialGradient id="bdFrRose" cx="100%" cy="2%" rx="62%" ry="52%">
+              <Stop offset="0%" stopColor={rose} stopOpacity={light ? 0.8 : 0.42} />
+              <Stop offset="100%" stopColor={rose} stopOpacity={0} />
+            </RadialGradient>
+            <RadialGradient id="bdFrMint" cx="96%" cy="100%" rx="68%" ry="56%">
+              <Stop offset="0%" stopColor={mint} stopOpacity={light ? 0.8 : 0.34} />
+              <Stop offset="100%" stopColor={mint} stopOpacity={0} />
+            </RadialGradient>
+            <RadialGradient id="bdFrAmber" cx="0%" cy="100%" rx="56%" ry="48%">
+              <Stop offset="0%" stopColor={amber} stopOpacity={light ? 0.75 : 0.4} />
+              <Stop offset="100%" stopColor={amber} stopOpacity={0} />
+            </RadialGradient>
+          </Defs>
+          <Rect width="100%" height="100%" fill="url(#bdFrSky)" />
+          <Rect width="100%" height="100%" fill="url(#bdFrRose)" />
+          <Rect width="100%" height="100%" fill="url(#bdFrMint)" />
+          <Rect width="100%" height="100%" fill="url(#bdFrAmber)" />
+        </Svg>
+      );
+    }
     default:
       return null;
   }
@@ -161,6 +262,95 @@ export function SidebarDecor({ palette, active }: { palette: Palette; active: bo
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
           <View style={{ position: 'absolute', top: 88, right: 12, width: 14, height: 14, backgroundColor: c.primary, borderWidth: 2, borderColor: c.border }} />
           <View style={{ position: 'absolute', top: 110, right: 12, width: 14, height: 14, backgroundColor: c.accent, borderWidth: 2, borderColor: c.border }} />
+        </View>
+      );
+    // 蕾丝洛可可:金色内缩细框 + 顶部香槟金柔光 + 右上小菱形
+    case 'rococo':
+      return (
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <Svg style={StyleSheet.absoluteFill}>
+            <Defs>
+              <SvgLinearGradient id="sbRcGlow" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0%" stopColor={s.primary} stopOpacity={0.16} />
+                <Stop offset="100%" stopColor={s.primary} stopOpacity={0} />
+              </SvgLinearGradient>
+            </Defs>
+            <Rect width="100%" height="180" fill="url(#sbRcGlow)" />
+            <Rect
+              x="5%"
+              y="2%"
+              width="90%"
+              height="96%"
+              rx={4}
+              fill="none"
+              stroke={alpha(s.primary, 0.28)}
+              strokeWidth={1}
+            />
+          </Svg>
+          <View
+            style={{
+              position: 'absolute',
+              top: 78,
+              right: 20,
+              width: 7,
+              height: 7,
+              backgroundColor: alpha(s.primary, 0.55),
+              transform: [{ rotate: '45deg' }],
+            }}
+          />
+        </View>
+      );
+    // 和风茶室:侧栏青海波 + 右上朱印
+    case 'washi':
+      return (
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <Svg style={StyleSheet.absoluteFill}>
+            <Defs>
+              <Pattern id="sbWaWave" width="56" height="28" patternUnits="userSpaceOnUse">
+                <Circle cx="14" cy="28" r="18" fill="none" stroke={alpha(s.foreground, 0.06)} strokeWidth={1} />
+                <Circle cx="42" cy="14" r="18" fill="none" stroke={alpha(s.foreground, 0.05)} strokeWidth={1} />
+              </Pattern>
+            </Defs>
+            <Rect width="100%" height="100%" fill="url(#sbWaWave)" />
+          </Svg>
+          <View
+            style={{
+              position: 'absolute',
+              top: 74,
+              right: 18,
+              width: 18,
+              height: 18,
+              borderRadius: 2,
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: alpha(c.primary, 0.9),
+              transform: [{ rotate: '-4deg' }],
+            }}
+          >
+            <Text style={{ fontSize: 10, color: s.foreground }}>家</Text>
+          </View>
+        </View>
+      );
+    // 黑金账簿:金色内框 + 顶部柔光 + 右缘三枚金点
+    case 'noir':
+      return (
+        <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+          <Svg style={StyleSheet.absoluteFill}>
+            <Defs>
+              <SvgLinearGradient id="sbNrGlow" x1="0" y1="0" x2="0" y2="1">
+                <Stop offset="0%" stopColor={s.primary} stopOpacity={0.14} />
+                <Stop offset="100%" stopColor={s.primary} stopOpacity={0} />
+              </SvgLinearGradient>
+            </Defs>
+            <Rect width="100%" height="180" fill="url(#sbNrGlow)" />
+            <Rect x="5%" y="2%" width="90%" height="96%" rx={2} fill="none" stroke={alpha(s.primary, 0.2)} strokeWidth={1} />
+          </Svg>
+          {[96, 116, 136].map((y) => (
+            <View
+              key={y}
+              style={{ position: 'absolute', top: y, right: 8, width: 4, height: 4, borderRadius: 2, backgroundColor: alpha(s.primary, 0.5) }}
+            />
+          ))}
         </View>
       );
     default:

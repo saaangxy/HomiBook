@@ -25,7 +25,7 @@ const ROW_MIN_H = 52 + V_MARGIN * 2;
 
 // 左滑露出操作区(克隆/删除等):内嵌圆角方块 + 间距,弹性吸附半开/关闭两档;行底色遮盖下层操作区
 export function SwipeRow({ actions, children }: { actions: SwipeAction[]; children: ReactNode }) {
-  const { colors } = useTheme();
+  const { colors, palette } = useTheme();
   const translateX = useSharedValue(0);
   const startX = useSharedValue(0);
   const maxOpen = actions.length * ACTION_W + (actions.length - 1) * GAP + EDGE * 2;
@@ -46,6 +46,12 @@ export function SwipeRow({ actions, children }: { actions: SwipeAction[]; childr
     });
 
   const rowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: translateX.value }] }));
+  // 操作区随滑动距离淡入:行本身在玻璃主题下必须透明(否则在玻璃卡里露出一块实色块),
+  // 所以不能靠行底色遮挡;拖动超过 12px 才开始显现,40px 时完全可见,轻微横向移动不会闪出按钮
+  const actionsStyle = useAnimatedStyle(() => {
+    const p = Math.min(1, Math.max(0, (-translateX.value - 12) / 28));
+    return { opacity: p };
+  });
 
   const close = () => {
     translateX.value = withSpring(0, motion.spring.snappy);
@@ -54,7 +60,7 @@ export function SwipeRow({ actions, children }: { actions: SwipeAction[]; childr
   return (
     <View style={{ overflow: 'hidden' }}>
       {/* 操作区(右侧,衬于行下):圆角方块 + 间距,视觉更轻盈 */}
-      <View style={{ position: 'absolute', right: 0, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'stretch', gap: GAP, paddingHorizontal: EDGE }}>
+      <Animated.View style={[actionsStyle, { position: 'absolute', right: 0, top: 0, bottom: 0, flexDirection: 'row', alignItems: 'stretch', gap: GAP, paddingHorizontal: EDGE }]}>
         {actions.map((a) => (
           <Pressable
             key={a.key}
@@ -77,9 +83,9 @@ export function SwipeRow({ actions, children }: { actions: SwipeAction[]; childr
             <Text style={{ fontSize: 11, color: a.fg ?? '#fff', fontWeight: '500' }}>{a.label}</Text>
           </Pressable>
         ))}
-      </View>
+      </Animated.View>
       <GestureDetector gesture={pan}>
-        <Animated.View style={[rowStyle, { backgroundColor: colors.card, minHeight: ROW_MIN_H }]}>{children}</Animated.View>
+        <Animated.View style={[rowStyle, { backgroundColor: palette.glass ? 'transparent' : colors.card, minHeight: ROW_MIN_H }]}>{children}</Animated.View>
       </GestureDetector>
     </View>
   );

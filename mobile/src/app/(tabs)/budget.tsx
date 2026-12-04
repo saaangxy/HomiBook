@@ -1,9 +1,9 @@
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react';
 import { RefreshControl, ScrollView, View, Pressable, TextInput, Keyboard, Dimensions } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useIsFocused } from 'expo-router';
 import { Calendar, ChevronDown, ChevronUp, Plus, Pencil, Trash2, SlidersHorizontal, X, Info } from 'lucide-react-native';
-import { useTheme, alpha, haptics } from '@/theme';
+import { useTheme, alpha, haptics, glassCardStyle } from '@/theme';
+import { Screen } from '@/components/Screen';
 import { Text } from '@/components/ui/Text';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { LoadingState } from '@/components/ui/LoadingState';
@@ -59,7 +59,7 @@ function freeBudgetInRange(b: BudgetItem, start: string, end: string): boolean {
 
 // 预算管理页:对齐网页端多维度预算 —— 月度/项目两种类型、分类/项目/成员组合、批量添加、复制到多月份
 export default function BudgetPage() {
-  const { colors } = useTheme();
+  const { colors, palette } = useTheme();
   const { currentLedger } = useUIShell();
   const bookId = currentLedger.id;
   // 分类复用 records store(支出+收入两字典,对齐网页端维度选择)
@@ -569,16 +569,16 @@ export default function BudgetPage() {
     const pct = b.amount > 0 ? (b.actualAmount / b.amount) * 100 : 0;
     const barW = Math.min(pct, 100);
     // 颜色阈值对齐网页端 UsageBar:>100 红、>80 主题色、>60 黄、其余绿
-    let barColor = '#22c55e';
+    let barColor = colors.income;
     if (pct > 100) barColor = colors.destructive;
     else if (pct > 80) barColor = colors.primary;
-    else if (pct > 60) barColor = '#eab308';
+    else if (pct > 60) barColor = colors.warning;
     const remaining = b.amount - b.actualAmount;
     return (
-      <View key={b.id} style={{
+      <View key={b.id} style={[{
         backgroundColor: colors.card, borderRadius: 14, padding: 14,
         borderWidth: 1, borderColor: colors.border, gap: 10,
-      }}>
+      }, glassCardStyle(palette)]}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
           <View style={{
             paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6,
@@ -668,7 +668,7 @@ export default function BudgetPage() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={['bottom']}>
+    <Screen>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />}>
         {/* 标题 + 新建 */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
@@ -733,10 +733,10 @@ export default function BudgetPage() {
         )}
 
         {/* 汇总 */}
-        <View style={{
+        <View style={[{
           padding: 14, borderRadius: 12, gap: 10,
           backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border,
-        }}>
+        }, glassCardStyle(palette)]}>
           <View style={{ flexDirection: 'row', alignItems: 'flex-end' }}>
             <View style={{ flex: 1 }}>
               <Text style={{ fontSize: 11, color: colors.mutedForeground }}>总预算</Text>
@@ -780,7 +780,7 @@ export default function BudgetPage() {
 
         {/* 维度汇总 */}
         {(dimensionSummary.member.length > 0 || dimensionSummary.category.length > 0 || dimensionSummary.project.length > 0) && (
-          <View style={{ borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, overflow: 'hidden' }}>
+          <View style={[{ borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, overflow: 'hidden' }, glassCardStyle(palette)]}>
             <Pressable onPress={() => setSummaryOpen((v) => !v)} style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingVertical: 10 }}>
               <Text style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.foreground }}>维度汇总</Text>
               <Text style={{ fontSize: 12, color: colors.mutedForeground }}>{summaryOpen ? '收起' : '展开'}</Text>
@@ -1004,6 +1004,6 @@ export default function BudgetPage() {
         onConfirm={() => { const c = confirm; setConfirm(null); c?.onConfirm(); }}
         onClose={() => setConfirm(null)}
       />
-    </SafeAreaView>
+    </Screen>
   );
 }

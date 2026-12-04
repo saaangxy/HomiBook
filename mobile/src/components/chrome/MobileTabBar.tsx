@@ -4,7 +4,7 @@ import { Image as ExpoImage } from 'expo-image';
 import Animated, { cancelAnimation, Easing, interpolate, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { LayoutDashboard, CalendarDays, BarChart3, Settings, Plus, type LucideIcon } from 'lucide-react-native';
-import { useTheme, alpha, motion, haptics } from '@/theme';
+import { useTheme, alpha, motion, haptics, glassSurfaceColor } from '@/theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '@/components/ui/Text';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
@@ -121,7 +121,13 @@ export function MobileTabBar({ state, navigation }: { state: { index: number; ro
     : { shadowColor: colors.primary, shadowOpacity: 0.4, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: fab.image ? 0 : 8 };
 
   return (
-    <View style={{ backgroundColor: sidebar.background, borderTopWidth: 1, borderTopColor: sidebar.border }}>
+    <View style={{
+      backgroundColor: palette.glass ? glassSurfaceColor(palette, 'chrome') : sidebar.background,
+      borderTopWidth: 1,
+      borderTopColor: palette.glass ? alpha('#ffffff', palette.mode === 'dark' ? 0.18 : 0.55) : sidebar.border,
+    }}>
+      {/* 霜玻璃:底栏用半透明玻璃底色 */}
+
       <View style={{ flexDirection: 'row', height: 60 + insets.bottom, paddingBottom: insets.bottom }}>
         <TabItem meta={TABS[0]} active={!!actives[TABS[0].name]} onPress={() => navigation.navigate(TABS[0].name)} />
         <TabItem meta={TABS[1]} active={!!actives[TABS[1].name]} onPress={() => navigation.navigate(TABS[1].name)} />

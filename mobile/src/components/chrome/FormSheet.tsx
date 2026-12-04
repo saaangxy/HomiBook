@@ -7,7 +7,7 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-gesture-handler';
-import { useTheme, motion, haptics, sheetShadow } from '@/theme';
+import { useTheme, motion, haptics, sheetShadow, glassSurfaceColor, alpha } from '@/theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '@/components/ui/Text';
 import { Button } from '@/components/ui/Button';
@@ -89,9 +89,13 @@ export function FormSheet({ visible, title, onClose, onSave, saveLabel = '保存
           style={[
             sheetShadow(palette),
             {
-              backgroundColor: colors.card,
+              backgroundColor: palette.glass ? glassSurfaceColor(palette, 'panel') : colors.card,
               borderTopLeftRadius: palette.radius.sheet,
               borderTopRightRadius: palette.radius.sheet,
+              // 霜玻璃:面板让位给模糊+半透明填充层,补一条顶部高光边
+              overflow: 'hidden',
+              borderWidth: palette.glass ? StyleSheet.hairlineWidth : 0,
+              borderColor: palette.glass ? alpha('#ffffff', palette.mode === 'dark' ? 0.18 : 0.6) : 'transparent',
               paddingHorizontal: 20,
               paddingBottom: Math.max(insets.bottom + 12, 24),
               // 兜底:即便内容区未开滚动,整张弹窗也不越过状态栏
@@ -100,7 +104,8 @@ export function FormSheet({ visible, title, onClose, onSave, saveLabel = '保存
             // 入场(淡入上滑)与下拉关闭手势共用这一个 worklet 样式
             sheetAnim,
           ]}
-        >
+        >
+
           {/* 把手 + 标题行整体可拖动关闭 */}
           <GestureDetector gesture={pan}>
             <View style={{ paddingTop: 10 }}>

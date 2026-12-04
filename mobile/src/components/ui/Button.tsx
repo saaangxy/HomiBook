@@ -1,7 +1,7 @@
 import { type ReactNode } from 'react';
 import { ActivityIndicator, StyleSheet, Text, type ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useTheme } from '@/theme';
+import { useTheme, alpha } from '@/theme';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
 
 interface ButtonProps {
@@ -27,6 +27,12 @@ export function Button({ title, onPress, variant = 'primary', disabled, loading,
   const isPrimary = variant === 'primary';
   const radius = palette.radius.button;
   const font = { fontFamily: fonts.medium };
+  // 特色主题的主按钮描边:洛可可缎带白边 / 和风朱印墨边 / 黑金金箔边
+  const edge =
+    palette.id === 'rococo' ? { borderWidth: 1, borderColor: alpha(colors.primaryForeground, 0.35) }
+    : palette.id === 'washi' ? { borderWidth: 1, borderColor: alpha(colors.primaryForeground, 0.28) }
+    : palette.id === 'noir' ? { borderWidth: 1, borderColor: alpha(colors.primary, 0.55) }
+    : null;
 
   const base: ViewStyle = {
     height: s.height,
@@ -71,6 +77,7 @@ export function Button({ title, onPress, variant = 'primary', disabled, loading,
             shadowRadius: 14,
             shadowOffset: { width: 0, height: 6 },
             elevation: palette.cardStyle.shadow === 'none' ? 0 : 5,
+            ...(edge ?? {}),
           },
           style,
         ]}

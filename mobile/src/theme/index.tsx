@@ -15,8 +15,9 @@ import {
 export { palettes, paletteOrder, getPalette, type Palette, type PaletteId, type ThemeColors, type ThemeId, type ThemeSidebarColors, type ThemeDecor } from './palettes';
 import { motion } from './motion';
 export { motion, haptics } from './motion';
-export { spacing, pagePadding, typography, cardShadow, sheetShadow, alpha } from './tokens';
+export { spacing, pagePadding, typography, cardShadow, sheetShadow, inputTheme, alpha } from './tokens';
 export { ThemeBackdrop, SidebarDecor } from './decor';
+export { glassSurfaceColor, glassCardStyle } from './glass';
 export { useChartColors, semanticTypeColor } from './chart';
 export { useTheme, type ThemeContextValue } from './context';
 import { ThemeContext, type ThemeContextValue } from './context';

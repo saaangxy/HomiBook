@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Pressable, ScrollView, View } from 'react-native';
 import { Pencil, Plus, Trash2 } from 'lucide-react-native';
-import { useTheme, alpha } from '@/theme';
+import { useTheme, alpha, glassCardStyle } from '@/theme';
 import { Text } from '@/components/ui/Text';
 import {
   apikeyApi, importExportApi, settingsApi,
@@ -57,7 +57,7 @@ function Empty({ text }: { text: string }) {
 
 // ── 字典管理 ──
 export function DictManager() {
-  const { colors } = useTheme();
+  const { colors, palette } = useTheme();
   const [group, setGroup] = useState(DICT_GROUPS[0].key);
   const [items, setItems] = useState<DictItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -156,7 +156,7 @@ export function DictManager() {
       <Modal visible={adding} transparent animationType="fade" onRequestClose={() => setAdding(false)}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 28 }} onPress={() => setAdding(false)}>
-          <Pressable style={{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 12 }} onPress={() => {}}>
+          <Pressable style={[{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 12 }, glassCardStyle(palette)]} onPress={() => {}}>
             <Text style={{ fontSize: 16, fontWeight: '700' }}>{editing ? '编辑字典项' : `添加${groupLabel}`}</Text>
             <ErrorText msg={formError} />
             <LabeledInput label="名称" value={label} onChangeText={(v) => { setLabel(v); setFormError(''); }} placeholder="显示名称" />
@@ -178,7 +178,7 @@ export function DictManager() {
 
 // ── API Key 管理 ──
 export function ApiKeyManager() {
-  const { colors } = useTheme();
+  const { colors, palette } = useTheme();
   const [keys, setKeys] = useState<ApiKeyItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -240,8 +240,8 @@ export function ApiKeyManager() {
   return (
     <View style={{ gap: 12 }}>
       {created && (
-        <View style={{ borderRadius: 12, borderWidth: 1, borderColor: '#eab308', backgroundColor: alpha('#eab308', 0.1), padding: 12, gap: 8 }}>
-          <Text style={{ fontSize: 12.5, fontWeight: '600', color: '#a16207' }}>密钥已生成,请立即复制!关闭后将无法再次查看。</Text>
+        <View style={{ borderRadius: 12, borderWidth: 1, borderColor: alpha(colors.warning, 0.55), backgroundColor: alpha(colors.warning, 0.1), padding: 12, gap: 8 }}>
+          <Text style={{ fontSize: 12.5, fontWeight: '600', color: colors.warning }}>密钥已生成,请立即复制!关闭后将无法再次查看。</Text>
           <Pressable
             onPress={async () => { await Clipboard.setStringAsync(created); showToast('密钥已复制到剪贴板'); }}
             style={{ backgroundColor: colors.elevated, borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8 }}
@@ -277,7 +277,7 @@ export function ApiKeyManager() {
       <Modal visible={creating} transparent animationType="fade" onRequestClose={() => setCreating(false)}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 28 }} onPress={() => setCreating(false)}>
-          <Pressable style={{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 12 }} onPress={() => {}}>
+          <Pressable style={[{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 12 }, glassCardStyle(palette)]} onPress={() => {}}>
             <Text style={{ fontSize: 16, fontWeight: '700' }}>创建 API Key</Text>
             <ErrorText msg={formError} />
             <LabeledInput label="名称" value={name} onChangeText={(v) => { setName(v); setFormError(''); }} placeholder="例如:数据分析脚本" />
@@ -304,7 +304,7 @@ const RECORD_TYPE_OPTIONS = [
 const TYPE_LABEL: Record<string, string> = RECORD_TYPE_LABELS;
 
 export function CategoryMappingManager({ dictGroups: _dictGroups }: { dictGroups: string[] }) {
-  const { colors } = useTheme();
+  const { colors, palette } = useTheme();
   const [source, setSource] = useState('alipay');
   const [items, setItems] = useState<CategoryMapping[]>([]);
   const [loading, setLoading] = useState(true);
@@ -435,7 +435,7 @@ export function CategoryMappingManager({ dictGroups: _dictGroups }: { dictGroups
         <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 24 }} onPress={() => setFormOpen(false)}>
           <ScrollView style={{ maxHeight: '80%' }} keyboardShouldPersistTaps="handled">
-            <Pressable style={{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 12 }} onPress={() => {}}>
+            <Pressable style={[{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 12 }, glassCardStyle(palette)]} onPress={() => {}}>
               <Text style={{ fontSize: 16, fontWeight: '700' }}>{editing ? '编辑分类映射' : '新增分类映射'}</Text>
               <ErrorText msg={formError} />
               <LabeledInput label="CSV 原始分类名" value={srcCategory} onChangeText={(v) => { setSrcCategory(v); setFormError(''); }} placeholder="例如:餐饮美食" />
@@ -479,7 +479,7 @@ export function CategoryMappingManager({ dictGroups: _dictGroups }: { dictGroups
 
 // ── 导入账户映射 ──
 export function AccountMappingManager() {
-  const { colors } = useTheme();
+  const { colors, palette } = useTheme();
   const [source, setSource] = useState('alipay');
   const [items, setItems] = useState<AccountMapping[]>([]);
   const [loading, setLoading] = useState(true);
@@ -586,7 +586,7 @@ export function AccountMappingManager() {
         <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 24 }} onPress={() => setFormOpen(false)}>
           <ScrollView keyboardShouldPersistTaps="handled">
-            <Pressable style={{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 12 }} onPress={() => {}}>
+            <Pressable style={[{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 12 }, glassCardStyle(palette)]} onPress={() => {}}>
               <Text style={{ fontSize: 16, fontWeight: '700' }}>{editing ? '编辑账户映射' : '新增账户映射'}</Text>
               <ErrorText msg={formError} />
               <LabeledInput label="CSV 原始账户名" value={srcName} onChangeText={(v) => { setSrcName(v); setFormError(''); }} placeholder="例如:花呗、招商银行储蓄卡(8888)" />
