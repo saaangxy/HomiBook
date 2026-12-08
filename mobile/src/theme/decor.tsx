@@ -1,5 +1,6 @@
-import { useEffect } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { useEffect, type ReactNode } from 'react';
+import { Image, StyleSheet, Text, View } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
 import Animated, {
   cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming,
 } from 'react-native-reanimated';
@@ -14,10 +15,48 @@ import type { Palette } from './palettes';
 /** 页面背景纹理(Screen 内容之下,absoluteFill) */
 export function ThemeBackdrop({ palette }: { palette: Palette }) {
   const c = palette.colors;
+  // 有实景背景图时直接用图,再压一层主题底色保证文字对比(程序化纹理在该主题下让位)
+  const bg = palette.decor.backgroundImage;
+  if (bg != null) {
+    const scrimOpacity = palette.decor.backgroundScrim ?? (palette.mode === 'dark' ? 0.6 : 0.4);
+    const patternOpacity = palette.decor.patternOpacity ?? (palette.mode === 'dark' ? 0.14 : 0.1);
+    return (
+      <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        <ExpoImage source={bg} style={StyleSheet.absoluteFill} contentFit="cover" transition={180} />
+        <View
+          style={[StyleSheet.absoluteFill, { backgroundColor: alpha(c.background, scrimOpacity) }]}
+        />
+        {/* 可平铺纹样(冰裂纹/回纹):叠在实景之上,强化主题识别 */}
+        {palette.decor.patternImage != null && (
+          <Image
+            source={palette.decor.patternImage}
+            resizeMode="repeat"
+            style={[StyleSheet.absoluteFill, { opacity: patternOpacity }]}
+          />
+        )}
+      </View>
+    );
+  }
+  // 无整屏背景图时,程序化底纹之上仍可叠一层可平铺纹样(主题声明了 patternImage 才渲染)
+  const pattern = palette.decor.patternImage;
+  const patternOpacity = palette.decor.patternOpacity ?? (palette.mode === 'dark' ? 0.14 : 0.1);
+  const withPattern = (layer: ReactNode) => {
+    if (pattern == null) return layer;
+    return (
+      <View style={StyleSheet.absoluteFill} pointerEvents="none">
+        {layer}
+        <Image
+          source={pattern}
+          resizeMode="repeat"
+          style={[StyleSheet.absoluteFill, { opacity: patternOpacity }]}
+        />
+      </View>
+    );
+  };
   switch (palette.decor.backdrop) {
-    // 手工杂货铺:牛皮纸账页横线 + 左缘红墨水线
+    // 手工记账本:牛皮纸账页横线 + 左缘红墨水线 + 票据纹样
     case 'ledger':
-      return (
+      return withPattern(
         <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
           <Defs>
             <Pattern id="bdLedgerLine" width="8" height="28" patternUnits="userSpaceOnUse">
@@ -28,9 +67,9 @@ export function ThemeBackdrop({ palette }: { palette: Palette }) {
           <Rect x={18} y="0" width="1" height="100%" fill={alpha(c.expense, 0.06)} />
         </Svg>
       );
-    // 旧式电报机:CRT 扫描线 + 上方荧光渐变
+    // 旧式电报机:CRT 扫描线 + 上方荧光渐变 + 点阵纹样
     case 'scanlines':
-      return (
+      return withPattern(
         <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
           <Defs>
             <RadialGradient id="bdTgGlow" cx="50%" cy="0%" rx="90%" ry="60%">
@@ -45,9 +84,9 @@ export function ThemeBackdrop({ palette }: { palette: Palette }) {
           <Rect width="100%" height="100%" fill="url(#bdTgScan)" />
         </Svg>
       );
-    // 植物记账簿:奶油纸纤维横线 + 干花种子点
+    // 植物记账簿:奶油纸纤维横线 + 干花种子点 + 植物线稿纹样
     case 'fiber':
-      return (
+      return withPattern(
         <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
           <Defs>
             <Pattern id="bdBotFiber" width="80" height="13" patternUnits="userSpaceOnUse">
@@ -98,23 +137,15 @@ export function ThemeBackdrop({ palette }: { palette: Palette }) {
           <Rect width="100%" height="100%" fill="url(#bdRcDots)" />
         </Svg>
       );
-    // 和风茶室:青海波(两层错位半圆环) + 和纸横纤维
+    // 茶室:宣纸横纤维(整屏实景背景缺失时的兜底)
     case 'washi':
-      return (
+      return withPattern(
         <Svg style={StyleSheet.absoluteFill} pointerEvents="none">
           <Defs>
-            <Pattern id="bdWaWave" width="44" height="22" patternUnits="userSpaceOnUse">
-              <Circle cx="0" cy="22" r="15" fill="none" stroke={alpha(c.primary, 0.1)} strokeWidth={1} />
-              <Circle cx="0" cy="22" r="8" fill="none" stroke={alpha(c.accent, 0.08)} strokeWidth={1} />
-              <Circle cx="22" cy="11" r="15" fill="none" stroke={alpha(c.primary, 0.09)} strokeWidth={1} />
-              <Circle cx="22" cy="11" r="8" fill="none" stroke={alpha(c.accent, 0.07)} strokeWidth={1} />
-              <Circle cx="44" cy="22" r="15" fill="none" stroke={alpha(c.primary, 0.1)} strokeWidth={1} />
-            </Pattern>
             <Pattern id="bdWaFiber" width="90" height="9" patternUnits="userSpaceOnUse">
               <Rect x="0" y="8" width="90" height="1" fill={alpha(c.foreground, 0.03)} />
             </Pattern>
           </Defs>
-          <Rect width="100%" height="100%" fill="url(#bdWaWave)" />
           <Rect width="100%" height="100%" fill="url(#bdWaFiber)" />
         </Svg>
       );
@@ -178,7 +209,8 @@ export function ThemeBackdrop({ palette }: { palette: Palette }) {
       );
     }
     default:
-      return null;
+      // 无程序化底纹但声明了平铺纹样时(如植物记账簿的颗粒),仍叠加一层
+      return pattern == null ? null : withPattern(null);
   }
 }
 
@@ -187,7 +219,7 @@ export function SidebarDecor({ palette, active }: { palette: Palette; active: bo
   const c = palette.colors;
   const s = palette.sidebar!;
   switch (palette.id) {
-    // 手工杂货铺:45° 交叉斜纹布面 + 内缩虚线装饰框
+    // 手工记账本:45° 交叉斜纹布面 + 内缩虚线装饰框
     case 'craft':
       return (
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -300,19 +332,10 @@ export function SidebarDecor({ palette, active }: { palette: Palette; active: bo
           />
         </View>
       );
-    // 和风茶室:侧栏青海波 + 右上朱印
+    // 茶室:侧栏仅留右上朱印(木质侧栏纹理由 TextureSurface 负责)
     case 'washi':
       return (
         <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-          <Svg style={StyleSheet.absoluteFill}>
-            <Defs>
-              <Pattern id="sbWaWave" width="56" height="28" patternUnits="userSpaceOnUse">
-                <Circle cx="14" cy="28" r="18" fill="none" stroke={alpha(s.foreground, 0.06)} strokeWidth={1} />
-                <Circle cx="42" cy="14" r="18" fill="none" stroke={alpha(s.foreground, 0.05)} strokeWidth={1} />
-              </Pattern>
-            </Defs>
-            <Rect width="100%" height="100%" fill="url(#sbWaWave)" />
-          </Svg>
           <View
             style={{
               position: 'absolute',

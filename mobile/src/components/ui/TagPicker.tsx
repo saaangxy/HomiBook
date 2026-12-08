@@ -5,6 +5,7 @@ import { Plus, X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, sheetShadow, haptics, alpha, motion } from '@/theme';
 import { Text } from '@/components/ui/Text';
+import { TextureSurface } from '@/components/ui/TextureSurface';
 
 interface TagPickerProps {
   value: string[];
@@ -17,6 +18,7 @@ interface TagPickerProps {
 // 标签多选(对齐网页端 TagCombobox):已选标签可移除,点开底部弹窗从已有标签选择或新建
 export function TagPicker({ value, onChange, suggestions, placeholder = '选择或输入标签' }: TagPickerProps) {
   const { colors, palette } = useTheme();
+  const textured = palette.decor.cardImage != null;
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   const [input, setInput] = useState('');
@@ -71,13 +73,16 @@ export function TagPicker({ value, onChange, suggestions, placeholder = '选择�
                 backgroundColor: colors.card,
                 borderTopLeftRadius: palette.radius.sheet,
                 borderTopRightRadius: palette.radius.sheet,
-                paddingHorizontal: 20,
-                paddingTop: 10,
-                paddingBottom: Math.max(insets.bottom + 12, 24),
                 maxHeight: '65%',
+                borderWidth: textured ? 1 : 0,
+                borderColor: textured ? alpha(colors.primary, 0.35) : 'transparent',
               },
             ]}
           >
+            <TextureSurface
+              style={{ flexShrink: 1, paddingHorizontal: 20, paddingTop: 10, paddingBottom: Math.max(insets.bottom + 12, 24) }}
+              imageStyle={{ borderTopLeftRadius: palette.radius.sheet, borderTopRightRadius: palette.radius.sheet }}
+            >
             <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: colors.muted, alignSelf: 'center', marginBottom: 10 }} />
             <TextInput
               value={input}
@@ -114,6 +119,7 @@ export function TagPicker({ value, onChange, suggestions, placeholder = '选择�
                 </Pressable>
               ))}
             </ScrollView>
+            </TextureSurface>
           </Animated.View>
         </KeyboardAvoidingView>
       </Modal>

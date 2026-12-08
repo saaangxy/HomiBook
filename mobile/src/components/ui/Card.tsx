@@ -1,5 +1,5 @@
 import { type ReactNode } from 'react';
-import { StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import { Image, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useTheme, cardShadow, alpha, glassCardStyle } from '@/theme';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
@@ -19,11 +19,12 @@ interface CardProps {
 export function Card({ children, className = '', style, onPress, variant = 'default', glass = true }: CardProps) {
   const { colors, palette } = useTheme();
 
-  // 蕾丝洛可可:金线细框 + 左侧装订金脊;和风茶室:墨线细框(表装双线);
+  // 蕾丝洛可可:金线细框 + 左侧装订金脊;茶室:墨线细框(表装双线);
   // 黑金账簿:金线细框(漆面卡上的金丝);霜玻璃:白/墨发丝边由 palette 的 border 承担,不加框
   const isRococo = palette.id === 'rococo';
   const isWashi = palette.id === 'washi';
   const isNoir = palette.id === 'noir';
+  const isCandy = palette.id === 'candy';
   const frameColor =
     variant === 'gradient'
       ? alpha('#ffffff', 0.28)
@@ -31,9 +32,11 @@ export function Card({ children, className = '', style, onPress, variant = 'defa
         ? alpha(colors.accent, 0.32)
         : isNoir
           ? alpha(colors.primary, 0.2)
-          : alpha(colors.foreground, 0.13);
+          : isCandy
+            ? alpha(colors.primary, 0.32)
+            : alpha(colors.foreground, 0.13);
 
-  const ornament = isRococo || isWashi || isNoir ? (
+  const ornament = isRococo || isWashi || isNoir || isCandy ? (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <View
         style={{
@@ -66,7 +69,27 @@ export function Card({ children, className = '', style, onPress, variant = 'defa
           <Text style={{ position: 'absolute', bottom: 1, right: 8, fontSize: 11, lineHeight: 14, color: alpha(variant === 'gradient' ? '#ffffff' : colors.accent, 0.55), transform: [{ rotate: '180deg' }] }}>❧</Text>
         </>
       )}
-      {/* 和风茶室:左侧朱色装裱边(对齐 web washi 的 3px 朱线) */}
+      {/* 糖果铺:糖霜虚线内框 + 四角星点(对齐 web candy 的双线描边) */}
+      {isCandy && (
+        <>
+          <View
+            style={{
+              position: 'absolute',
+              left: 8,
+              right: 8,
+              top: 8,
+              bottom: 8,
+              borderRadius: Math.max(6, palette.radius.card - 9),
+              borderWidth: 1,
+              borderStyle: 'dashed',
+              borderColor: alpha(variant === 'gradient' ? '#ffffff' : colors.primary, 0.35),
+            }}
+          />
+          <Text style={{ position: 'absolute', top: 4, left: 9, fontSize: 10, lineHeight: 12, color: alpha(variant === 'gradient' ? '#ffffff' : colors.primary, 0.5) }}>✦</Text>
+          <Text style={{ position: 'absolute', bottom: 4, right: 9, fontSize: 10, lineHeight: 12, color: alpha(variant === 'gradient' ? '#ffffff' : colors.primary, 0.5) }}>✦</Text>
+        </>
+      )}
+      {/* 茶室:左侧朱色装裱边(对齐 web washi 的 3px 朱线) */}
       {isWashi && (
         <View style={{ position: 'absolute', left: 6, top: 10, bottom: 10, width: 3, borderRadius: 2, backgroundColor: alpha(colors.primary, 0.72) }} />
       )}
@@ -104,6 +127,25 @@ export function Card({ children, className = '', style, onPress, variant = 'defa
     borderColor: palette.id === 'rococo' ? alpha(colors.accent, 0.45) : colors.border,
     ...cardShadow(palette),
   };
+
+  // 有卡片纹理的主题(茶室的宣纸):纹理作为底层铺满卡面,
+  // 布局样式(style)与内边距(className)必须落在同一层,否则 flexDirection 等布局不作用于内容
+  const cardImage = palette.decor.cardImage;
+  if (cardImage != null) {
+    const textured = (
+      <View style={[base, style, { overflow: 'hidden' }]} className={className}>
+        <Image
+          source={cardImage}
+          resizeMode="cover"
+          style={[StyleSheet.absoluteFill, { opacity: palette.decor.cardImageOpacity ?? 0.55 }]}
+        />
+        {children}
+        {ornament}
+      </View>
+    );
+    if (onPress) return <AnimatedPressable onPress={onPress}>{textured}</AnimatedPressable>;
+    return textured;
+  }
 
   // 霜玻璃:卡面改用玻璃底色 + 白描边(见 theme/glass.tsx),不再叠绝对定位图层
   if (palette.glass && glass) {

@@ -80,9 +80,11 @@ export function ThemeSelector({ showSystem = true, compact = false, value, onCha
               aria-pressed={isActive}
               className={cn(
                 'flex items-center gap-2 p-2 rounded-[10px] border text-left transition-all',
+                // 选中态不使用 bg-accent/text-accent-foreground：部分主题会把描边按钮/圆角卡片的
+                // 背景强制改成纸面或漆面，导致 accent 前景色与背景同色、文字「消失」
                 isActive
-                  ? 'border-[hsl(var(--ring))] bg-accent text-accent-foreground shadow-sm'
-                  : 'border-border hover:bg-accent hover:text-accent-foreground',
+                  ? 'border-[hsl(var(--ring))] text-foreground shadow-sm'
+                  : 'border-border hover:bg-accent',
               )}
             >
               {opt.type === 'system' ? (
@@ -93,6 +95,7 @@ export function ThemeSelector({ showSystem = true, compact = false, value, onCha
                 <ThemePreview theme={t} size="sm" />
               )}
               <span className="text-[13px] leading-tight flex-1 whitespace-nowrap">{opt.name}</span>
+              {isActive && <Check size={13} className="text-[hsl(var(--ring))] shrink-0" />}
             </button>
           )
         })}
@@ -111,8 +114,9 @@ export function ThemeSelector({ showSystem = true, compact = false, value, onCha
             onClick={() => setTheme(opt.id)}
             className={cn(
               'flex flex-col gap-2 p-4 rounded-xl border-2 text-left transition-all',
+              // 同上：选中态只改描边与图标，文字保持主题前景色，避免被卡片纹理背景吞掉
               isActive
-                ? 'border-[hsl(var(--ring))] bg-accent text-accent-foreground shadow-md'
+                ? 'border-[hsl(var(--ring))] text-foreground shadow-md'
                 : 'border-border hover:bg-accent hover:border-[hsl(var(--ring))]',
             )}
           >

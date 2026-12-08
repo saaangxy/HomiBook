@@ -84,9 +84,9 @@ export default function LoginScreen() {
 
   return (
     <View style={{ flex: 1 }}>
-      {/* 霜玻璃:壁纸打底,渐变改成半透明,让主题底纹透出来 */}
+      {/* 有实景背景图的主题:壁纸打底,渐变改成半透明,让主题底纹透出来 */}
       <ThemeBackdrop palette={palette} />
-      <LinearGradient colors={palette.glass ? [alpha(colors.background, 0.5), alpha(colors.muted, 0.3)] : [colors.background, colors.muted]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, paddingTop: insets.top }}>
+      <LinearGradient colors={palette.glass || palette.decor.backgroundImage ? [alpha(colors.background, 0.5), alpha(colors.muted, 0.3)] : [colors.background, colors.muted]} style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, paddingTop: insets.top }}>
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: 20, paddingBottom: 100 }} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
           <FadeInView>
             {/* 品牌 */}

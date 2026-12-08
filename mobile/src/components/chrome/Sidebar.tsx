@@ -10,6 +10,7 @@ import {
 import { useTheme, motion, alpha, haptics, SidebarDecor, glassSurfaceColor } from '@/theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '@/components/ui/Text';
+import { TextureSurface } from '@/components/ui/TextureSurface';
 import { useAuth } from '@/stores/auth';
 import { useUIShell } from './chrome';
 
@@ -166,12 +167,12 @@ export function Sidebar() {
           panelStyle,
           {
             position: 'absolute', left: 0, top: 0, bottom: 0, width: PANEL_W,
-            backgroundColor: palette.glass ? glassSurfaceColor(palette, 'chrome') : sidebar.background, paddingTop: insets.top + 16, paddingHorizontal: 14, paddingBottom: insets.bottom,
+            backgroundColor: palette.glass ? glassSurfaceColor(palette, 'chrome') : sidebar.background,
             // 霜玻璃:抽屉用半透明玻璃底色(Android 上无模糊目标,不叠 BlurView)
             overflow: 'hidden',
-            // 面板边线随 sidebar.border;mondrian 对齐 web 的 3px 黑边
+            // 面板边线随主题:有材质时用主色描边(黑金的金线),mondrian 对齐 web 的 3px 黑边
             borderRightWidth: palette.id === 'mondrian' ? 3 : 1,
-            borderRightColor: sidebar.border,
+            borderRightColor: palette.decor.cardImage ? alpha(palette.colors.primary, 0.4) : sidebar.border,
             shadowColor: palette.mode === 'dark' ? '#000000' : '#0f172a',
             shadowOpacity: 0.12, shadowRadius: 24, shadowOffset: { width: 4, height: 0 }, elevation: palette.glass ? 0 : 24,
           },
@@ -179,7 +180,7 @@ export function Sidebar() {
       >
         {/* 内容常驻渲染:关闭瞬间卸载会导致面板变白色空板、动画结束后才消失;
             菜单为静态轻内容,pointerEvents 已在关闭时禁交互,常驻开销可忽略 */}
-        <>
+        <TextureSurface style={{ flex: 1, paddingTop: insets.top + 16, paddingHorizontal: 14, paddingBottom: insets.bottom }}>
           {/* 主题装饰层(纹理/状态灯,内容之下) */}
           <SidebarDecor palette={palette} active={sidebarOpen} />
           {/* Logo 头(项目 logo 图 + Homibook) */}
@@ -227,7 +228,7 @@ export function Sidebar() {
               )}
             </View>
           </View>
-        </>
+        </TextureSurface>
       </Animated.View>
         </View>
       </GestureDetector>

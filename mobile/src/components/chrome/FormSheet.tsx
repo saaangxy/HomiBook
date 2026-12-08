@@ -10,6 +10,7 @@ import { Gesture, GestureDetector, GestureHandlerRootView } from 'react-native-g
 import { useTheme, motion, haptics, sheetShadow, glassSurfaceColor, alpha } from '@/theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '@/components/ui/Text';
+import { TextureSurface } from '@/components/ui/TextureSurface';
 import { Button } from '@/components/ui/Button';
 import { useAppearProgress } from '@/components/ui/useAppearAnimation';
 
@@ -34,6 +35,7 @@ export function FormSheet({ visible, title, onClose, onSave, saveLabel = '保存
   const { colors, palette } = useTheme();
   const insets = useSafeAreaInsets();
   const { height: windowHeight } = useWindowDimensions();
+  const textured = palette.decor.cardImage != null;
   const translateY = useSharedValue(0);
   // 内容区高度上限:整屏 − 顶部安全区 − 底部安全区 − (把手/标题/保存按钮/内边距 ≈ 240)
   const maxBodyHeight = Math.max(180, windowHeight - insets.top - insets.bottom - 240);
@@ -92,19 +94,23 @@ export function FormSheet({ visible, title, onClose, onSave, saveLabel = '保存
               backgroundColor: palette.glass ? glassSurfaceColor(palette, 'panel') : colors.card,
               borderTopLeftRadius: palette.radius.sheet,
               borderTopRightRadius: palette.radius.sheet,
-              // 霜玻璃:面板让位给模糊+半透明填充层,补一条顶部高光边
               overflow: 'hidden',
-              borderWidth: palette.glass ? StyleSheet.hairlineWidth : 0,
-              borderColor: palette.glass ? alpha('#ffffff', palette.mode === 'dark' ? 0.18 : 0.6) : 'transparent',
-              paddingHorizontal: 20,
-              paddingBottom: Math.max(insets.bottom + 12, 24),
+              // 有材质时用主色描边(黑金的金线),霜玻璃保留白色发丝边
+              borderWidth: textured ? 1 : palette.glass ? StyleSheet.hairlineWidth : 0,
+              borderColor: textured
+                ? alpha(colors.primary, 0.35)
+                : palette.glass ? alpha('#ffffff', palette.mode === 'dark' ? 0.18 : 0.6) : 'transparent',
               // 兜底:即便内容区未开滚动,整张弹窗也不越过状态栏
               maxHeight: windowHeight - insets.top - 8,
             },
             // 入场(淡入上滑)与下拉关闭手势共用这一个 worklet 样式
             sheetAnim,
           ]}
-        >
+        >
+          <TextureSurface
+            style={{ flexShrink: 1, paddingHorizontal: 20, paddingBottom: Math.max(insets.bottom + 12, 24) }}
+            imageStyle={{ borderTopLeftRadius: palette.radius.sheet, borderTopRightRadius: palette.radius.sheet }}
+          >
 
           {/* 把手 + 标题行整体可拖动关闭 */}
           <GestureDetector gesture={pan}>
@@ -133,6 +139,7 @@ export function FormSheet({ visible, title, onClose, onSave, saveLabel = '保存
               <Button title={saveLabel} onPress={onSave} loading={saveLoading} />
             </View>
           )}
+          </TextureSurface>
         </Animated.View>
       </KeyboardAvoidingView>
       </GestureHandlerRootView>

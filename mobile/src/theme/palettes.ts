@@ -91,6 +91,20 @@ export interface ThemeDecor {
   backdrop: 'none' | 'ledger' | 'scanlines' | 'fiber' | 'grid' | 'lace' | 'washi' | 'gold' | 'aurora';
   /** 抽屉遮罩 rgb 三元组(如 '0,0,0') */
   scrim: string;
+  /** 整屏背景图:声明后替代程序化底纹(仍会压一层底色保证可读) */
+  backgroundImage?: number;
+  /** 卡片纹理图:铺在卡面之上,低透明度 */
+  cardImage?: number;
+  /** 可平铺的纹样图(冰裂纹/回纹等),叠在整屏背景之上 */
+  patternImage?: number;
+  /** 背景底色纱不透明度,默认浅色 0.4 / 深色 0.6 */
+  backgroundScrim?: number;
+  /** 卡片纹理不透明度,默认 0.55 */
+  cardImageOpacity?: number;
+  /** 外框(侧栏/顶底栏/弹窗)纹理不透明度;深色外框主题可下调以保留原色 */
+  chromeCardImageOpacity?: number;
+  /** 平铺纹样不透明度,默认浅色 0.1 / 深色 0.14 */
+  patternOpacity?: number;
 }
 
 export interface Palette {
@@ -188,11 +202,11 @@ const dark: Palette = {
   decor: { backdrop: 'none', scrim: '0,0,0' },
 };
 
-// ==================== 手工杂货铺 ====================
+// ==================== 手工记账本 ====================
 // 牛皮纸 + 赭石 + 衬线;卡片边框加重模拟票据,圆角略减
 const craft: Palette = {
   id: 'craft',
-  name: '手工杂货铺',
+  name: '手工记账本',
   description: '牛皮纸、橡皮章、手写票据',
   mode: 'light',
   colors: {
@@ -240,7 +254,18 @@ const craft: Palette = {
   },
   // 赭石渐变 + 米白票据描边
   fab: { gradient: true, borderWidth: 2, borderColor: hsl(42, 35, 96), shadow: 'glow' },
-  decor: { backdrop: 'ledger', scrim: '0,0,0' },
+  decor: {
+    backdrop: 'ledger',
+    scrim: '0,0,0',
+    // 牛皮纸背景 + 卡片材质 + 票据印章纹样
+    backgroundImage: require('../../assets/images/themes/craft/bg-craft.jpg'),
+    backgroundScrim: 0.6,
+    cardImage: require('../../assets/images/themes/craft/card-craft.jpg'),
+    cardImageOpacity: 0.42,
+    chromeCardImageOpacity: 0.12,
+    patternImage: require('../../assets/images/themes/craft/pattern-craft-sm.jpg'),
+    patternOpacity: 0.05,
+  },
 };
 
 // ==================== 旧式电报机 ====================
@@ -295,62 +320,77 @@ const telegram: Palette = {
   },
   // CRT 荧光按键:纯色底 + 荧光绿描边 + 硬偏移影
   fab: { gradient: false, borderWidth: 2, borderColor: hsl(120, 45, 60), shadow: 'hard' },
-  decor: { backdrop: 'scanlines', scrim: '0,0,0' },
+  decor: {
+    backdrop: 'scanlines',
+    scrim: '0,0,0',
+    // CRT 纹理背景 + 玻璃卡片 + 绿色点阵纹样
+    backgroundImage: require('../../assets/images/themes/telegram/bg-telegram.jpg'),
+    backgroundScrim: 0.55,
+    cardImage: require('../../assets/images/themes/telegram/card-telegram.jpg'),
+    cardImageOpacity: 0.5,
+    patternImage: require('../../assets/images/themes/telegram/pattern-telegram-sm.jpg'),
+    patternOpacity: 0.04,
+  },
 };
 
 // ==================== 植物记账簿 ====================
-// 明亮奶油纸 + 橄榄绿墨色 + 干花粉点缀;方直信封感(圆角收敛) + 硬偏移影;
-// 深橄榄侧边栏比内容区深一档,清新不暗沉
+// 浅苔白底 + 白卡片 + 嫩芽绿 + 珊瑚点缀;大圆角 + 柔和投影,清爽简洁
 const botanical: Palette = {
   id: 'botanical',
   name: '植物记账簿',
-  description: '奶油纸信封、橄榄绿、干花标本',
+  description: '浅苔白、白卡片、嫩芽绿、珊瑚点缀',
   mode: 'light',
   colors: {
-    background: hsl(45, 40, 92),
-    card: hsl(45, 55, 97),
-    elevated: hsl(45, 30, 88),
-    foreground: hsl(90, 15, 18),
-    muted: hsl(45, 25, 88),
-    mutedForeground: hsl(90, 10, 42),
-    border: hsl(40, 20, 76),
-    hairline: hsl(45, 25, 88),
-    primary: hsl(95, 25, 32),
-    primaryForeground: hsl(45, 55, 96),
-    secondary: hsl(45, 30, 88),
-    secondaryForeground: hsl(90, 15, 18),
-    accent: hsl(345, 35, 55),
-    accentForeground: hsl(45, 55, 96),
-    destructive: hsl(0, 45, 50),
-    ring: hsl(95, 25, 32),
-    income: hsl(110, 32, 38),
-    expense: hsl(0, 45, 50),
-    transfer: hsl(200, 30, 45),
-    warning: hsl(30, 62, 45),
+    background: hsl(90, 25, 97),
+    card: hsl(0, 0, 100),
+    elevated: hsl(100, 20, 96),
+    foreground: hsl(150, 12, 16),
+    muted: hsl(100, 20, 95),
+    mutedForeground: hsl(150, 6, 44),
+    border: hsl(110, 14, 89),
+    hairline: hsl(110, 14, 93),
+    primary: hsl(146, 48, 38),
+    primaryForeground: hsl(0, 0, 100),
+    secondary: hsl(100, 22, 94),
+    secondaryForeground: hsl(150, 12, 18),
+    accent: hsl(12, 70, 60),
+    accentForeground: hsl(0, 0, 100),
+    destructive: hsl(2, 65, 52),
+    ring: hsl(146, 48, 38),
+    income: hsl(146, 45, 36),
+    expense: hsl(2, 65, 52),
+    transfer: hsl(205, 60, 48),
+    warning: hsl(38, 88, 50),
     white: '#ffffff',
-    chart: ['#3d664e', '#b46478', '#6b7a4a', '#c98a9a', '#2e3a22', '#9c8b6e', '#5a7a4a', '#c4b89a', '#7a6a4a', '#5a6a3a'],
-    gradient: [hsl(95, 28, 40), hsl(95, 25, 32), hsl(95, 22, 24)],
+    chart: ['#2f9e63', '#e77a5f', '#4a90c2', '#e0a93b', '#3aa39b', '#8a9a6b'],
+    gradient: [hsl(150, 45, 40), hsl(146, 48, 34), hsl(140, 42, 28)],
   },
-  radius: { card: 8, input: 8, button: 8, sheet: 16 },
-  fonts: {
-    regular: 'CormorantGaramond_400Regular',
-    medium: 'CormorantGaramond_500Medium',
-    bold: 'CormorantGaramond_600SemiBold',
-    numeric: 'CormorantGaramond_500Medium',
-  },
-  cardStyle: { borderWidth: 1, shadow: 'hard' },
+  radius: { card: 18, input: 12, button: 999, sheet: 22 },
+  fonts: {},
+  cardStyle: { borderWidth: 1, shadow: 'soft' },
   sidebar: {
-    background: hsl(95, 22, 22),
-    foreground: hsl(45, 50, 92),
-    primary: hsl(95, 28, 45),
-    primaryForeground: hsl(45, 55, 96),
-    accent: hsl(95, 18, 28),
-    accentForeground: hsl(45, 50, 92),
-    border: hsl(95, 16, 30),
+    background: hsl(110, 28, 95),
+    foreground: hsl(150, 14, 24),
+    primary: hsl(146, 48, 38),
+    primaryForeground: hsl(0, 0, 100),
+    accent: hsl(110, 24, 90),
+    accentForeground: hsl(150, 14, 24),
+    border: hsl(110, 15, 87),
   },
-  // 橄榄渐变 + 奶油描边 + 墨色硬偏移影(方角由 radius.button 驱动)
-  fab: { gradient: true, borderWidth: 1.5, borderColor: hsl(45, 55, 96), shadow: 'hard' },
-  decor: { backdrop: 'fiber', scrim: '0,0,0' },
+  // 嫩芽绿渐变 + 柔和光晕
+  fab: { gradient: true, borderWidth: 0, borderColor: null, shadow: 'glow' },
+  decor: {
+    backdrop: 'none',
+    scrim: '0,0,0',
+    // 浅苔纸背景 + 中性纸颗粒卡片 + 淡苔绿颗粒
+    backgroundImage: require('../../assets/images/themes/botanical/bg-botanical.jpg'),
+    backgroundScrim: 0.55,
+    cardImage: require('../../assets/images/themes/botanical/card-botanical.jpg'),
+    cardImageOpacity: 0.8,
+    chromeCardImageOpacity: 0.45,
+    patternImage: require('../../assets/images/themes/botanical/grain-botanical-sm.jpg'),
+    patternOpacity: 0.14,
+  },
 };
 
 // ==================== 糖果铺 ====================
@@ -386,17 +426,27 @@ const candy: Palette = {
     chart: ['#f4a0b8', '#7dd8c5', '#f5d060', '#c4a0e8', '#f09878', '#68c8e8', '#f0b0c8', '#8ad8b8', '#f8d878', '#b8a0e0'],
     gradient: [hsl(0, 80, 78), hsl(0, 77, 74), hsl(350, 75, 68)],
   },
-  radius: { card: 24, input: 16, button: 999, sheet: 28 },
+  radius: { card: 18, input: 14, button: 999, sheet: 24 },
   fonts: {
     regular: 'Fredoka_400Regular',
     medium: 'Fredoka_500Medium',
     bold: 'Fredoka_600SemiBold',
     numeric: 'Fredoka_500Medium',
   },
-  cardStyle: { borderWidth: 1, shadow: 'tinted' },
+  cardStyle: { borderWidth: 1, shadow: 'soft' },
   // 糖果罐图片按钮:白底圆 + 草莓粉描边衬托浅色罐身(渲染时隐藏 Plus 图标)
   fab: { gradient: false, borderWidth: 3, borderColor: hsl(0, 77, 74), shadow: 'glow', image: require('../../assets/images/fab-candy.png'), backgroundColor: hsl(0, 0, 100) },
-  decor: { backdrop: 'none', scrim: '0,0,0' },
+  // 奶白纸 + 极淡糖粒,只增强质感
+  decor: {
+    backdrop: 'none',
+    scrim: '0,0,0',
+    // 糖果柔光背景 + 糖纸卡片
+    backgroundImage: require('../../assets/images/themes/candy/bg-candy.jpg'),
+    backgroundScrim: 0.6,
+    cardImage: require('../../assets/images/themes/candy/card-candy.jpg'),
+    cardImageOpacity: 0.5,
+    chromeCardImageOpacity: 0.2,
+  },
 };
 
 // ==================== 原色构成(蒙德里安) ====================
@@ -452,7 +502,17 @@ const mondrian: Palette = {
   },
   // 蒙德里安原色块:纯红 + 粗黑描边 + 黑硬偏移影,零渐变
   fab: { gradient: false, borderWidth: 3, borderColor: hsl(0, 0, 10), shadow: 'hard' },
-  decor: { backdrop: 'grid', scrim: '0,0,0' },
+  // 白纸 + 极淡 24px 方格
+  decor: {
+    backdrop: 'grid',
+    scrim: '0,0,0',
+    // 方格纸背景 + 白纸方格卡片
+    backgroundImage: require('../../assets/images/themes/mondrian/bg-mondrian.jpg'),
+    backgroundScrim: 0.55,
+    cardImage: require('../../assets/images/themes/mondrian/card-mondrian.jpg'),
+    cardImageOpacity: 0.55,
+    chromeCardImageOpacity: 0.3,
+  },
 };
 
 // ==================== 蕾丝洛可可 ====================
@@ -509,16 +569,26 @@ const rococo: Palette = {
   },
   // 藕粉缎带渐变 + 底栏同色开口(与浅色默认 FAB 形态一致)
   fab: { gradient: true, borderWidth: 3, borderColor: null, shadow: 'glow' },
-  decor: { backdrop: 'lace', scrim: '20,12,18' },
+  // 象牙纸 + 香槟金屑
+  decor: {
+    backdrop: 'lace',
+    scrim: '20,12,18',
+    // 象牙纸背景 + 金屑卡片
+    backgroundImage: require('../../assets/images/themes/rococo/bg-rococo.jpg'),
+    backgroundScrim: 0.55,
+    cardImage: require('../../assets/images/themes/rococo/card-rococo.jpg'),
+    cardImageOpacity: 0.5,
+    chromeCardImageOpacity: 0.12,
+  },
 };
 
-// ==================== 和风茶室 ====================
-// 和纸米底 + 朱印红主色 + 抹茶点缀;方角克制(卡片 10 / 按钮 6),侧边栏墨绿配朱色,
-// 底纹为青海波与纸纤维(对齐 web washi 的双层墨线 + 篆印气质)
+// ==================== 茶室 ====================
+// 宣纸米底 + 朱印红主色 + 茶绿点缀;方角克制(卡片 10 / 按钮 6),侧边栏墨绿配朱色,
+// 底纹为冰裂纹与纸纤维(中式茶室:竹帘、月洞窗、紫砂器与篆印气质)
 const washi: Palette = {
   id: 'washi',
-  name: '和风茶室',
-  description: '和纸、青海波、朱印红、抹茶绿',
+  name: '茶室',
+  description: '宣纸、冰裂纹、朱印红、茶绿',
   mode: 'light',
   colors: {
     background: hsl(40, 28, 93),
@@ -547,7 +617,7 @@ const washi: Palette = {
   },
   radius: { card: 10, input: 8, button: 6, sheet: 16 },
   fonts: {
-    // 中文交回系统字,只有金额走衬线,和纸账簿里数字是手写体
+    // 中文交回系统字,只有金额走衬线,宣纸账簿里数字是手写体
     numeric: 'CormorantGaramond_600SemiBold',
   },
   cardStyle: { borderWidth: 1.5, shadow: 'soft' },
@@ -563,7 +633,16 @@ const washi: Palette = {
   },
   // 朱红渐变 + 底栏同色开口(印章压在底栏上)
   fab: { gradient: true, borderWidth: 3, borderColor: null, shadow: 'glow' },
-  decor: { backdrop: 'washi', scrim: '12,20,16' },
+  decor: {
+    backdrop: 'washi',
+    scrim: '12,20,16',
+    // 宣纸背景 + 宣纸卡片 + 极淡冰裂纹
+    backgroundImage: require('../../assets/images/themes/washi/bg-washi.jpg'),
+    backgroundScrim: 0.55,
+    cardImage: require('../../assets/images/themes/washi/paper-tile.jpg'),
+    patternImage: require('../../assets/images/themes/washi/ice-crackle-tile-sm.jpg'),
+    patternOpacity: 0.05,
+  },
 };
 
 // ==================== 黑金账簿 ====================
@@ -617,7 +696,18 @@ const noir: Palette = {
   },
   // 金箔渐变 + 底栏同色开口;图标取 primaryForeground(深墨色)压在金面上
   fab: { gradient: true, borderWidth: 3, borderColor: null, shadow: 'glow' },
-  decor: { backdrop: 'gold', scrim: '0,0,0' },
+  decor: {
+    backdrop: 'gold',
+    scrim: '0,0,0',
+    // 黑漆金粉实景 + 漆面卡片纹理 + 暗金回纹
+    backgroundImage: require('../../assets/images/themes/noir/bg-lacquer.jpg'),
+    cardImage: require('../../assets/images/themes/noir/card-lacquer.jpg'),
+    patternImage: require('../../assets/images/themes/noir/meander-tile-sm.jpg'),
+    // 背景本身很暗,底色纱只压一点,保住顶部金光
+    backgroundScrim: 0.25,
+    cardImageOpacity: 0.5,
+    patternOpacity: 0.06,
+  },
 };
 
 // ==================== 霜玻璃(iOS 毛玻璃,浅) ====================

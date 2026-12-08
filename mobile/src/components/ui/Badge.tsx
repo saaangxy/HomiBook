@@ -6,7 +6,7 @@ import { Text } from './Text';
 export type BadgeTone = 'neutral' | 'primary' | 'danger' | 'warning';
 
 /**
- * 主题化小徽章:形状与描边随主题(洛可可金线、和风朱墨方签、黑金金箔签、霜玻璃胶囊),
+ * 主题化小徽章:形状与描边随主题(洛可可金线、茶室朱墨方签、黑金金箔签、霜玻璃胶囊),
  * 语义色仍走 tone(超支红 / 预警琥珀 / 主色),避免主题吃掉状态区分。
  */
 export function Badge({ children, tone = 'neutral', style }: {

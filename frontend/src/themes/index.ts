@@ -8,10 +8,10 @@ export interface Theme {
 }
 
 export const themes: Record<string, Theme> = {
-  // ==================== 手工杂货铺 ====================
+  // ==================== 手工记账本 ====================
   craft: {
     id: 'craft',
-    name: '手工杂货铺',
+    name: '手工记账本',
     description: '手工票据、复古收银机、牛皮纸、橡皮章、手写笔记',
     mode: 'light',
     fontFamily: '"Crimson Text", "Noto Serif SC", "宋体", SimSun, serif',
@@ -84,41 +84,41 @@ export const themes: Record<string, Theme> = {
     },
   },
 
-  // ==================== 植物记账簿·奶油纸信封 ====================
+  // ==================== 植物记账簿·清新绿 ====================
   botanical: {
     id: 'botanical',
     name: '植物记账簿',
-    description: '明亮奶油纸、橄榄绿墨色、干花粉点缀、信封舌片、麻绳捆扎',
+    description: '浅苔白底、白卡片、嫩芽绿与珊瑚点缀，清爽简洁',
     mode: 'light',
-    fontFamily: '"Cormorant Garamond", "Noto Serif SC", "STSong", "Songti SC", serif',
+    fontFamily: '"Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif',
     vars: {
-      '--background': '45 40% 92%',
-      '--foreground': '90 15% 18%',
-      '--card': '45 55% 97%',
-      '--card-foreground': '90 15% 18%',
-      '--popover': '45 55% 97%',
-      '--popover-foreground': '90 15% 18%',
-      '--primary': '95 25% 32%',
-      '--primary-foreground': '45 55% 96%',
-      '--secondary': '45 30% 88%',
-      '--secondary-foreground': '90 15% 18%',
-      '--muted': '45 25% 88%',
-      '--muted-foreground': '90 10% 42%',
-      '--accent': '345 35% 55%',
-      '--accent-foreground': '45 55% 96%',
-      '--destructive': '0 45% 50%',
-      '--destructive-foreground': '45 55% 96%',
-      '--border': '40 20% 76%',
-      '--input': '45 22% 82%',
-      '--ring': '95 25% 32%',
-      '--sidebar-background': '95 22% 22%',
-      '--sidebar-foreground': '45 50% 92%',
-      '--sidebar-primary': '95 28% 45%',
-      '--sidebar-primary-foreground': '45 55% 96%',
-      '--sidebar-accent': '95 18% 28%',
-      '--sidebar-accent-foreground': '45 50% 92%',
-      '--sidebar-border': '95 16% 30%',
-      '--sidebar-ring': '95 28% 45%',
+      '--background': '90 25% 97%',
+      '--foreground': '150 12% 16%',
+      '--card': '0 0% 100%',
+      '--card-foreground': '150 12% 16%',
+      '--popover': '0 0% 100%',
+      '--popover-foreground': '150 12% 16%',
+      '--primary': '146 48% 38%',
+      '--primary-foreground': '0 0% 100%',
+      '--secondary': '100 22% 94%',
+      '--secondary-foreground': '150 12% 18%',
+      '--muted': '100 20% 95%',
+      '--muted-foreground': '150 6% 44%',
+      '--accent': '12 70% 60%',
+      '--accent-foreground': '0 0% 100%',
+      '--destructive': '2 65% 52%',
+      '--destructive-foreground': '0 0% 100%',
+      '--border': '110 14% 89%',
+      '--input': '110 14% 91%',
+      '--ring': '146 48% 38%',
+      '--sidebar-background': '110 28% 95%',
+      '--sidebar-foreground': '150 14% 24%',
+      '--sidebar-primary': '146 48% 38%',
+      '--sidebar-primary-foreground': '0 0% 100%',
+      '--sidebar-accent': '110 24% 90%',
+      '--sidebar-accent-foreground': '150 14% 24%',
+      '--sidebar-border': '110 15% 87%',
+      '--sidebar-ring': '146 48% 38%',
     },
   },
 
@@ -236,11 +236,11 @@ export const themes: Record<string, Theme> = {
     },
   },
 
-  // ==================== 和风茶室：和纸 + 朱印 + 抹茶 + 青海波 ====================
+  // ==================== 茶室：宣纸 + 朱印 + 茶绿 + 冰裂纹 ====================
   washi: {
     id: 'washi',
-    name: '和风茶室',
-    description: '和纸底纹、青海波、朱印红按钮、墨线双框、抹茶点缀',
+    name: '茶室',
+    description: '中式茶室实景、宣纸底纹、冰裂纹、朱印红按钮、墨线双框',
     mode: 'light',
     fontFamily: '"Cormorant Garamond", "Noto Serif SC", "Songti SC", serif',
     vars: {

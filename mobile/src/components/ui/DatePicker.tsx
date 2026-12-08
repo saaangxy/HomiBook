@@ -7,6 +7,7 @@ import { Calendar as CalendarIcon, ChevronLeft, ChevronRight } from 'lucide-reac
 import { useTheme, alpha, motion } from '@/theme';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '@/components/ui/Text';
+import { TextureSurface } from '@/components/ui/TextureSurface';
 
 interface DatePickerProps {
   value: string; // 'YYYY-MM-DDTHH:mm:ss'(与 web 端 datetime-picker 一致)
@@ -123,7 +124,8 @@ function parseValue(value?: string): dayjs.Dayjs {
 }
 
 export function DatePicker({ value, onChange, compact }: DatePickerProps) {
-  const { colors } = useTheme();
+  const { colors, palette } = useTheme();
+  const textured = palette.decor.cardImage != null;
   const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
 
@@ -218,8 +220,18 @@ export function DatePicker({ value, onChange, compact }: DatePickerProps) {
           </Animated.View>
           <Animated.View
             entering={FadeInDown.duration(motion.duration.base).easing(motion.easing)}
-            style={{ backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 10, paddingBottom: Math.max(insets.bottom + 14, 24) }}
+            style={{
+              backgroundColor: colors.card,
+              borderTopLeftRadius: 24,
+              borderTopRightRadius: 24,
+              borderWidth: textured ? 1 : 0,
+              borderColor: textured ? alpha(colors.primary, 0.35) : 'transparent',
+            }}
           >
+            <TextureSurface
+              style={{ paddingHorizontal: 20, paddingTop: 10, paddingBottom: Math.max(insets.bottom + 14, 24) }}
+              imageStyle={{ borderTopLeftRadius: 24, borderTopRightRadius: 24 }}
+            >
             <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: colors.muted, alignSelf: 'center', marginBottom: 12 }} />
 
             {/* 年月导航 + 快速选择:点「YYYY年」打开年表格,点「M月」打开月表格,选中即回填并回到日历 */}
@@ -376,6 +388,7 @@ export function DatePicker({ value, onChange, compact }: DatePickerProps) {
                 <Text style={{ fontSize: 12, color: colors.primary, fontWeight: '600' }}>回到今天</Text>
               </Pressable>
             </View>
+            </TextureSurface>
           </Animated.View>
         </View>
       </Modal>

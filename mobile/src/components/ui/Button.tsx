@@ -27,7 +27,7 @@ export function Button({ title, onPress, variant = 'primary', disabled, loading,
   const isPrimary = variant === 'primary';
   const radius = palette.radius.button;
   const font = { fontFamily: fonts.medium };
-  // 特色主题的主按钮描边:洛可可缎带白边 / 和风朱印墨边 / 黑金金箔边
+  // 特色主题的主按钮描边:洛可可缎带白边 / 茶室朱印墨边 / 黑金金箔边
   const edge =
     palette.id === 'rococo' ? { borderWidth: 1, borderColor: alpha(colors.primaryForeground, 0.35) }
     : palette.id === 'washi' ? { borderWidth: 1, borderColor: alpha(colors.primaryForeground, 0.28) }

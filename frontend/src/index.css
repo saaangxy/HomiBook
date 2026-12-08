@@ -112,31 +112,36 @@
   }
 }
 
+/* 列表行 hover 底色要比文字大一圈：给未设水平内边距的行按钮补 padding 与负外边距，
+   让底色边缘退到文字之外，同时保持在卡片描边内侧(全部主题通用) */
+.card button[class*="hover:bg-accent"]:not([class*="px-"]),
+.card button[class*="hover:bg-muted"]:not([class*="px-"]),
+.card button[class*="hover:bg-secondary"]:not([class*="px-"]) {
+  padding-left: 5px;
+  padding-right: 5px;
+  margin-left: -5px;
+  margin-right: -5px;
+}
+
 /* ================================================================
    主题纹理和装饰
    ================================================================ */
 
-/* ---- 手工杂货铺：手工票据 + 复古收银机 + 橡皮章 + 账本封面 ---- */
+/* ---- 手工记账本：手工票据 + 复古收银机 + 橡皮章 + 账本封面 ---- */
 [data-theme="craft"] {
   --theme-font: "Crimson Text", "Noto Serif SC", "宋体", SimSun, serif;
 }
 
-/* ---- 纸张纹理：米白纸 + 票据横线 ---- */
+/* ---- 纸张纹理：牛皮纸背景 + 票据横线 + 印章纹样 ---- */
 [data-theme="craft"] body {
   background-color: hsl(var(--background));
   background-image:
-    /* 票据横线（淡蓝灰，模拟老式收银机纸卷） */
-    repeating-linear-gradient(
-      0deg,
-      transparent,
-      transparent 28px,
-      hsl(215 15% 78% / 0.15) 28px,
-      hsl(215 15% 78% / 0.15) 29px
-    ),
-    /* 左侧红色票据边线 */
-    linear-gradient(90deg, hsl(0 45% 55% / 0.06) 0px, transparent 1px),
-    /* 纸张噪点 */
-    url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+    url('/themes/craft/pattern-craft-overlay.png'),
+    linear-gradient(hsl(42 38% 94% / 0.62), hsl(42 38% 94% / 0.62)),
+    url('/themes/craft/bg-craft.jpg');
+  background-size: 200px 200px, 100% 100%, cover;
+  background-position: 0 0, 0 0, center top;
+  background-repeat: repeat, no-repeat, no-repeat;
   background-attachment: fixed;
 }
 
@@ -187,7 +192,11 @@
       hsl(212 25% 32% / 0.12) 6px
     ),
     /* 细微噪点 */
-    url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n2'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n2)' opacity='0.05'/%3E%3C/svg%3E");
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n2'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n2)' opacity='0.05'/%3E%3C/svg%3E"),
+    /* 封面上叠一层牛皮纸材质(压暗以保住蓝墨布面) */
+    linear-gradient(hsl(212 25% 26% / 0.88), hsl(212 25% 26% / 0.88)),
+    url('/themes/craft/card-craft.jpg');
+  background-size: auto, auto, auto, auto, 256px 256px, auto, 480px 480px;
   /* 手工纸板裁切阴影 */
   box-shadow:
     inset -1px 0 0 hsl(212 25% 35% / 0.25),
@@ -222,6 +231,10 @@
 
 [data-theme="craft"] header {
   border-bottom: 2px solid hsl(215 15% 72% / 0.35) !important;
+  background-image:
+    linear-gradient(hsl(42 38% 94% / 0.68), hsl(42 38% 94% / 0.68)),
+    url('/themes/craft/card-craft.jpg');
+  background-size: auto, 480px 480px;
   box-shadow: 0 2px 8px hsl(22 25% 20% / 0.04);
 }
 
@@ -234,6 +247,11 @@
 [data-theme="craft"] [class*="rounded-xl"][class*="border"]:not([role="dialog"]) {
   border: 1.5px solid hsl(215 12% 68% / 0.5);
   border-radius: 4px 16px 4px 16px !important;
+  background-color: hsl(42 30% 98%) !important;
+  background-image:
+    linear-gradient(hsl(42 30% 98% / 0.66), hsl(42 30% 98% / 0.66)),
+    url('/themes/craft/card-craft.jpg');
+  background-size: auto, 480px 480px;
   box-shadow:
     0 1px 3px hsl(22 25% 20% / 0.06),
     0 4px 8px hsl(22 25% 20% / 0.04);
@@ -344,8 +362,13 @@
   background: radial-gradient(ellipse, hsl(212 25% 40% / 0.05) 0%, transparent 70%) !important;
 }
 
-/* 卡片：手工纸板裁切阴影 + 手绘边框 */
+/* 卡片：手工纸板裁切阴影 + 手绘边框 + 牛皮纸材质 */
 [data-theme="craft"] .login-card {
+  background-color: hsl(42 30% 98%) !important;
+  background-image:
+    linear-gradient(hsl(42 30% 98% / 0.66), hsl(42 30% 98% / 0.66)),
+    url('/themes/craft/card-craft.jpg');
+  background-size: auto, 480px 480px;
   box-shadow:
     6px 6px 0 hsl(42 25% 22% / 0.05),
     0 25px 50px -12px hsl(215 28% 15% / 0.12) !important;
@@ -377,7 +400,10 @@
       hsl(212 25% 33% / 0.12) 6px
     ),
     /* 细微噪点 */
-    url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='nLogin'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23nLogin)' opacity='0.05'/%3E%3C/svg%3E") !important;
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='nLogin'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23nLogin)' opacity='0.05'/%3E%3C/svg%3E"),
+    linear-gradient(hsl(212 25% 26% / 0.6), hsl(212 25% 26% / 0.6)),
+    url('/themes/craft/card-craft.jpg') !important;
+  background-size: auto, auto, auto, auto, 256px 256px, auto, 480px 480px;
 }
 
 /* 覆盖层手绘装饰框 */
@@ -414,6 +440,30 @@
   border-style: solid !important;
 }
 
+/* ===== 弹窗 / 菜单：票据纸面 ===== */
+[data-theme="craft"] [role="dialog"],
+[data-theme="craft"] [role="alertdialog"],
+[data-theme="craft"] [role="menu"],
+[data-theme="craft"] [role="listbox"] {
+  background-color: hsl(42 30% 98%) !important;
+  background-image:
+    linear-gradient(hsl(42 30% 98% / 0.66), hsl(42 30% 98% / 0.66)),
+    url('/themes/craft/card-craft.jpg');
+  background-size: auto, 480px 480px;
+  border: 1.5px solid hsl(215 12% 68% / 0.5) !important;
+  border-radius: 4px 16px 4px 16px !important;
+  color: hsl(215 28% 20%) !important;
+}
+
+/* ===== 移动端底部导航：牛皮纸 ===== */
+[data-theme="craft"] nav {
+  background-image:
+    linear-gradient(hsl(42 30% 98% / 0.66), hsl(42 30% 98% / 0.66)),
+    url('/themes/craft/card-craft.jpg');
+  background-size: auto, 480px 480px;
+  border-top: 2px dashed hsl(215 15% 72% / 0.45) !important;
+}
+
 /* ---- 旧式电报机·针式打印机：绿屏CRT + 打印纸 + 暗室 ---- */
 [data-theme="telegram"] {
   --theme-font: "JetBrains Mono", "Courier New", monospace;
@@ -428,18 +478,16 @@
   font-family: "JetBrains Mono", "Courier New", monospace !important;
 }
 
-/* ===== 暗室背景 + 地板瓷砖格 ===== */
+/* ===== CRT 纹理背景 + 点阵纹样 ===== */
 [data-theme="telegram"] body {
   background-color: hsl(var(--background));
   background-image:
-    /* 地板瓷砖线 */
-    linear-gradient(90deg, hsl(120 10% 16% / 0.5) 1px, transparent 1px),
-    linear-gradient(0deg, hsl(120 10% 16% / 0.5) 1px, transparent 1px),
-    /* 中心大张打印纸发光 */
-    radial-gradient(ellipse at 50% 50%, hsl(120 45% 42% / 0.05) 0%, transparent 70%),
-    /* 噪点纹理 */
-    url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
-  background-size: 40px 40px, 40px 40px, 100% 100%, 256px 256px;
+    url('/themes/telegram/pattern-telegram-overlay.png'),
+    linear-gradient(hsl(120 12% 8% / 0.55), hsl(120 12% 8% / 0.55)),
+    url('/themes/telegram/bg-telegram.jpg');
+  background-size: 200px 200px, 100% 100%, cover;
+  background-position: 0 0, 0 0, center top;
+  background-repeat: repeat, no-repeat, no-repeat;
   background-attachment: fixed;
 }
 
@@ -476,7 +524,10 @@
       transparent 27px,
       hsl(120 12% 82% / 0.2) 27px,
       hsl(120 12% 82% / 0.2) 28px
-    );
+    ),
+    linear-gradient(hsl(42 25% 93% / 0.55), hsl(42 25% 93% / 0.55)),
+    url('/themes/telegram/card-telegram-paper.jpg');
+  background-size: auto, auto, 480px 480px;
   border-bottom: 2px dashed hsl(120 10% 60% / 0.4) !important;
   color: hsl(120 9% 14%) !important;
 }
@@ -526,7 +577,11 @@
     /* 屏幕荧光 */
     radial-gradient(ellipse at 50% 40%, hsl(120 45% 30% / 0.10) 0%, transparent 60%),
     /* 金属外壳纹理 */
-    url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='metal'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.2' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23metal)' opacity='0.04'/%3E%3C/svg%3E");
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='metal'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.2' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23metal)' opacity='0.04'/%3E%3C/svg%3E"),
+    /* CRT 玻璃材质(压暗叠层) */
+    linear-gradient(hsl(120 12% 8% / 0.35), hsl(120 12% 8% / 0.35)),
+    url('/themes/telegram/card-telegram.jpg');
+  background-size: auto, auto, 256px 256px, auto, 480px 480px;
   border-right: 1px solid hsl(120 15% 15%) !important;
   box-shadow:
     inset -2px 0 8px hsl(120 10% 5% / 0.4),
@@ -581,7 +636,10 @@
       transparent 27px,
       hsl(120 10% 80% / 0.2) 27px,
       hsl(120 10% 80% / 0.2) 28px
-    );
+    ),
+    linear-gradient(hsl(42 25% 95% / 0.45), hsl(42 25% 95% / 0.45)),
+    url('/themes/telegram/card-telegram-paper.jpg');
+  background-size: auto, auto, 480px 480px;
   box-shadow:
     3px 3px 0 hsl(120 10% 60% / 0.18),
     0 4px 12px hsl(120 10% 10% / 0.08) !important;
@@ -752,7 +810,10 @@
       transparent 27px,
       hsl(120 10% 80% / 0.25) 27px,
       hsl(120 10% 80% / 0.25) 28px
-    );
+    ),
+    linear-gradient(hsl(42 25% 93% / 0.45), hsl(42 25% 93% / 0.45)),
+    url('/themes/telegram/card-telegram-paper.jpg');
+  background-size: auto, auto, 480px 480px;
   box-shadow:
     4px 4px 0 hsl(120 10% 50% / 0.12),
     0 12px 32px hsl(120 10% 10% / 0.2) !important;
@@ -825,7 +886,10 @@
       transparent 27px,
       hsl(120 10% 80% / 0.2) 27px,
       hsl(120 10% 80% / 0.2) 28px
-    );
+    ),
+    linear-gradient(hsl(42 25% 93% / 0.45), hsl(42 25% 93% / 0.45)),
+    url('/themes/telegram/card-telegram-paper.jpg');
+  background-size: auto, auto, 480px 480px;
   box-shadow:
     6px 6px 0 hsl(120 10% 40% / 0.1),
     0 20px 50px hsl(120 10% 5% / 0.15) !important;
@@ -850,7 +914,10 @@
       hsl(120 16% 8% / 0.4) 2px,
       hsl(120 16% 8% / 0.4) 4px
     ),
-    radial-gradient(ellipse at 50% 45%, hsl(120 45% 20% / 0.10) 0%, transparent 60%);
+    radial-gradient(ellipse at 50% 45%, hsl(120 45% 20% / 0.10) 0%, transparent 60%),
+    linear-gradient(hsl(120 12% 8% / 0.35), hsl(120 12% 8% / 0.35)),
+    url('/themes/telegram/card-telegram.jpg') !important;
+  background-size: auto, auto, auto, 480px 480px;
 }
 
 [data-theme="telegram"] .login-overlay-container::after {
@@ -883,519 +950,352 @@
   box-shadow: 0 0 16px hsl(120 45% 30% / 0.4);
 }
 
-/* ---- 植物记账簿·种子纸：老木桌 + 种子纸信封 + 橄榄绿 + 干花标本 ---- */
-[data-theme="botanical"] {
-  --theme-font: "Cormorant Garamond", "Noto Serif SC", "STSong", "Songti SC", serif;
+/* ===== 移动端底部导航：打印纸 ===== */
+[data-theme="telegram"] nav {
+  background-image:
+    repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 27px,
+      hsl(120 10% 80% / 0.2) 27px,
+      hsl(120 10% 80% / 0.2) 28px
+    ),
+    linear-gradient(hsl(42 25% 93% / 0.45), hsl(42 25% 93% / 0.45)),
+    url('/themes/telegram/card-telegram-paper.jpg');
+  background-size: auto, auto, 480px 480px;
+  border-top: 2px dashed hsl(120 10% 60% / 0.4) !important;
 }
 
-/* ===== 标题：Cormorant Garamond 植物学图谱风格 ===== */
+/* ---- 植物记账簿·清新绿：浅苔白底 + 白卡片 + 嫩芽绿 + 珊瑚点缀 ---- */
+[data-theme="botanical"] {
+  --theme-font: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+/* ===== 标题：干净无衬线 ===== */
 [data-theme="botanical"] h1,
 [data-theme="botanical"] h2,
 [data-theme="botanical"] [data-sidebar="sidebar"] span[class*="font-extrabold"],
 [data-theme="botanical"] header span[class*="font-semibold"] {
-  font-family: "Cormorant Garamond", "Noto Serif SC", "STSong", serif;
-  font-weight: 600;
-  font-style: italic;
-  letter-spacing: 0.6px;
+  font-family: "Noto Sans SC", "PingFang SC", sans-serif;
+  font-weight: 650;
+  letter-spacing: 0.2px;
 }
 
-/* ===== 老木桌背景 + 木纹 + 柔光 + 噪点 ===== */
+/* ===== 页面底：浅苔纸背景 + 颗粒叠加 ===== */
 [data-theme="botanical"] body {
   background-color: hsl(var(--background));
   background-image:
-    /* 老木桌纹理 */
-    repeating-linear-gradient(
-      92deg,
-      transparent,
-      transparent 3px,
-      hsl(38 19% 60% / 0.05) 3px,
-      hsl(38 19% 60% / 0.05) 7px
-    ),
-    /* 干花柔光 */
-    radial-gradient(ellipse at 25% 30%, hsl(345 35% 55% / 0.07) 0%, transparent 55%),
-    /* 橄榄绿柔光 */
-    radial-gradient(ellipse at 70% 65%, hsl(95 25% 32% / 0.06) 0%, transparent 50%),
-    /* 老旧纸张噪点 */
-    url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='btable'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.7' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23btable)' opacity='0.04'/%3E%3C/svg%3E");
+    url('/themes/botanical/grain-botanical-overlay.png'),
+    linear-gradient(hsl(90 25% 97% / 0.55), hsl(90 25% 97% / 0.55)),
+    url('/themes/botanical/bg-botanical.jpg');
+  background-size: 256px 256px, 100% 100%, cover;
+  background-position: 0 0, 0 0, center top;
+  background-repeat: repeat, no-repeat, no-repeat;
   background-attachment: fixed;
 }
 
-/* ===== 散布的干花装饰 ===== */
-[data-theme="botanical"] #root::before {
-  content: '✿';
-  position: fixed;
-  top: 8%;
-  right: 8%;
-  font-size: 60px;
-  color: hsl(345 35% 55%);
-  opacity: 0.1;
-  pointer-events: none;
-  z-index: 0;
-  animation: botanical-petal-drift 15s ease-in-out infinite;
-}
-
-[data-theme="botanical"] #root::after {
-  content: '❁';
-  position: fixed;
-  bottom: 10%;
-  left: 6%;
-  font-size: 50px;
-  color: hsl(95 25% 32%);
-  opacity: 0.09;
-  pointer-events: none;
-  z-index: 0;
-  animation: botanical-petal-drift 18s ease-in-out 7s infinite;
-}
-
-@keyframes botanical-petal-drift {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  25% { transform: translateY(-20px) rotate(6deg); }
-  50% { transform: translateY(-8px) rotate(-4deg); }
-  75% { transform: translateY(-26px) rotate(10deg); }
-}
-
-/* ===== 主内容区：种子纸页 ===== */
+/* ===== 主内容区：透出浅苔底，留白为主 ===== */
 [data-theme="botanical"] main {
-  background-color: hsl(45 55% 97%);
-  background-image:
-    /* 种子颗粒 */
-    radial-gradient(circle at 15% 30%, hsl(345 35% 55% / 0.07) 0.6px, transparent 0.6px),
-    radial-gradient(circle at 28% 55%, hsl(95 25% 32% / 0.05) 0.7px, transparent 0.7px),
-    radial-gradient(circle at 45% 22%, hsl(38 19% 52% / 0.06) 0.5px, transparent 0.5px),
-    radial-gradient(circle at 62% 48%, hsl(345 35% 55% / 0.05) 0.8px, transparent 0.8px),
-    radial-gradient(circle at 78% 32%, hsl(95 25% 32% / 0.05) 0.6px, transparent 0.6px),
-    radial-gradient(circle at 85% 65%, hsl(38 19% 52% / 0.05) 0.5px, transparent 0.5px),
-    radial-gradient(circle at 22% 72%, hsl(345 35% 55% / 0.05) 0.7px, transparent 0.7px),
-    radial-gradient(circle at 55% 78%, hsl(95 25% 32% / 0.03) 0.6px, transparent 0.6px),
-    /* 纸张纤维 */
-    repeating-linear-gradient(
-      0deg,
-      transparent,
-      transparent 12px,
-      hsl(38 19% 65% / 0.04) 12px,
-      hsl(38 19% 65% / 0.04) 13px
-    ),
-    /* 纸面噪点 */
-    url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='seedpp'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23seedpp)' opacity='0.03'/%3E%3C/svg%3E");
-  color: hsl(90 15% 18%);
-  border-left: 1px solid hsl(40 20% 76% / 0.3);
-  border-right: 1px solid hsl(40 20% 76% / 0.3);
-  box-shadow:
-    inset 4px 0 12px hsl(90 15% 18% / 0.03),
-    inset -4px 0 12px hsl(90 15% 18% / 0.03);
+  background-color: transparent;
+  border: none;
+  box-shadow: none;
 }
 
-/* ===== Header：标本册页眉 + 麻绳捆扎 ===== */
+/* ===== Header：白纸 + 发丝线 ===== */
 [data-theme="botanical"] header {
-  background-color: hsl(45 55% 97%) !important;
+  background-color: hsl(0 0% 100% / 0.88) !important;
   background-image:
-    radial-gradient(circle at 8% 50%, hsl(38 19% 55% / 0.06) 0.5px, transparent 0.5px),
-    radial-gradient(circle at 92% 50%, hsl(38 19% 55% / 0.05) 0.7px, transparent 0.7px);
-  border-bottom: 2px dashed hsl(38 19% 65% / 0.35) !important;
-  color: hsl(90 15% 18%) !important;
-  box-shadow: 0 2px 8px hsl(90 15% 18% / 0.03);
+    linear-gradient(hsl(0 0% 100% / 0.5), hsl(0 0% 100% / 0.5)),
+    url('/themes/botanical/card-botanical.jpg') !important;
+  background-size: auto, 480px 480px;
+  border-bottom: 1px solid hsl(110 14% 90%) !important;
+  color: hsl(150 12% 16%) !important;
+  box-shadow: 0 1px 2px hsl(150 12% 16% / 0.03);
+  backdrop-filter: blur(10px);
 }
 
-/* 页眉麻绳装饰 */
-[data-theme="botanical"] header::after {
-  content: '';
-  position: absolute;
-  bottom: -3px;
-  left: 40px;
-  right: 40px;
-  height: 2px;
-  background: repeating-linear-gradient(
-    90deg,
-    hsl(38 19% 52%) 0px,
-    hsl(38 19% 52%) 3px,
-    transparent 3px,
-    transparent 7px
-  );
-  opacity: 0.4;
-  pointer-events: none;
-}
-
-/* ===== 侧边栏：深橄榄绿信封舌片 + 干花图章 + 麻绳 ===== */
+/* ===== 侧边栏：浅苔绿 + 绿字，去掉信封缺口与装饰 ===== */
 [data-theme="botanical"] [data-sidebar="sidebar"] {
   background-color: hsl(var(--sidebar-background)) !important;
   background-image:
-    /* 纸张纤维 */
-    repeating-linear-gradient(
-      0deg,
-      transparent,
-      transparent 3px,
-      hsl(95 20% 26% / 0.12) 3px,
-      hsl(95 20% 26% / 0.12) 5px
-    ),
-    /* 微弱纹理 */
-    url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='kfiber'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23kfiber)' opacity='0.05'/%3E%3C/svg%3E");
-  border-right: 1.5px solid hsl(95 16% 20%) !important;
-  box-shadow:
-    inset -1px 0 0 hsl(95 22% 32% / 0.15),
-    3px 0 16px hsl(95 18% 10% / 0.25) !important;
-  /* 信封舌片底部三角缺口 */
-  clip-path: polygon(0% 0%, 100% 0%, 100% 95%, 50% 100%, 0% 95%);
-  padding-bottom: 20px;
+    linear-gradient(hsl(var(--sidebar-background) / 0.55), hsl(var(--sidebar-background) / 0.55)),
+    url('/themes/botanical/card-botanical.jpg') !important;
+  background-size: auto, 480px 480px;
+  border-right: 1px solid hsl(var(--sidebar-border)) !important;
+  box-shadow: none !important;
+  clip-path: none !important;
+  padding-bottom: 0 !important;
 }
 
 [data-theme="botanical"] [data-sidebar="sidebar"] * {
   color: hsl(var(--sidebar-foreground)) !important;
 }
 
-/* 侧边栏顶部：旋转干花图章 */
-[data-theme="botanical"] [data-sidebar="sidebar"]::before {
-  content: '🌱';
-  position: absolute;
-  top: 54px;
-  right: 14px;
-  font-size: 22px;
-  opacity: 0.4;
-  pointer-events: none;
-  z-index: 2;
-  animation: botanical-seal-rotate 25s linear infinite;
-}
-
-@keyframes botanical-seal-rotate {
-  to { transform: rotate(360deg); }
-}
-
-/* 侧边栏底部：麻绳绳结 */
+[data-theme="botanical"] [data-sidebar="sidebar"]::before,
 [data-theme="botanical"] [data-sidebar="sidebar"]::after {
-  content: '';
-  position: absolute;
-  bottom: 48px;
-  left: 50%;
-  transform: translateX(-50%);
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  border: 2px solid hsl(38 19% 52% / 0.4);
-  pointer-events: none;
-  z-index: 2;
+  display: none !important;
 }
 
-/* 侧边栏导航活跃项 */
-[data-theme="botanical"] [data-sidebar="sidebar"] a[data-active="true"]::after,
-[data-theme="botanical"] [data-sidebar="sidebar"] a[aria-current="page"]::after {
-  content: '◆';
-  font-size: 6px;
-  margin-left: auto;
-  opacity: 0.5;
-  color: hsl(345 35% 55%);
+/* 选中项：去掉背景色块，只保留绿色文字 */
+[data-theme="botanical"] [data-sidebar="sidebar"] [data-active="true"],
+[data-theme="botanical"] [data-sidebar="sidebar"] [aria-current="page"] {
+  background-color: transparent !important;
+  box-shadow: none !important;
 }
 
-/* ===== 卡片：种子纸信封内页 + 标本标签 ===== */
+[data-theme="botanical"] [data-sidebar="sidebar"] [data-active="true"] *,
+[data-theme="botanical"] [data-sidebar="sidebar"] [aria-current="page"] * {
+  color: hsl(var(--primary)) !important;
+}
+
+/* ===== 卡片：白纸 + 细边 + 柔和投影 ===== */
 [data-theme="botanical"] .card:not([role="dialog"]),
 [data-theme="botanical"] [class*="rounded-xl"][class*="border"]:not([role="dialog"]) {
   position: relative;
-  border: 1.5px solid hsl(40 20% 76% / 0.45) !important;
-  border-radius: 2px !important;
-  background-color: hsl(45 55% 97%) !important;
-  background-image:
-    /* 种子颗粒 */
-    radial-gradient(circle at 15% 20%, hsl(345 35% 55% / 0.06) 0.5px, transparent 0.5px),
-    radial-gradient(circle at 80% 45%, hsl(95 25% 32% / 0.04) 0.7px, transparent 0.7px),
-    radial-gradient(circle at 35% 80%, hsl(38 19% 52% / 0.05) 0.4px, transparent 0.4px),
-    /* 纸张纤维 */
-    repeating-linear-gradient(
-      0deg,
-      transparent,
-      transparent 12px,
-      hsl(38 19% 65% / 0.03) 12px,
-      hsl(38 19% 65% / 0.03) 13px
-    );
+  border: 1px solid hsl(var(--border)) !important;
+  border-radius: 18px !important;
+  background-color: hsl(var(--card)) !important;
+  background-image: url('/themes/botanical/card-botanical.jpg') !important;
+  background-size: 480px 480px !important;
   box-shadow:
-    3px 3px 0 hsl(90 15% 18% / 0.08),
-    0 6px 16px hsl(90 15% 18% / 0.07) !important;
-  color: hsl(90 15% 18%) !important;
+    0 1px 2px hsl(150 12% 16% / 0.04),
+    0 6px 18px hsl(150 12% 16% / 0.05) !important;
+  color: hsl(var(--card-foreground)) !important;
 }
 
-/* 卡片装订孔 */
+/* 旧装订孔装饰已移除 */
 [data-theme="botanical"] .card:not([role="dialog"])::before {
-  content: '';
-  position: absolute;
-  top: 12px;
-  left: 20px;
-  right: 20px;
-  height: 1px;
-  background: repeating-linear-gradient(
-    90deg,
-    transparent 0px,
-    transparent 50px,
-    hsl(38 19% 65% / 0.2) 50px,
-    hsl(38 19% 65% / 0.2) 54px
-  );
-  pointer-events: none;
-  z-index: 1;
+  display: none !important;
 }
 
-/* ===== 弹窗/菜单：种子纸内页 ===== */
+/* ===== 弹窗/菜单：白纸 + 大圆角 ===== */
 [data-theme="botanical"] [role="dialog"],
 [data-theme="botanical"] [role="alertdialog"],
 [data-theme="botanical"] [role="menu"],
 [data-theme="botanical"] [role="listbox"] {
-  border: 1.5px solid hsl(40 20% 76% / 0.45) !important;
-  border-radius: 2px !important;
-  background-color: hsl(45 55% 97%) !important;
-  background-image:
-    radial-gradient(circle at 20% 30%, hsl(345 35% 55% / 0.05) 0.5px, transparent 0.5px),
-    radial-gradient(circle at 75% 65%, hsl(95 25% 32% / 0.03) 0.6px, transparent 0.6px);
-  box-shadow:
-    3px 3px 0 hsl(90 15% 18% / 0.07),
-    0 12px 32px hsl(90 15% 18% / 0.12) !important;
-  color: hsl(90 15% 18%) !important;
+  border: 1px solid hsl(var(--border)) !important;
+  border-radius: 20px !important;
+  background-color: hsl(var(--card)) !important;
+  background-image: url('/themes/botanical/card-botanical.jpg') !important;
+  background-size: 480px 480px !important;
+  box-shadow: 0 16px 48px hsl(150 12% 16% / 0.14) !important;
+  color: hsl(var(--card-foreground)) !important;
 }
 
-/* ===== 按钮：橄榄绿 3D 偏移阴影（参照按钮风格） ===== */
-[data-theme="botanical"] button:where(:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-toggle-btn])) {
-  border-radius: 2px !important;
-  border: none !important;
-  background: hsl(95 25% 32%) !important;
-  color: hsl(45 55% 97%) !important;
-  font-family: "Cormorant Garamond", "Noto Serif SC", serif !important;
-  font-style: italic;
-  font-weight: 600;
-  letter-spacing: 1.5px;
-  box-shadow: 3px 3px 0 hsl(95 22% 22% / 0.3) !important;
-  transition: all 0.2s ease;
-}
-
-[data-theme="botanical"] button:where(:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-toggle-btn])):hover {
-  background: hsl(95 22% 24%) !important;
-  box-shadow: 5px 5px 0 hsl(95 22% 22% / 0.35) !important;
-  transform: translate(-1px, -1px);
-}
-
-[data-theme="botanical"] button:where(:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-toggle-btn])):active {
-  box-shadow: 1px 1px 0 hsl(95 22% 22% / 0.3) !important;
-  transform: translate(2px, 2px);
-  transition: all 0.05s ease;
-}
-
-/* Primary 按钮 */
-[data-theme="botanical"] button[class*="primary"]:not([role="menuitem"]),
+/* ===== 按钮：仅主操作按钮用嫩芽绿胶囊，避免列表行按钮被染成色块 ===== */
+[data-theme="botanical"] button[class*="bg-primary"]:not([role="menuitem"]),
 [data-theme="botanical"] [class*="bg-primary"] button {
-  background: hsl(95 25% 32%) !important;
-  box-shadow: 3px 3px 0 hsl(95 22% 22% / 0.3) !important;
-  color: hsl(45 55% 97%) !important;
+  border-radius: 999px !important;
+  border: none !important;
+  background: hsl(var(--primary)) !important;
+  color: hsl(var(--primary-foreground)) !important;
+  font-family: inherit !important;
+  font-style: normal;
+  font-weight: 600;
+  letter-spacing: 0;
+  box-shadow: 0 2px 8px hsl(146 48% 38% / 0.2) !important;
+  transition: background-color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;
+}
+
+[data-theme="botanical"] button[class*="bg-primary"]:not([role="menuitem"]):hover,
+[data-theme="botanical"] [class*="bg-primary"] button:hover {
+  background: hsl(146 48% 34%) !important;
+  box-shadow: 0 4px 14px hsl(146 48% 30% / 0.28) !important;
+  transform: translateY(-1px);
+}
+
+[data-theme="botanical"] button[class*="bg-primary"]:not([role="menuitem"]):active,
+[data-theme="botanical"] [class*="bg-primary"] button:active {
+  transform: translateY(1px);
+  box-shadow: 0 1px 4px hsl(146 48% 30% / 0.2) !important;
 }
 
 /* Ghost 按钮 */
 [data-theme="botanical"] button[class*="ghost"] {
   background: transparent !important;
   box-shadow: none !important;
-  color: hsl(345 35% 55%) !important;
-  font-style: italic;
-  border-bottom: 1px dashed transparent !important;
-  border-radius: 0 !important;
-  letter-spacing: 0.3px;
+  color: hsl(var(--primary)) !important;
+  border: none !important;
+  border-radius: 999px !important;
+  font-style: normal;
+  letter-spacing: 0;
 }
 
 [data-theme="botanical"] button[class*="ghost"]:hover {
-  background: transparent !important;
-  box-shadow: none !important;
-  border-bottom-color: hsl(345 35% 55%) !important;
+  background: hsl(var(--primary) / 0.09) !important;
+  border-bottom-color: transparent !important;
   transform: none !important;
 }
 
-/* ===== 输入框：种子纸底 + 下划线 ===== */
+/* ===== 输入框：白底 + 细边 + 绿色聚焦环 ===== */
 [data-theme="botanical"] input:not([type="checkbox"]):not([type="radio"]),
 [data-theme="botanical"] textarea,
 [data-theme="botanical"] select {
-  border-radius: 2px !important;
-  border: 1.5px solid hsl(40 20% 76% / 0.35) !important;
-  background: hsl(40 86% 97%) !important;
-  font-family: "Noto Serif SC", "STSong", serif !important;
-  color: hsl(90 15% 18%) !important;
-  padding-left: 10px !important;
-  box-shadow: inset 0 1px 3px hsl(90 15% 18% / 0.04);
-  transition: all 0.25s ease;
+  border-radius: 12px !important;
+  border: 1px solid hsl(var(--border)) !important;
+  background: hsl(0 0% 100%) !important;
+  font-family: inherit !important;
+  color: hsl(var(--foreground)) !important;
+  padding-left: 12px !important;
+  box-shadow: none;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease;
 }
 
 [data-theme="botanical"] input:focus:not([type="checkbox"]):not([type="radio"]),
 [data-theme="botanical"] textarea:focus,
 [data-theme="botanical"] select:focus {
-  border-color: hsl(95 25% 32%) !important;
+  border-color: hsl(var(--primary)) !important;
   outline: none !important;
-  box-shadow: inset 0 1px 3px hsl(90 15% 18% / 0.04), 0 0 0 5px hsl(95 25% 32% / 0.1);
+  box-shadow: 0 0 0 3px hsl(146 48% 38% / 0.14);
 }
 
 /* 侧边栏中的输入 */
 [data-theme="botanical"] [data-sidebar="sidebar"] input,
 [data-theme="botanical"] [data-sidebar="sidebar"] textarea {
-  border-color: hsl(95 16% 30% / 0.3) !important;
-  background: hsl(95 22% 20%) !important;
-  color: hsl(45 50% 92%) !important;
+  border-color: hsl(var(--sidebar-border)) !important;
+  background: hsl(0 0% 100% / 0.75) !important;
+  color: hsl(var(--sidebar-foreground)) !important;
 }
 
-/* ===== Badge：标本标签 ===== */
+/* ===== Badge：薄荷绿胶囊 ===== */
 [data-theme="botanical"] [class*="badge"] {
-  border-radius: 2px !important;
-  border: 1px solid hsl(38 19% 65% / 0.3) !important;
-  background: hsl(40 86% 97% / 0.5) !important;
-  color: hsl(95 25% 32%) !important;
-  font-family: "Cormorant Garamond", "Noto Serif SC", serif;
-  font-style: italic;
+  border-radius: 999px !important;
+  border: 1px solid hsl(146 48% 38% / 0.18) !important;
+  background: hsl(146 48% 38% / 0.09) !important;
+  color: hsl(146 48% 30%) !important;
+  font-family: inherit;
+  font-style: normal;
+  font-weight: 600;
   font-size: 11px;
-  letter-spacing: 0.5px;
+  letter-spacing: 0;
   padding: 2px 10px !important;
 }
 
-/* ===== 分割线：麻绳虚线 ===== */
+/* ===== 分割线 ===== */
 [data-theme="botanical"] hr {
   border: none;
-  border-top: 2px dashed hsl(38 19% 70% / 0.3);
+  border-top: 1px solid hsl(var(--border));
 }
 
-/* ===== 选中文字：橄榄绿 ===== */
+/* ===== 选中文字 ===== */
 [data-theme="botanical"] ::selection {
-  background: hsl(95 25% 32% / 0.2);
-  color: hsl(90 15% 18%);
+  background: hsl(var(--primary) / 0.18);
+  color: hsl(var(--foreground));
 }
 
-/* ===== 滚动条：橄榄绿 ===== */
+/* ===== 滚动条 ===== */
 [data-theme="botanical"] ::-webkit-scrollbar-thumb {
-  background: hsl(38 19% 60%);
-  border-radius: 2px;
+  background: hsl(110 12% 82%);
+  border-radius: 999px;
 }
 [data-theme="botanical"] ::-webkit-scrollbar-thumb:hover {
-  background: hsl(95 22% 40%);
+  background: hsl(146 25% 55%);
 }
 [data-theme="botanical"] * {
-  scrollbar-color: hsl(38 19% 60%) transparent;
+  scrollbar-color: hsl(110 12% 82%) transparent;
 }
 
 /* ===== 表格 ===== */
 [data-theme="botanical"] th {
-  border-bottom: 1.5px solid hsl(38 19% 65% / 0.3);
-  font-family: "Cormorant Garamond", "Noto Serif SC", serif;
-  font-style: italic;
+  border-bottom: 1px solid hsl(var(--border));
+  font-family: inherit;
+  font-style: normal;
   font-weight: 600;
-  color: hsl(90 15% 18%);
+  color: hsl(var(--foreground));
 }
 
 [data-theme="botanical"] td {
-  border-bottom: 1px solid hsl(38 19% 72% / 0.2);
+  border-bottom: 1px solid hsl(var(--hairline));
 }
 
 /* ===== 标签页 ===== */
 [data-theme="botanical"] [role="tab"][data-state="active"] {
-  border-bottom: 2px solid hsl(95 25% 32%) !important;
-  color: hsl(95 25% 32%);
-  font-family: "Cormorant Garamond", "Noto Serif SC", serif;
-  font-style: italic;
+  border-bottom: 2px solid hsl(var(--primary)) !important;
+  color: hsl(var(--primary));
+  font-family: inherit;
+  font-style: normal;
+  font-weight: 600;
 }
 
-/* ===== 微动画：嫩芽生长 ===== */
-@keyframes botanical-sprout {
-  0% {
-    opacity: 0;
-    transform: translateY(6px) scaleY(0.5);
-  }
-  60% {
-    opacity: 0.85;
-    transform: translateY(-1px) scaleY(1.04);
-  }
-  100% {
-    opacity: 1;
-    transform: translateY(0) scaleY(1);
-  }
-}
-
-[data-theme="botanical"] main > * {
-  animation: botanical-sprout 0.5s ease-out both;
-}
-
-[data-theme="botanical"] main > *:nth-child(1) { animation-delay: 0.05s; }
-[data-theme="botanical"] main > *:nth-child(2) { animation-delay: 0.12s; }
-[data-theme="botanical"] main > *:nth-child(3) { animation-delay: 0.19s; }
-[data-theme="botanical"] main > *:nth-child(4) { animation-delay: 0.26s; }
-[data-theme="botanical"] main > *:nth-child(5) { animation-delay: 0.33s; }
-[data-theme="botanical"] main > *:nth-child(6) { animation-delay: 0.40s; }
-
-/* ===== 卡片悬停：种子纸浮起 ===== */
+/* ===== 卡片悬停：柔和浮起 ===== */
 [data-theme="botanical"] .card:not([role="dialog"]):hover {
   box-shadow:
-    3px 6px 0 hsl(90 15% 18% / 0.08),
-    0 10px 24px hsl(90 15% 18% / 0.1) !important;
-  transition: box-shadow 0.3s ease;
+    0 2px 4px hsl(150 12% 16% / 0.05),
+    0 12px 28px hsl(150 12% 16% / 0.09) !important;
+  transition: box-shadow 0.25s ease;
 }
 
-/* ===== 登录页：老木桌 + 种子纸信封 ===== */
+/* ===== 登录页：白卡片 + 深绿渐变遮罩 ===== */
 [data-theme="botanical"] .login-bg-orb {
-  background-color: hsl(345 35% 55% / 0.06) !important;
+  background-color: hsl(146 45% 60% / 0.08) !important;
 }
 
 [data-theme="botanical"] .login-bg-accent {
-  background: radial-gradient(ellipse, hsl(95 25% 32% / 0.04) 0%, transparent 70%) !important;
+  background: radial-gradient(ellipse, hsl(146 45% 55% / 0.06) 0%, transparent 70%) !important;
 }
 
 [data-theme="botanical"] .login-card {
-  border: 1.5px solid hsl(40 20% 76% / 0.45) !important;
-  border-radius: 2px !important;
-  background-color: hsl(45 55% 97%) !important;
-  background-image:
-    radial-gradient(circle at 15% 30%, hsl(345 35% 55% / 0.05) 0.5px, transparent 0.5px),
-    radial-gradient(circle at 80% 60%, hsl(95 25% 32% / 0.03) 0.7px, transparent 0.7px);
+  border: 1px solid hsl(var(--border)) !important;
+  border-radius: 22px !important;
+  background-color: hsl(var(--card)) !important;
+  background-image: url('/themes/botanical/card-botanical.jpg') !important;
+  background-size: 480px 480px !important;
   box-shadow:
-    4px 4px 0 hsl(90 15% 18% / 0.08),
-    0 20px 50px hsl(90 15% 18% / 0.1) !important;
-  color: hsl(90 15% 18%) !important;
+    0 2px 6px hsl(150 12% 16% / 0.05),
+    0 24px 60px hsl(150 12% 16% / 0.12) !important;
+  color: hsl(var(--card-foreground)) !important;
 }
 
 [data-theme="botanical"] .login-card h1,
 [data-theme="botanical"] .login-card h2 {
-  font-family: "Cormorant Garamond", "Noto Serif SC", serif !important;
-  font-weight: 600;
-  font-style: italic;
+  font-family: inherit !important;
+  font-weight: 650;
+  font-style: normal;
 }
 
 [data-theme="botanical"] .login-overlay {
-  background-color: hsl(95 22% 24%) !important;
+  background-color: hsl(146 40% 20%) !important;
   background-image:
-    /* 纤维纹理 */
-    repeating-linear-gradient(
-      0deg,
-      transparent,
-      transparent 3px,
-      hsl(95 20% 26% / 0.12) 3px,
-      hsl(95 20% 26% / 0.12) 5px
-    ),
-    /* 噪点 */
-    url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='lover'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23lover)' opacity='0.05'/%3E%3C/svg%3E");
+    radial-gradient(ellipse at 50% 0%, hsl(146 45% 42% / 0.5) 0%, transparent 62%) !important;
 }
 
 [data-theme="botanical"] .login-overlay-container::after {
-  content: '';
-  position: absolute;
-  inset: 14px;
-  border: 1px dashed hsl(38 19% 52% / 0.25);
-  pointer-events: none;
-  z-index: 101;
+  display: none !important;
 }
 
 [data-theme="botanical"] .login-overlay-panel h2 {
-  font-family: "Cormorant Garamond", "Noto Serif SC", serif !important;
-  font-weight: 600;
-  font-style: italic;
+  font-family: inherit !important;
+  font-weight: 650;
+  font-style: normal;
 }
 
 [data-theme="botanical"] .login-overlay-panel button {
-  font-family: "Cormorant Garamond", "Noto Serif SC", serif !important;
-  font-style: italic;
+  font-family: inherit !important;
+  font-style: normal;
   font-weight: 600;
-  letter-spacing: 1.5px;
-  border-radius: 2px !important;
+  letter-spacing: 0;
+  border-radius: 999px !important;
   border: none !important;
-  background: hsl(95 25% 32%) !important;
-  color: hsl(45 55% 97%) !important;
-  box-shadow: 3px 3px 0 hsl(95 22% 22% / 0.3) !important;
+  background: hsl(146 48% 42%) !important;
+  color: hsl(0 0% 100%) !important;
+  box-shadow: 0 2px 10px hsl(146 48% 30% / 0.35) !important;
 }
 
 [data-theme="botanical"] .login-overlay-panel button:hover {
-  background: hsl(95 22% 24%) !important;
-  box-shadow: 5px 5px 0 hsl(95 20% 16% / 0.4) !important;
-  transform: translate(-1px, -1px);
+  background: hsl(146 48% 38%) !important;
+  box-shadow: 0 6px 18px hsl(146 48% 26% / 0.45) !important;
+  transform: translateY(-1px);
+}
+
+/* ===== 移动端底部导航：白色磨砂 ===== */
+[data-theme="botanical"] nav {
+  background-color: hsl(0 0% 100% / 0.9) !important;
+  background-image:
+    linear-gradient(hsl(0 0% 100% / 0.6), hsl(0 0% 100% / 0.6)),
+    url('/themes/botanical/card-botanical.jpg') !important;
+  background-size: auto, 480px 480px;
+  border-top: 1px solid hsl(var(--border)) !important;
+  backdrop-filter: blur(10px);
 }
 
 
@@ -1421,14 +1321,15 @@
   text-transform: uppercase;
 }
 
-/* ===== 背景：浅灰基底 + 浮动三原色块 ===== */
+/* ===== 背景：方格纸纹理 ===== */
 [data-theme="mondrian"] body {
   background-color: hsl(var(--background));
   background-image:
-    /* 细微网格纹理（毫米方格纸感） */
-    linear-gradient(0deg, hsl(0 0% 84% / 0.3) 0px, transparent 1px),
-    linear-gradient(90deg, hsl(0 0% 84% / 0.3) 0px, transparent 1px);
-  background-size: 24px 24px;
+    linear-gradient(hsl(0 0% 96% / 0.6), hsl(0 0% 96% / 0.6)),
+    url('/themes/mondrian/bg-mondrian.jpg');
+  background-size: 100% 100%, cover;
+  background-position: 0 0, center top;
+  background-repeat: no-repeat, no-repeat;
   background-attachment: fixed;
 }
 
@@ -1610,7 +1511,8 @@
   border: 3px solid hsl(0 0% 10%) !important;
   border-radius: 0 !important;
   background-color: hsl(0 0% 100%) !important;
-  background-image: none !important;
+  background-image: url('/themes/mondrian/card-mondrian.jpg') !important;
+  background-size: 480px 480px !important;
   box-shadow: 5px 5px 0 hsla(0, 0%, 10%, 0.1) !important;
   color: hsl(0 0% 10%) !important;
 }
@@ -1639,7 +1541,8 @@
   border: 3px solid hsl(0 0% 10%) !important;
   border-radius: 0 !important;
   background-color: hsl(0 0% 100%) !important;
-  background-image: none !important;
+  background-image: url('/themes/mondrian/card-mondrian.jpg') !important;
+  background-size: 480px 480px !important;
   box-shadow: 6px 6px 0 hsla(0, 0%, 10%, 0.12) !important;
   color: hsl(0 0% 10%) !important;
 }
@@ -1843,7 +1746,8 @@
   border: 3px solid hsl(0 0% 10%) !important;
   border-radius: 0 !important;
   background-color: hsl(0 0% 100%) !important;
-  background-image: none !important;
+  background-image: url('/themes/mondrian/card-mondrian.jpg') !important;
+  background-size: 480px 480px !important;
   box-shadow: 6px 6px 0 hsla(0, 0%, 10%, 0.12) !important;
   color: hsl(0 0% 10%) !important;
 }
@@ -1918,143 +1822,98 @@
   font-family: "Nunito", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 
-/* ===== 奶油色背景 + 糖果色柔光 + 糖霜颗粒 ===== */
+/* ===== 奶油色背景 + 糖果柔光纹理 ===== */
 [data-theme="candy"] body {
   background-color: hsl(var(--background));
   background-image:
-    /* 草莓硬糖粉柔光 */
-    radial-gradient(ellipse at 20% 25%, hsl(0 77% 74% / 0.07) 0%, transparent 45%),
-    /* 薄荷绿玻璃柔光 */
-    radial-gradient(ellipse at 72% 35%, hsl(160 38% 75% / 0.08) 0%, transparent 40%),
-    /* 柠檬黄柔光 */
-    radial-gradient(ellipse at 45% 72%, hsl(45 86% 72% / 0.06) 0%, transparent 45%),
-    /* 第二颗草莓柔光 */
-    radial-gradient(ellipse at 82% 78%, hsl(0 77% 74% / 0.05) 0%, transparent 35%),
-    /* 糖霜颗粒 */
-    radial-gradient(circle at 15% 35%, hsl(0 0% 100% / 0.5) 0.4px, transparent 0.4px),
-    radial-gradient(circle at 55% 18%, hsl(0 0% 100% / 0.4) 0.5px, transparent 0.5px),
-    radial-gradient(circle at 70% 55%, hsl(0 0% 100% / 0.45) 0.3px, transparent 0.3px),
-    radial-gradient(circle at 30% 68%, hsl(0 0% 100% / 0.4) 0.6px, transparent 0.6px),
-    radial-gradient(circle at 82% 42%, hsl(0 0% 100% / 0.45) 0.4px, transparent 0.4px);
-  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 90px 90px, 100px 100px, 80px 80px, 110px 110px, 95px 95px;
-  background-position: 0 0, 0 0, 0 0, 0 0, 10px 8px, 30px 15px, 5px 20px, 18px 35px, 40px 5px;
+    linear-gradient(hsl(39 88% 97% / 0.62), hsl(39 88% 97% / 0.62)),
+    url('/themes/candy/bg-candy.jpg');
+  background-size: 100% 100%, cover;
+  background-position: 0 0, center top;
+  background-repeat: no-repeat, no-repeat;
   background-attachment: fixed;
 }
 
-/* ===== 散落的糖果装饰 ===== */
-[data-theme="candy"] #root::before {
-  content: '●';
-  position: fixed;
-  top: 12%;
-  left: 7%;
-  font-size: 32px;
-  color: hsl(0 77% 74%);
-  opacity: 0.55;
-  pointer-events: none;
-  z-index: 0;
-  text-shadow: 0 4px 16px hsl(0 77% 74% / 0.35);
-  animation: candy-float 6s ease-in-out infinite;
-}
-
-[data-theme="candy"] #root::after {
-  content: '●';
-  position: fixed;
-  top: 25%;
-  right: 10%;
-  font-size: 24px;
-  color: hsl(160 38% 75%);
-  opacity: 0.5;
-  pointer-events: none;
-  z-index: 0;
-  text-shadow: 0 3px 12px hsl(160 38% 75% / 0.4);
-  animation: candy-float 7s ease-in-out 1.5s infinite;
-}
-
-@keyframes candy-float {
-  0%, 100% { transform: translateY(0) rotate(0deg); }
-  25% { transform: translateY(-16px) rotate(8deg); }
-  50% { transform: translateY(-6px) rotate(-5deg); }
-  75% { transform: translateY(-20px) rotate(12deg); }
-}
-
-/* ===== 主内容区：透明玻璃质感 ===== */
+/* ===== 主内容区：干净玻璃面 ===== */
 [data-theme="candy"] main {
-  background-color: hsl(0 0% 100% / 0.55);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
-  border-left: 1.5px solid hsl(160 38% 75% / 0.25);
-  border-right: 1.5px solid hsl(160 38% 75% / 0.25);
+  background-color: hsl(0 0% 100% / 0.45);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border-left: 1px solid hsl(160 38% 75% / 0.18);
+  border-right: 1px solid hsl(160 38% 75% / 0.18);
 }
 
-/* ===== 侧边栏：磨砂玻璃罐 ===== */
+/* ===== 侧边栏：磨砂白玻璃 + 薄荷发丝线 ===== */
 [data-theme="candy"] [data-sidebar="sidebar"] {
   background: linear-gradient(
-    170deg,
-    hsl(0 0% 100% / 0.5) 0%,
-    hsl(160 38% 75% / 0.2) 40%,
-    hsl(160 38% 75% / 0.1) 70%,
-    hsl(0 77% 74% / 0.08) 100%
+    175deg,
+    hsl(0 0% 100% / 0.72) 0%,
+    hsl(160 38% 75% / 0.12) 100%
   );
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-right: 2px solid hsl(0 0% 100% / 0.4);
-  box-shadow: 0 8px 32px hsl(289 14% 22% / 0.08);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-right: 1px solid hsl(160 38% 75% / 0.3);
+  box-shadow: 4px 0 24px hsl(289 14% 22% / 0.05);
 }
 
-/* 侧边栏玻璃高光条纹 */
-[data-theme="candy"] [data-sidebar="sidebar"]::after {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 6px;
-  width: 3px;
-  height: 100%;
-  background: linear-gradient(
-    180deg,
-    hsl(0 0% 100% / 0.3) 0%,
-    hsl(0 0% 100% / 0.08) 40%,
-    transparent 60%,
-    hsl(0 0% 100% / 0.12) 100%
-  );
-  pointer-events: none;
-  z-index: 10;
-  animation: candy-shine 5s ease-in-out infinite;
-}
-
-@keyframes candy-shine {
-  0%, 100% { opacity: 0.5; }
-  50% { opacity: 1; }
-}
-
-/* 侧边栏活跃项：糖果色圆点 */
+/* 侧边栏活跃项：小糖果点 */
 [data-theme="candy"] [data-sidebar="sidebar"] a[data-active="true"]::after,
 [data-theme="candy"] [data-sidebar="sidebar"] a[aria-current="page"]::after {
   content: '●';
-  font-size: 8px;
+  font-size: 6px;
   margin-left: auto;
   color: hsl(0 77% 74%);
-  text-shadow: 0 0 8px hsl(0 77% 74% / 0.5);
+  opacity: 0.75;
 }
 
-/* ===== 卡片：糖纸卡片 ===== */
+/* ===== 卡片：双线描边 + 糖霜虚线 ===== */
 [data-theme="candy"] .card:not([role="dialog"]),
 [data-theme="candy"] [class*="rounded-xl"][class*="border"]:not([role="dialog"]) {
-  border: 2px solid hsl(160 38% 75% / 0.25) !important;
-  border-radius: 20px !important;
-  background: hsl(0 0% 100% / 0.7) !important;
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
+  border: 1px solid hsl(160 38% 75% / 0.5) !important;
+  border-radius: 18px !important;
+  background-color: hsl(0 0% 100% / 0.82) !important;
+  background-image: url('/themes/candy/card-candy-overlay.png') !important;
+  background-size: 256px 256px !important;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
   box-shadow:
-    0 4px 20px hsl(289 14% 22% / 0.06),
-    inset 0 1px 0 hsl(0 0% 100% / 0.8) !important;
-  transition: box-shadow 0.3s ease, transform 0.3s ease;
+    0 1px 2px hsl(289 14% 22% / 0.04),
+    0 10px 26px hsl(289 14% 22% / 0.05),
+    inset 0 0 0 4px hsl(0 0% 100% / 0.85),
+    inset 0 0 0 5px hsl(0 77% 74% / 0.3) !important;
+  outline: 1px dashed hsl(0 77% 74% / 0.22);
+  outline-offset: -10px;
+  transition: box-shadow 0.25s ease, transform 0.25s ease;
 }
 
 [data-theme="candy"] .card:not([role="dialog"]):hover {
   box-shadow:
-    0 8px 32px hsl(289 14% 22% / 0.1),
-    inset 0 1px 0 hsl(0 0% 100% / 0.9) !important;
-  transform: scale(1.02);
+    0 2px 4px hsl(289 14% 22% / 0.05),
+    0 12px 30px hsl(289 14% 22% / 0.08),
+    inset 0 0 0 4px hsl(0 0% 100% / 0.9),
+    inset 0 0 0 5px hsl(0 77% 74% / 0.36) !important;
+  transform: translateY(-1px);
+}
+
+/* 卡片四角糖霜星点 */
+[data-theme="candy"] .card:not([role="dialog"])::before,
+[data-theme="candy"] .card:not([role="dialog"])::after {
+  content: '✦';
+  position: absolute;
+  font-size: 10px;
+  line-height: 10px;
+  color: hsl(0 77% 74% / 0.5);
+  pointer-events: none;
+}
+
+[data-theme="candy"] .card:not([role="dialog"])::before {
+  top: 6px;
+  left: 10px;
+}
+
+[data-theme="candy"] .card:not([role="dialog"])::after {
+  bottom: 6px;
+  right: 10px;
 }
 
 /* ===== 按钮：草莓糖按钮 ===== */
@@ -2067,26 +1926,39 @@
 }
 
 [data-theme="candy"] button.bg-primary,
-[data-theme="candy"] button[class*="bg-primary"],
-[data-theme="candy"] button[class*="primary"]:not([class*="outline"]):not([class*="ghost"]) {
-  background: linear-gradient(135deg, hsl(0 77% 74%) 0%, hsl(0 72% 70%) 100%) !important;
+[data-theme="candy"] button[class*="bg-primary"] {
+  background-image:
+    repeating-linear-gradient(
+      -45deg,
+      hsl(0 0% 100% / 0.12) 0 5px,
+      hsl(0 0% 100% / 0) 5px 10px
+    ),
+    linear-gradient(180deg, hsl(0 77% 78%) 0%, hsl(0 72% 68%) 100%) !important;
+  border: 1px solid hsl(0 62% 62% / 0.55) !important;
   box-shadow:
-    0 6px 24px hsl(0 77% 74% / 0.3),
-    inset 0 1px 0 hsl(0 0% 100% / 0.25);
+    0 4px 14px hsl(0 77% 70% / 0.28),
+    inset 0 1px 0 hsl(0 0% 100% / 0.45);
 }
 
 [data-theme="candy"] button.bg-primary:hover,
 [data-theme="candy"] button[class*="bg-primary"]:hover {
+  background-image:
+    repeating-linear-gradient(
+      -45deg,
+      hsl(0 0% 100% / 0.18) 0 5px,
+      hsl(0 0% 100% / 0) 5px 10px
+    ),
+    linear-gradient(180deg, hsl(0 77% 80%) 0%, hsl(0 72% 70%) 100%) !important;
   box-shadow:
-    0 10px 32px hsl(0 77% 74% / 0.4),
-    inset 0 1px 0 hsl(0 0% 100% / 0.3);
-  transform: translateY(-2px) scale(1.02);
+    0 6px 18px hsl(0 77% 70% / 0.34),
+    inset 0 1px 0 hsl(0 0% 100% / 0.5);
+  transform: translateY(-1px);
 }
 
 [data-theme="candy"] button.bg-primary:active,
 [data-theme="candy"] button[class*="bg-primary"]:active {
-  transform: translateY(0) scale(0.97);
-  box-shadow: 0 3px 12px hsl(0 77% 74% / 0.25);
+  transform: translateY(0) scale(0.99);
+  box-shadow: 0 2px 8px hsl(0 77% 70% / 0.22);
 }
 
 /* ghost 按钮 */
@@ -2106,22 +1978,22 @@
   border-color: hsl(160 38% 75%) !important;
 }
 
-/* ===== 输入框：奶油圆条 ===== */
+/* ===== 输入框：柔和圆角 ===== */
 [data-theme="candy"] input:not([type="checkbox"]):not([type="radio"]):not([role="combobox"]) {
-  border-radius: 50px !important;
-  padding-left: 16px !important;
-  padding-right: 16px !important;
-  background: hsl(39 40% 94%) !important;
-  border: 2px solid hsl(160 38% 75% / 0.25) !important;
+  border-radius: 14px !important;
+  padding-left: 14px !important;
+  padding-right: 14px !important;
+  background: hsl(0 0% 100% / 0.85) !important;
+  border: 1px solid hsl(160 38% 75% / 0.4) !important;
   font-family: "Nunito", "Noto Sans SC", sans-serif;
   font-weight: 600;
-  transition: all 0.28s cubic-bezier(0.4, 0, 0.2, 1);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
 }
 
 [data-theme="candy"] input:not([type="checkbox"]):not([type="radio"]):focus {
   border-color: hsl(160 38% 75%) !important;
   background: hsl(0 0% 100%) !important;
-  box-shadow: 0 0 0 5px hsl(160 38% 75% / 0.2);
+  box-shadow: 0 0 0 3px hsl(160 38% 75% / 0.18);
 }
 
 /* ===== 标签/徽章 ===== */
@@ -2176,10 +2048,68 @@
 [data-theme="candy"] [role="tab"][data-state="active"] {
   border-radius: 50px !important;
   background: hsl(0 0% 100%) !important;
-  box-shadow: 0 2px 8px hsl(289 14% 22% / 0.08);
+  box-shadow: 0 1px 4px hsl(289 14% 22% / 0.07);
 }
 
 /* ===== 登录页：糖果罐风格 ===== */
+[data-theme="candy"] .login-card {
+  position: relative;
+  border: 1px solid hsl(160 38% 75% / 0.5) !important;
+  box-shadow:
+    0 2px 6px hsl(289 14% 22% / 0.05),
+    0 24px 60px hsl(289 14% 22% / 0.1),
+    inset 0 0 0 4px hsl(0 0% 100% / 0.9),
+    inset 0 0 0 5px hsl(0 77% 74% / 0.3) !important;
+  outline: 1px dashed hsl(0 77% 74% / 0.22);
+  outline-offset: -10px;
+}
+
+[data-theme="candy"] .login-card::before {
+  content: '✦';
+  position: absolute;
+  top: 7px;
+  left: 11px;
+  font-size: 10px;
+  line-height: 10px;
+  color: hsl(0 77% 74% / 0.5);
+  pointer-events: none;
+}
+
+[data-theme="candy"] .login-card::after {
+  content: '✦';
+  position: absolute;
+  bottom: 7px;
+  right: 11px;
+  font-size: 10px;
+  line-height: 10px;
+  color: hsl(0 77% 74% / 0.5);
+  pointer-events: none;
+}
+
+[data-theme="candy"] .login-card button[type="submit"] {
+  background-image:
+    repeating-linear-gradient(
+      -45deg,
+      hsl(0 0% 100% / 0.14) 0 5px,
+      hsl(0 0% 100% / 0) 5px 10px
+    ),
+    linear-gradient(180deg, hsl(0 77% 78%) 0%, hsl(0 72% 68%) 100%) !important;
+  border: 1px solid hsl(0 62% 62% / 0.55) !important;
+  box-shadow:
+    0 4px 14px hsl(0 77% 70% / 0.28),
+    inset 0 1px 0 hsl(0 0% 100% / 0.45) !important;
+}
+
+[data-theme="candy"] .login-card button[type="submit"]:hover {
+  background-image:
+    repeating-linear-gradient(
+      -45deg,
+      hsl(0 0% 100% / 0.2) 0 5px,
+      hsl(0 0% 100% / 0) 5px 10px
+    ),
+    linear-gradient(180deg, hsl(0 77% 80%) 0%, hsl(0 72% 70%) 100%) !important;
+}
+
 [data-theme="candy"] .login-bg-orb {
   background-color: hsl(0 77% 74% / 0.06) !important;
 }
@@ -2191,31 +2121,39 @@
 /* ===== 弹窗/对话框 ===== */
 [data-theme="candy"] [role="dialog"],
 [data-theme="candy"] [role="alertdialog"] {
-  border: 2px solid hsl(160 38% 75% / 0.25) !important;
-  border-radius: 24px !important;
+  border: 1px solid hsl(160 38% 75% / 0.5) !important;
+  border-radius: 20px !important;
   box-shadow:
-    0 16px 48px hsl(289 14% 22% / 0.12),
-    inset 0 1px 0 hsl(0 0% 100% / 0.6) !important;
-  background: hsl(0 0% 100% / 0.85) !important;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+    0 2px 6px hsl(289 14% 22% / 0.05),
+    0 20px 48px hsl(289 14% 22% / 0.1),
+    inset 0 0 0 4px hsl(0 0% 100% / 0.9),
+    inset 0 0 0 5px hsl(0 77% 74% / 0.3) !important;
+  outline: 1px dashed hsl(0 77% 74% / 0.22);
+  outline-offset: -10px;
+  background-color: hsl(0 0% 100% / 0.9) !important;
+  background-image: url('/themes/candy/card-candy-overlay.png') !important;
+  background-size: 256px 256px !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
 }
 
 /* ===== 下拉菜单 ===== */
 [data-theme="candy"] [role="menu"],
 [data-theme="candy"] [role="listbox"] {
-  border: 2px solid hsl(160 38% 75% / 0.25) !important;
-  border-radius: 16px !important;
-  background: hsl(0 0% 100% / 0.85) !important;
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid hsl(160 38% 75% / 0.35) !important;
+  border-radius: 14px !important;
+  background-color: hsl(0 0% 100% / 0.9) !important;
+  background-image: url('/themes/candy/card-candy-overlay.png') !important;
+  background-size: 256px 256px !important;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
   overflow: hidden;
 }
 
 [data-theme="candy"] [role="menuitem"]:hover,
 [data-theme="candy"] [role="option"]:hover {
   background: hsl(160 38% 75% / 0.15) !important;
-  border-radius: 50px;
+  border-radius: 10px;
 }
 
 /* ===== Select 触发器 ===== */
@@ -2224,131 +2162,11 @@
   border: 2px solid hsl(160 38% 75% / 0.25) !important;
 }
 
-/* ===== 糖果纹理条纹（侧边栏底部） ===== */
-[data-theme="candy"] [data-sidebar="sidebar"]::before {
-  content: '';
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  height: 4px;
-  background: repeating-linear-gradient(
-    90deg,
-    hsl(0 77% 74%) 0px,
-    hsl(0 77% 74%) 20px,
-    hsl(45 86% 72%) 20px,
-    hsl(45 86% 72%) 40px,
-    hsl(160 38% 75%) 40px,
-    hsl(160 38% 75%) 60px,
-    hsl(280 50% 78%) 60px,
-    hsl(280 50% 78%) 80px,
-    hsl(30 80% 75%) 80px,
-    hsl(30 80% 75%) 100px
-  );
-  opacity: 0.5;
-  pointer-events: none;
-  z-index: 5;
-}
-/* ===== 漂浮糖果装饰 ===== */
-[data-theme="candy"] body::before,
-[data-theme="candy"] body::after {
-	position: fixed;
-	pointer-events: none;
-	z-index: 0;
-	opacity: 0.15;
-	font-size: 120px;
-	animation: candy-float 8s ease-in-out infinite;
-}
+/* ===== 漂浮糖果装饰(已移除，保持精致克制的玻璃质感) ===== */
 
-[data-theme="candy"] body::before {
-	content: '🍬';
-	bottom: 12%;
-	right: 8%;
-	animation-delay: 0s;
-}
+/* ===== 棒棒糖螺旋装饰(已移除，减少视觉干扰) ===== */
 
-[data-theme="candy"] body::after {
-	content: '🍭';
-	top: 15%;
-	left: 5%;
-	animation-delay: -4s;
-	font-size: 100px;
-}
-
-/* ===== 棒棒糖螺旋装饰 ===== */
-[data-theme="candy"] main {
-	position: relative;
-}
-
-[data-theme="candy"] main::before,
-[data-theme="candy"] main::after {
-	content: '';
-	position: fixed;
-	border-radius: 50%;
-	pointer-events: none;
-	z-index: 0;
-	opacity: 0.08;
-}
-
-[data-theme="candy"] main::before {
-	width: 160px;
-	height: 160px;
-	top: 18%;
-	right: -40px;
-	background: conic-gradient(
-		from 0deg,
-		hsl(0 77% 74%) 0deg,
-		hsl(45 86% 72%) 45deg,
-		hsl(0 77% 74%) 90deg,
-		hsl(280 50% 78%) 135deg,
-		hsl(0 77% 74%) 180deg,
-		hsl(160 38% 75%) 225deg,
-		hsl(0 77% 74%) 270deg,
-		hsl(30 80% 75%) 315deg,
-		hsl(0 77% 74%) 360deg
-	);
-	animation: lollipop-spin 24s linear infinite;
-}
-
-[data-theme="candy"] main::after {
-	width: 100px;
-	height: 100px;
-	bottom: 10%;
-	left: -30px;
-	background: conic-gradient(
-		from 180deg,
-		hsl(160 38% 75%) 0deg,
-		hsl(280 50% 78%) 45deg,
-		hsl(160 38% 75%) 90deg,
-		hsl(30 80% 75%) 135deg,
-		hsl(160 38% 75%) 180deg,
-		hsl(45 86% 72%) 225deg,
-		hsl(160 38% 75%) 270deg,
-		hsl(0 77% 74%) 315deg,
-		hsl(160 38% 75%) 360deg
-	);
-	animation: lollipop-spin 30s linear infinite reverse;
-}
-
-@keyframes lollipop-spin {
-	to { transform: rotate(360deg); }
-}
-
-/* ===== 卡片糖果纸质感增强 ===== */
-[data-theme="candy"] .card::before {
-	content: '';
-	position: absolute;
-	inset: 0;
-	border-radius: inherit;
-	pointer-events: none;
-	z-index: 0;
-	background:
-		radial-gradient(circle at 15% 20%, hsl(0 77% 74% / 0.06) 0px, transparent 30%),
-		radial-gradient(circle at 85% 75%, hsl(160 38% 75% / 0.06) 0px, transparent 30%),
-		radial-gradient(circle at 40% 60%, hsl(280 50% 78% / 0.05) 0px, transparent 25%),
-		radial-gradient(circle at 70% 15%, hsl(45 86% 72% / 0.06) 0px, transparent 30%);
-}
-
+/* ===== 卡片糖果纸质感增强(保留纯色玻璃面) ===== */
 [data-theme="candy"] .card {
 	position: relative;
 }
@@ -2363,26 +2181,7 @@
 	) !important;
 }
 
-/* ===== Dialog/Sheet 糖果包裹光泽 ===== */
-[data-theme="candy"] [role="dialog"]::before {
-	content: '';
-	position: absolute;
-	top: 0;
-	left: 0;
-	right: 0;
-	height: 200px;
-	background: linear-gradient(
-		180deg,
-		hsl(0 0% 100% / 0.25) 0%,
-		transparent 100%
-	);
-	border-radius: inherit;
-	border-bottom-left-radius: 0;
-	border-bottom-right-radius: 0;
-	pointer-events: none;
-	z-index: 1;
-	animation: candy-shine 3s ease-in-out infinite;
-}
+/* ===== Dialog/Sheet 糖果包裹光泽(已移除，改为静态柔和投影) ===== */
 
 /* ===== 动效降级：既有主题在减少动态时只保留颜色反馈 =====
    关键帧末态均为可见状态（opacity 1 / translate 0），压到一次极短播放不会隐藏内容 */
@@ -2434,15 +2233,15 @@
   letter-spacing: 0.015em;
 }
 
-/* ===== 底纹：奶油纸 + 金粉圆点网格 + 斜向纸纤维 ===== */
+/* ===== 底纹：象牙纸背景 + 金屑纹理 ===== */
 [data-theme="rococo"] body {
   background-color: hsl(var(--background));
   background-image:
-    radial-gradient(ellipse at 8% 0%, hsl(38 65% 85% / 0.4) 0%, transparent 40%),
-    radial-gradient(ellipse at 94% 100%, hsl(345 45% 85% / 0.2) 0%, transparent 42%),
-    radial-gradient(circle, hsl(38 42% 58% / 0.13) 0.9px, transparent 1.3px),
-    repeating-linear-gradient(52deg, hsl(38 30% 70% / 0.05) 0 1px, transparent 1px 10px);
-  background-size: 100% 100%, 100% 100%, 24px 24px, auto;
+    linear-gradient(hsl(38 42% 96% / 0.55), hsl(38 42% 96% / 0.55)),
+    url('/themes/rococo/bg-rococo.jpg');
+  background-size: 100% 100%, cover;
+  background-position: 0 0, center top;
+  background-repeat: no-repeat, no-repeat;
   background-attachment: fixed;
 }
 
@@ -2503,6 +2302,8 @@
   border: 1px solid hsl(38 38% 76% / 0.9) !important;
   border-radius: 14px !important;
   background-color: hsl(40 56% 99% / 0.92) !important;
+  background-image: url('/themes/rococo/card-rococo.jpg') !important;
+  background-size: 480px 480px !important;
   box-shadow:
     inset 0 0 0 3px hsl(40 56% 99%),
     inset 0 0 0 4px hsl(38 45% 79% / 0.55),
@@ -2682,6 +2483,8 @@
 [data-theme="rococo"] [role="menu"],
 [data-theme="rococo"] [role="listbox"] {
   background-color: hsl(40 56% 99%) !important;
+  background-image: url('/themes/rococo/card-rococo.jpg') !important;
+  background-size: 480px 480px !important;
   color: hsl(330 12% 21%) !important;
   border: 1px solid hsl(38 40% 76%) !important;
   border-radius: 16px !important;
@@ -2718,6 +2521,8 @@
 [data-theme="rococo"] .login-card {
   border: 1px solid hsl(38 40% 76%) !important;
   border-radius: 18px !important;
+  background-image: url('/themes/rococo/card-rococo.jpg') !important;
+  background-size: 480px 480px !important;
   box-shadow:
     inset 0 0 0 4px hsl(40 56% 99%),
     inset 0 0 0 5px hsl(38 45% 80% / 0.55),
@@ -2754,7 +2559,7 @@
   letter-spacing: 0.06em;
 }
 
-/* ---- 和风茶室：和纸 + 青海波 + 朱印按钮 + 墨线双框 ---- */
+/* ---- 茶室：宣纸 + 冰裂纹 + 朱印按钮 + 墨线双框 ---- */
 [data-theme="washi"] {
   --theme-font: "Cormorant Garamond", "Noto Serif SC", "Songti SC", "STSong", serif;
 }
@@ -2769,67 +2574,61 @@
   letter-spacing: 0.06em;
 }
 
-/* ===== 底纹：和纸 + 青海波 + 顶部柔光 ===== */
+/* ===== 底纹：宣纸背景 + 冰裂纹叠加 ===== */
 [data-theme="washi"] body {
   background-color: hsl(var(--background));
   background-image:
-    radial-gradient(
-      circle at 50% 100%,
-      transparent 0 9px,
-      hsl(6 40% 52% / 0.07) 9px 10px,
-      transparent 10px 19px,
-      hsl(30 25% 55% / 0.06) 19px 20px,
-      transparent 20px
-    ),
-    radial-gradient(
-      circle at 50% 100%,
-      transparent 0 9px,
-      hsl(6 40% 52% / 0.07) 9px 10px,
-      transparent 10px 19px,
-      hsl(30 25% 55% / 0.06) 19px 20px,
-      transparent 20px
-    ),
-    radial-gradient(ellipse at 10% 0%, hsl(40 45% 99% / 0.8) 0%, transparent 45%);
-  background-size: 40px 20px, 40px 20px, 100% 100%;
-  background-position: 0 0, 20px 10px, 0 0;
+    url('/themes/washi/ice-crackle-overlay.png'),
+    linear-gradient(hsl(40 28% 93% / 0.55), hsl(40 28% 93% / 0.55)),
+    url('/themes/washi/bg-washi.jpg');
+  background-size: 220px 220px, 100% 100%, cover;
+  background-position: 0 0, 0 0, center top;
+  background-repeat: repeat, no-repeat, no-repeat;
   background-attachment: fixed;
 }
 
-/* ===== 主内容区：两层和纸 ===== */
+/* ===== 主内容区：宣纸叠纱(透出茶室实景) ===== */
 [data-theme="washi"] main {
-  background-color: hsl(40 32% 95% / 0.6);
+  background-color: hsl(40 32% 95% / 0.35);
   box-shadow:
     inset 1px 0 0 hsl(30 18% 68% / 0.35),
     inset -1px 0 0 hsl(30 18% 68% / 0.35);
 }
 
-/* ===== 页眉：墨线 + 内衬淡带 ===== */
+/* ===== 页眉：墨线 + 宣纸内衬 ===== */
 [data-theme="washi"] header {
   border-bottom: 1px solid hsl(30 18% 62% / 0.7) !important;
-  background-image: linear-gradient(180deg, hsl(40 40% 98% / 0.9), hsl(40 28% 92% / 0.75));
+  background-image:
+    linear-gradient(180deg, hsl(40 40% 98% / 0.9), hsl(40 28% 92% / 0.75)),
+    url('/themes/washi/paper-tile.jpg');
+  background-size: auto, 480px 480px;
   box-shadow: inset 0 -3px 0 hsl(40 30% 88% / 0.8);
 }
 
-/* ===== 侧边栏：墨绿漆面 + 麻叶网纹 + 朱色边线 ===== */
+/* ===== 侧边栏：墨绿漆面 + 冰裂纹 + 朱色边线 ===== */
 [data-theme="washi"] [data-sidebar="sidebar"] {
   background-color: hsl(var(--sidebar-background)) !important;
   background-image:
-    linear-gradient(180deg, hsl(160 14% 24% / 0.85) 0%, transparent 30%),
-    repeating-linear-gradient(45deg, transparent 0 7px, hsl(160 10% 26% / 0.5) 7px 8px),
-    repeating-linear-gradient(-45deg, transparent 0 7px, hsl(160 10% 24% / 0.35) 7px 8px);
+    url('/themes/washi/ice-crackle-overlay.png'),
+    linear-gradient(180deg, hsl(160 14% 24% / 0.85) 0%, transparent 30%);
+  background-size: 220px 220px, auto;
   border-right: 1px solid hsl(6 40% 38% / 0.5) !important;
   box-shadow:
     inset -3px 0 0 hsl(6 50% 40% / 0.22),
     5px 0 20px hsl(160 15% 10% / 0.18) !important;
 }
 
-/* ===== 卡片：墨线双框 + 朱色装裱边 ===== */
+/* ===== 卡片：宣纸纹 + 墨线双框 + 朱色装裱边 ===== */
 [data-theme="washi"] [class~="bg-card"][class~="border"]:not([role="dialog"]),
 [data-theme="washi"] [class*="rounded-xl"][class*="border"]:not([role="dialog"]) {
   border: 1px solid hsl(30 18% 70%) !important;
   border-radius: 6px !important;
   background-color: hsl(40 34% 97%) !important;
-  background-image: linear-gradient(90deg, hsl(6 52% 46% / 0.8) 0 3px, transparent 3px);
+  background-image:
+    linear-gradient(90deg, hsl(6 52% 46% / 0.8) 0 3px, transparent 3px),
+    linear-gradient(hsl(40 34% 97% / 0.55), hsl(40 34% 97% / 0.55)),
+    url('/themes/washi/paper-tile.jpg');
+  background-size: auto, auto, 480px 480px;
   box-shadow:
     inset 0 0 0 4px hsl(40 34% 97%),
     inset 0 0 0 5px hsl(30 20% 78% / 0.7),
@@ -2888,7 +2687,7 @@
   color: hsl(6 55% 42%) !important;
 }
 
-/* ===== 输入框：和纸底 + 墨色下框 ===== */
+/* ===== 输入框：宣纸底 + 墨色下框 ===== */
 [data-theme="washi"] input:not([type="checkbox"]):not([type="radio"]),
 [data-theme="washi"] textarea,
 [data-theme="washi"] select {
@@ -2945,12 +2744,16 @@
   background-color: hsl(40 30% 94% / 0.9) !important;
 }
 
-/* ===== 弹窗 / 菜单：和纸墨框 ===== */
+/* ===== 弹窗 / 菜单：宣纸墨框 ===== */
 [data-theme="washi"] [role="dialog"],
 [data-theme="washi"] [role="alertdialog"],
 [data-theme="washi"] [role="menu"],
 [data-theme="washi"] [role="listbox"] {
   background-color: hsl(40 34% 97%) !important;
+  background-image:
+    linear-gradient(hsl(40 34% 97% / 0.55), hsl(40 34% 97% / 0.55)),
+    url('/themes/washi/paper-tile.jpg');
+  background-size: auto, 480px 480px;
   color: hsl(25 14% 19%) !important;
   border: 1px solid hsl(30 18% 66%) !important;
   border-radius: 8px !important;
@@ -2975,7 +2778,15 @@
   background: hsl(6 30% 55%);
 }
 
-/* ===== 登录页：和纸卡片 + 朱印 ===== */
+/* ===== 移动端底部导航：宣纸纹理 ===== */
+[data-theme="washi"] nav {
+  background-image: url('/themes/washi/paper-tile.jpg');
+  background-size: 480px 480px;
+  border-top-color: hsl(30 18% 62% / 0.7) !important;
+  box-shadow: inset 0 3px 0 hsl(40 30% 88% / 0.8);
+}
+
+/* ===== 登录页：宣纸卡片 + 朱印 ===== */
 [data-theme="washi"] .login-bg-orb {
   background-color: hsl(6 40% 52% / 0.07) !important;
 }
@@ -2988,6 +2799,10 @@
   position: relative;
   border: 1px solid hsl(30 18% 64%) !important;
   border-radius: 8px !important;
+  background-image:
+    linear-gradient(hsl(40 34% 97% / 0.55), hsl(40 34% 97% / 0.55)),
+    url('/themes/washi/paper-tile.jpg');
+  background-size: auto, 480px 480px;
   box-shadow:
     inset 0 0 0 5px hsl(40 36% 98%),
     inset 0 0 0 6px hsl(30 20% 78% / 0.8),
@@ -3017,9 +2832,9 @@
 [data-theme="washi"] .login-overlay {
   background-color: hsl(160 12% 19%) !important;
   background-image:
-    linear-gradient(180deg, hsl(160 14% 24% / 0.85) 0%, transparent 45%),
-    repeating-linear-gradient(45deg, transparent 0 7px, hsl(160 10% 26% / 0.5) 7px 8px),
-    repeating-linear-gradient(-45deg, transparent 0 7px, hsl(160 10% 24% / 0.35) 7px 8px) !important;
+    url('/themes/washi/ice-crackle-overlay.png'),
+    linear-gradient(180deg, hsl(160 14% 24% / 0.85) 0%, transparent 45%) !important;
+  background-size: 220px 220px, auto;
 }
 
 [data-theme="washi"] .login-overlay-container::after {
@@ -3059,14 +2874,16 @@
   letter-spacing: 0.015em;
 }
 
-/* ===== 底纹：漆面 + 顶部金光 + 细斜纹 ===== */
+/* ===== 底纹：黑漆金粉实景 + 暗金回纹 ===== */
 [data-theme="noir"] body {
   background-color: hsl(var(--background));
   background-image:
-    radial-gradient(ellipse at 50% -12%, hsl(38 45% 42% / 0.16) 0%, transparent 55%),
-    radial-gradient(ellipse at 100% 105%, hsl(38 40% 32% / 0.1) 0%, transparent 45%),
-    repeating-linear-gradient(135deg, hsl(0 0% 100% / 0.012) 0 1px, transparent 1px 4px);
-  background-size: 100% 100%, 100% 100%, auto;
+    url('/themes/noir/meander-overlay.png'),
+    linear-gradient(hsl(220 9% 8% / 0.25), hsl(220 9% 8% / 0.25)),
+    url('/themes/noir/bg-lacquer.jpg');
+  background-size: 160px 160px, 100% 100%, cover;
+  background-position: 0 0, 0 0, center top;
+  background-repeat: repeat, no-repeat, no-repeat;
   background-attachment: fixed;
 }
 
@@ -3078,19 +2895,25 @@
     inset -1px 0 0 hsl(38 25% 26% / 0.35);
 }
 
-/* ===== 页眉：金线 + 顶部微光 ===== */
+/* ===== 页眉：漆面纹 + 金线 + 顶部微光 ===== */
 [data-theme="noir"] header {
   border-bottom: 1px solid hsl(38 28% 28% / 0.8) !important;
-  background-image: linear-gradient(180deg, hsl(38 40% 30% / 0.12), transparent);
+  background-image:
+    linear-gradient(180deg, hsl(38 40% 30% / 0.12), transparent),
+    linear-gradient(hsl(220 8% 12% / 0.5), hsl(220 8% 12% / 0.5)),
+    url('/themes/noir/card-lacquer.jpg');
+  background-size: auto, auto, 512px 512px;
   box-shadow: inset 0 1px 0 hsl(38 45% 45% / 0.18);
 }
 
-/* ===== 侧边栏：漆面 + 金线内框 ===== */
+/* ===== 侧边栏：漆面纹 + 金线内框 ===== */
 [data-theme="noir"] [data-sidebar="sidebar"] {
   background-color: hsl(var(--sidebar-background)) !important;
   background-image:
     radial-gradient(ellipse at 30% 6%, hsl(38 40% 38% / 0.16) 0%, transparent 55%),
-    repeating-linear-gradient(90deg, hsl(0 0% 100% / 0.012) 0 1px, transparent 1px 6px);
+    linear-gradient(hsl(220 11% 6% / 0.55), hsl(220 11% 6% / 0.55)),
+    url('/themes/noir/card-lacquer.jpg');
+  background-size: auto, auto, 512px 512px;
   border-right: 1px solid hsl(38 28% 24% / 0.8) !important;
   box-shadow:
     inset -1px 0 0 hsl(38 40% 40% / 0.2),
@@ -3107,7 +2930,7 @@
   z-index: 1;
 }
 
-/* ===== 卡片：金丝双描边 + 角饰 + 悬停点亮 ===== */
+/* ===== 卡片：漆面纹理 + 金丝双描边 + 角饰 + 悬停点亮 ===== */
 [data-theme="noir"] [class~="bg-card"][class~="border"]:not([role="dialog"]) {
   position: relative;
 }
@@ -3117,7 +2940,11 @@
   border: 1px solid hsl(40 12% 22% / 0.9) !important;
   border-radius: 10px !important;
   background-color: hsl(220 8% 11%) !important;
-  background-image: linear-gradient(160deg, hsl(38 30% 30% / 0.06) 0%, transparent 45%);
+  background-image:
+    linear-gradient(160deg, hsl(38 30% 30% / 0.06) 0%, transparent 45%),
+    linear-gradient(hsl(220 8% 11% / 0.5), hsl(220 8% 11% / 0.5)),
+    url('/themes/noir/card-lacquer.jpg');
+  background-size: auto, auto, 512px 512px;
   box-shadow:
     inset 0 0 0 2px hsl(220 8% 11%),
     inset 0 0 0 3px hsl(40 12% 23% / 0.6),
@@ -3263,12 +3090,16 @@
   background-color: hsl(38 40% 45% / 0.06) !important;
 }
 
-/* ===== 弹窗 / 菜单：金框漆面 ===== */
+/* ===== 弹窗 / 菜单：漆面纹金框 ===== */
 [data-theme="noir"] [role="dialog"],
 [data-theme="noir"] [role="alertdialog"],
 [data-theme="noir"] [role="menu"],
 [data-theme="noir"] [role="listbox"] {
   background-color: hsl(220 8% 12%) !important;
+  background-image:
+    linear-gradient(hsl(220 8% 12% / 0.5), hsl(220 8% 12% / 0.5)),
+    url('/themes/noir/card-lacquer.jpg');
+  background-size: auto, 512px 512px;
   color: hsl(40 18% 90%) !important;
   border: 1px solid hsl(38 28% 30%) !important;
   border-radius: 10px !important;
@@ -3293,6 +3124,16 @@
   background: hsl(38 30% 42%);
 }
 
+/* ===== 移动端底部导航：漆面纹理 ===== */
+[data-theme="noir"] nav {
+  background-image:
+    linear-gradient(hsl(220 8% 12% / 0.5), hsl(220 8% 12% / 0.5)),
+    url('/themes/noir/card-lacquer.jpg');
+  background-size: auto, 512px 512px;
+  border-top-color: hsl(38 28% 28% / 0.8) !important;
+  box-shadow: inset 0 1px 0 hsl(38 45% 45% / 0.18);
+}
+
 /* ===== 登录页：漆面金框 ===== */
 [data-theme="noir"] .login-bg-orb {
   background-color: hsl(38 40% 42% / 0.07) !important;
@@ -3305,6 +3146,10 @@
 [data-theme="noir"] .login-card {
   border: 1px solid hsl(38 28% 30%) !important;
   border-radius: 12px !important;
+  background-image:
+    linear-gradient(hsl(220 8% 12% / 0.5), hsl(220 8% 12% / 0.5)),
+    url('/themes/noir/card-lacquer.jpg');
+  background-size: auto, 512px 512px;
   box-shadow:
     inset 0 0 0 3px hsl(220 8% 12%),
     inset 0 0 0 4px hsl(38 30% 38% / 0.5),
@@ -3315,7 +3160,9 @@
   background-color: hsl(220 11% 6%) !important;
   background-image:
     radial-gradient(ellipse at 30% 15%, hsl(38 40% 40% / 0.18) 0%, transparent 55%),
-    repeating-linear-gradient(90deg, hsl(0 0% 100% / 0.012) 0 1px, transparent 1px 6px) !important;
+    linear-gradient(hsl(220 11% 6% / 0.5), hsl(220 11% 6% / 0.5)),
+    url('/themes/noir/card-lacquer.jpg') !important;
+  background-size: auto, auto, 512px 512px;
 }
 
 [data-theme="noir"] .login-overlay-container::after {

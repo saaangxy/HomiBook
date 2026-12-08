@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { BackHandler, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
-import { useTheme } from '@/theme';
+import { useTheme, alpha } from '@/theme';
+import { TextureSurface } from '@/components/ui/TextureSurface';
 import { AIAssistant } from '@/components/chat/AIAssistant';
 import { useSheetHeight } from '@/hooks/useSheetHeight';
 import { useUIShell } from './chrome';
@@ -11,7 +12,8 @@ import { useAppearProgress } from '@/components/ui/useAppearAnimation';
 // 使用主 window 覆盖层而非 RN Modal:Android 上 Modal 的独立 Dialog 窗口在
 // edge-to-edge 全屏设备上高度会被截断(底部缝隙)且部分环境闪退。
 export function AIAssistantModal() {
-  const { colors } = useTheme();
+  const { colors, palette } = useTheme();
+  const textured = palette.decor.cardImage != null;
   const { aiOpen, closeAI } = useUIShell();
   // 固定高度底部 sheet,键盘弹出时压缩到键盘上方
   const sheetH = useSheetHeight(0.92);
@@ -46,10 +48,19 @@ export function AIAssistantModal() {
 
         <Animated.View
           style={[
-            { backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, height: sheetH, overflow: 'hidden' },
+            {
+              backgroundColor: colors.card,
+              borderTopLeftRadius: 24,
+              borderTopRightRadius: 24,
+              height: sheetH,
+              overflow: 'hidden',
+              borderWidth: textured ? 1 : 0,
+              borderColor: textured ? alpha(colors.primary, 0.35) : 'transparent',
+            },
             sheetAnim,
           ]}
         >
+          <TextureSurface style={{ flex: 1 }} imageStyle={{ borderTopLeftRadius: 24, borderTopRightRadius: 24 }}>
           {/* 把手 */}
           <View style={{ alignItems: 'center', paddingTop: 10 }}>
             <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: colors.muted }} />
@@ -59,6 +70,7 @@ export function AIAssistantModal() {
           <View style={{ flex: 1, paddingTop: 6 }}>
             <AIAssistant onClose={closeAI} shareIntake />
           </View>
+          </TextureSurface>
         </Animated.View>
       </KeyboardAvoidingView>
     </View>

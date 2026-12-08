@@ -46,7 +46,7 @@ export function SwipeRow({ actions, children }: { actions: SwipeAction[]; childr
     });
 
   const rowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: translateX.value }] }));
-  // 操作区随滑动距离淡入:行本身在玻璃主题下必须透明(否则在玻璃卡里露出一块实色块),
+  // 操作区随滑动距离淡入:行本身在玻璃/纹理主题下必须透明(否则在卡片材质上露出一块实色块),
   // 所以不能靠行底色遮挡;拖动超过 12px 才开始显现,40px 时完全可见,轻微横向移动不会闪出按钮
   const actionsStyle = useAnimatedStyle(() => {
     const p = Math.min(1, Math.max(0, (-translateX.value - 12) / 28));
@@ -85,7 +85,7 @@ export function SwipeRow({ actions, children }: { actions: SwipeAction[]; childr
         ))}
       </Animated.View>
       <GestureDetector gesture={pan}>
-        <Animated.View style={[rowStyle, { backgroundColor: palette.glass ? 'transparent' : colors.card, minHeight: ROW_MIN_H }]}>{children}</Animated.View>
+        <Animated.View style={[rowStyle, { backgroundColor: palette.glass || palette.decor.cardImage ? 'transparent' : colors.card, minHeight: ROW_MIN_H }]}>{children}</Animated.View>
       </GestureDetector>
     </View>
   );

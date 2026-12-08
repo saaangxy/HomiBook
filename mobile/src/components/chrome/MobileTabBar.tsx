@@ -5,6 +5,7 @@ import Animated, { cancelAnimation, Easing, interpolate, useAnimatedStyle, useSh
 import { LinearGradient } from 'expo-linear-gradient';
 import { LayoutDashboard, CalendarDays, BarChart3, Settings, Plus, type LucideIcon } from 'lucide-react-native';
 import { useTheme, alpha, motion, haptics, glassSurfaceColor } from '@/theme';
+import { TextureSurface } from '@/components/ui/TextureSurface';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '@/components/ui/Text';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
@@ -116,15 +117,18 @@ export function MobileTabBar({ state, navigation }: { state: { index: number; ro
   // FAB 形态随主题:渐变/纯色/图片、描边、光晕或硬偏移影(palette.fab,未声明的主题回退为渐变 pill)
   // 注意:图片模式必须 elevation 0 —— Android 上 elevation + 不透明背景会把背景绘制在子视图(图片)之上,导致按钮只剩白圆
   const fab = palette.fab!;
+  const textured = palette.decor.cardImage != null;
   const fabShadow = fab.shadow === 'hard'
     ? { shadowColor: palette.colors.foreground, shadowOpacity: 0.35, shadowRadius: 0, shadowOffset: { width: 3, height: 3 }, elevation: fab.image ? 0 : 4 }
     : { shadowColor: colors.primary, shadowOpacity: 0.4, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: fab.image ? 0 : 8 };
 
   return (
-    <View style={{
+    <TextureSurface style={{
       backgroundColor: palette.glass ? glassSurfaceColor(palette, 'chrome') : sidebar.background,
       borderTopWidth: 1,
-      borderTopColor: palette.glass ? alpha('#ffffff', palette.mode === 'dark' ? 0.18 : 0.55) : sidebar.border,
+      borderTopColor: palette.glass
+        ? alpha('#ffffff', palette.mode === 'dark' ? 0.18 : 0.55)
+        : textured ? alpha(colors.primary, 0.4) : sidebar.border,
     }}>
       {/* 霜玻璃:底栏用半透明玻璃底色 */}
 
@@ -203,6 +207,6 @@ export function MobileTabBar({ state, navigation }: { state: { index: number; ro
         <TabItem meta={TABS[2]} active={!!actives[TABS[2].name]} onPress={() => navigation.navigate(TABS[2].name)} />
         <TabItem meta={TABS[3]} active={!!actives[TABS[3].name]} onPress={() => navigation.navigate(TABS[3].name)} />
       </View>
-    </View>
+    </TextureSurface>
   );
 }

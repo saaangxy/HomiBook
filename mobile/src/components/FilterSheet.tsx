@@ -4,6 +4,7 @@ import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, alpha, haptics, sheetShadow, glassSurfaceColor, inputTheme } from '@/theme';
 import { Text } from '@/components/ui/Text';
+import { TextureSurface } from '@/components/ui/TextureSurface';
 import { Button } from '@/components/ui/Button';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { useAppearProgress } from '@/components/ui/useAppearAnimation';
@@ -69,6 +70,7 @@ const TYPE_OPTIONS: { value: RecordType; label: string }[] = [
 // 流水高级筛选抽屉(对齐网页端筛选能力):类型/账户/分类多选 + 日期范围 + 金额区间 + 关键词
 export function FilterSheet({ visible, initial, onApply, onClose }: FilterSheetProps) {
   const { colors, palette } = useTheme();
+  const textured = palette.decor.cardImage != null;
   const insets = useSafeAreaInsets();
   const { accounts, categories } = useRecords();
   const multiOwnerAccounts = isMultiOwnerAccounts(accounts);
@@ -146,16 +148,19 @@ export function FilterSheet({ visible, initial, onApply, onClose }: FilterSheetP
               borderTopLeftRadius: palette.radius.sheet,
               borderTopRightRadius: palette.radius.sheet,
               overflow: 'hidden',
-              borderWidth: palette.glass ? StyleSheet.hairlineWidth : 0,
-              borderColor: palette.glass ? alpha('#ffffff', palette.mode === 'dark' ? 0.18 : 0.6) : 'transparent',
-              paddingHorizontal: 20,
-              paddingTop: 10,
-              paddingBottom: Math.max(insets.bottom + 12, 24),
+              borderWidth: textured ? 1 : palette.glass ? StyleSheet.hairlineWidth : 0,
+              borderColor: textured
+                ? alpha(colors.primary, 0.35)
+                : palette.glass ? alpha('#ffffff', palette.mode === 'dark' ? 0.18 : 0.6) : 'transparent',
               maxHeight: '85%',
             },
             sheetAnim,
           ]}
-        >
+        >
+          <TextureSurface
+            style={{ flexShrink: 1, paddingHorizontal: 20, paddingTop: 10, paddingBottom: Math.max(insets.bottom + 12, 24) }}
+            imageStyle={{ borderTopLeftRadius: palette.radius.sheet, borderTopRightRadius: palette.radius.sheet }}
+          >
           <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: colors.muted, alignSelf: 'center', marginBottom: 10 }} />
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
             <Text style={{ fontSize: 17, fontWeight: '700' }}>筛选流水</Text>
@@ -275,6 +280,7 @@ export function FilterSheet({ visible, initial, onApply, onClose }: FilterSheetP
               style={{ flex: 2 }}
             />
           </View>
+          </TextureSurface>
         </Animated.View>
       </KeyboardAvoidingView>
     </View>

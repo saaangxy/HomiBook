@@ -1,7 +1,8 @@
-import { Pressable, View } from 'react-native';
+import { Pressable } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, alpha, glassSurfaceColor } from '@/theme';
 import { Text } from '@/components/ui/Text';
+import { TextureSurface } from '@/components/ui/TextureSurface';
 import { useUIShell } from './chrome';
 
 // 顶栏:☰ 菜单(开侧边栏) + 当前账本名(开账本弹窗)
@@ -10,9 +11,10 @@ export function GlobalBar() {
   const { sidebar, palette } = useTheme();
   const insets = useSafeAreaInsets();
   const { currentLedger, openSidebar, openLedger } = useUIShell();
+  const textured = palette.decor.cardImage != null;
 
   return (
-    <View
+    <TextureSurface
       style={{
         flexDirection: 'row',
         alignItems: 'center',
@@ -22,7 +24,9 @@ export function GlobalBar() {
         gap: 10,
         backgroundColor: palette.glass ? glassSurfaceColor(palette, 'chrome') : sidebar.background,
         borderBottomWidth: 1,
-        borderBottomColor: palette.glass ? alpha('#ffffff', palette.mode === 'dark' ? 0.18 : 0.55) : sidebar.border,
+        borderBottomColor: palette.glass
+          ? alpha('#ffffff', palette.mode === 'dark' ? 0.18 : 0.55)
+          : textured ? alpha(palette.colors.primary, 0.4) : sidebar.border,
       }}
     >
       <Pressable
@@ -37,6 +41,6 @@ export function GlobalBar() {
         <Text style={{ fontSize: 16, fontWeight: '600', color: sidebar.foreground }}>{currentLedger.name}</Text>
         <Text style={{ color: sidebar.accentForeground, fontSize: 11 }}>▾</Text>
       </Pressable>
-    </View>
+    </TextureSurface>
   );
 }

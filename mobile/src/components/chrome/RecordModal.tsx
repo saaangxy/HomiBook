@@ -3,11 +3,12 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { ActivityIndicator, BackHandler, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { ImagePlus, X } from 'lucide-react-native';
-import { useTheme, haptics } from '@/theme';
+import { useTheme, haptics, alpha } from '@/theme';
 import { useAppearProgress } from '@/components/ui/useAppearAnimation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSheetHeight } from '@/hooks/useSheetHeight';
 import { Text } from '@/components/ui/Text';
+import { TextureSurface } from '@/components/ui/TextureSurface';
 import { Button } from '@/components/ui/Button';
 import { DatePicker } from '@/components/ui/DatePicker';
 import { ChipSelect } from '@/components/ui/ChipSelect';
@@ -34,7 +35,8 @@ function todayStr() {
 // 记一笔弹窗:手动/AI 两种模式(共用同一固定外部高度)。
 // AI 模式内嵌完整「AI 财务助手」聊天组件(与全局 AI 弹窗共用 components/chat/AIAssistant)
 export function RecordModal() {
-  const { colors } = useTheme();
+  const { colors, palette } = useTheme();
+  const textured = palette.decor.cardImage != null;
   const { recordOpen, closeRecord, editingRecord, currentLedger } = useUIShell();
   // AI 助手可用性:未启用/未配置时不显示「AI」模式,只留手动(每次打开弹窗重读配置)
   const ai = useAIAvailability(recordOpen);
@@ -291,10 +293,21 @@ export function RecordModal() {
 
         <Animated.View
           style={[
-            { backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, paddingHorizontal: 20, paddingTop: 14, paddingBottom: Math.max(insets.bottom, 18), height: sheetH, overflow: 'hidden' },
+            {
+              backgroundColor: colors.card,
+              borderTopLeftRadius: 24,
+              borderTopRightRadius: 24,
+              height: sheetH,
+              overflow: 'hidden',
+              borderWidth: textured ? 1 : 0,
+              borderColor: textured ? alpha(colors.primary, 0.35) : 'transparent',
+            },
             sheetAnim,
           ]}
         >
+          <TextureSurface
+            style={{ flex: 1, paddingHorizontal: 20, paddingTop: 14, paddingBottom: Math.max(insets.bottom, 18) }}
+          >
           {/* 弹窗内容容器:占满固定高度,表单滚动、保存按钮常驻底部 */}
           <View style={{ flex: 1 }}>
           {/* 标题行 + 模式切换(编辑模式隐藏) */}
@@ -492,6 +505,7 @@ export function RecordModal() {
             )
           )}
           </View>
+          </TextureSurface>
         </Animated.View>
       </KeyboardAvoidingView>
 
