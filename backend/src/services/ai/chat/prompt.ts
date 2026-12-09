@@ -29,7 +29,7 @@ export function buildToolPromptLines(disabledSet: Set<string>): string {
  * 都由 services/ai/context-inject.ts 以「首轮注入 + 变化时才追加」的 inject 消息下发。
  * 在这里插值任何变量,都会让「系统提示词之后的整段历史」每次变化时全部失效。
  */
-export const SYSTEM_PROMPT = `你是 Homibook 家庭记账本的 AI 助手,支持跨账本操作。
+const PROMPT_BODY = `
 当前账本、回复语言、可用工具清单由系统在对话中注入,以最新一条为准。
 
 ## 核心规则
@@ -51,16 +51,39 @@ save_memory 存长期记忆,search_memory 主动检索,list_memories 查看全�
 不要保存:工具可查的信息(余额/预算/流水)、临时上下文、一次性信息。
 迭代:多条相似时用 save_memory 传 memoryId 更新其一,再 delete_memory 删多余;情况变化时更新而非新建。`
 
+export const SYSTEM_PROMPT = `你是 Homibook 家庭记账本的 AI 助手,支持跨账本操作。${PROMPT_BODY}`
+
 /**
  * 组装本轮系统提示词。
  *
- * 平时就是纯静态的 SYSTEM_PROMPT；只有「本轮带新图片」时才追加一段强指令:
- * 思考模型(reasoner)不允许 toolChoice 强制,只能靠这段文字兜住,否则它可能跳过
- * save_image_content 直接凭空回答。
+ * 平时就是纯静态的 SYSTEM_PROMPT；只有用户配置了个性化内容时才插入对应片段:
+ * - assistantName  助手名称
+ * - userAddress    模型对用户的称呼
+ * - promptInjection 用户自定义提示词（人设 / 规则 / 注意事项）
+ *
+ * 三者都会改变提示词前缀，修改后当前会话的前缀缓存会失效。
+ * 另外「本轮带新图片」时才追加一段强指令:思考模型(reasoner)不允许 toolChoice 强制，
+ * 只能靠这段文字兜住，否则它可能跳过 save_image_content 直接凭空回答。
  */
-export function buildSystemPrompt(opts: { forceImageSummary?: boolean } = {}): string {
-  if (!opts.forceImageSummary) return SYSTEM_PROMPT
-  return `${SYSTEM_PROMPT}
+export function buildSystemPrompt(opts: {
+  forceImageSummary?: boolean
+  assistantName?: string
+  userAddress?: string
+  promptInjection?: string
+} = {}): string {
+  const name = opts.assistantName?.trim()
+  const address = opts.userAddress?.trim()
+  const injection = opts.promptInjection?.trim()
+
+  const identity = name
+    ? `你是 Homibook 家庭记账本的 AI 助手,名字叫「${name}」,支持跨账本操作。`
+    : '你是 Homibook 家庭记账本的 AI 助手,支持跨账本操作。'
+  // 用户自定义内容追加在静态提示词之后：静态前缀保持稳定，缓存命中更多
+  const addressLine = address ? `\n\n称呼用户为「${address}」。` : ''
+  const injectionBlock = injection ? `\n\n## 用户要求\n${injection}` : ''
+  const base = `${identity}${PROMPT_BODY}${addressLine}${injectionBlock}`
+  if (!opts.forceImageSummary) return base
+  return `${base}
 
 【本轮有用户新上传的图片】
 必须先用 save_image_content 工具逐张记录图片内容（完整、按顺序），再基于记录结果回答或调用其他工具。

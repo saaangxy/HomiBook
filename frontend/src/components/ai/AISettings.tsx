@@ -30,6 +30,7 @@ import {
   type ProviderInfo, type UserProviderConfig, type ToolInfo,
 } from '@/api/chat'
 import { Switch } from '@/components/ui/switch'
+import { AssistantProfileSettings } from './AssistantProfileSettings'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { toast } from 'sonner'
 import { useAuthStore } from '@/stores/auth'
@@ -386,6 +387,9 @@ export function AIAssistantSettings() {
           </SelectContent>
         </Select>
       </div>
+
+      {/* ==================== 助手个性化（名称 / 称呼 / 提示词注入） ==================== */}
+      <AssistantProfileSettings />
 
       {/* ==================== 模型供应商配置 ==================== */}
       <div>

@@ -38,6 +38,18 @@ export interface ChatSession {
 }
 
 /**
+ * 仅前端存在的互动消息（桌宠右键互动）。
+ * afterId 是插入位置：渲染时挂在这条消息之后，后续新消息仍在它后面；
+ * 不写数据库、不参与分支选择，刷新/切会话后消失。
+ */
+export interface LocalNote {
+  id: string
+  /** 锚点消息 id（dbId 或本地 id）；空字符串表示放到末尾 */
+  afterId: string
+  content: string
+}
+
+/**
  * 单会话持久态(权威):allMessages 为全部消息,活跃路径按 branchSelections 派生。
  * 当前会话视图由 useSessionView / getSessionView 派生,不设顶层副本 —— 切换会话无需保存/恢复。
  */
@@ -48,6 +60,8 @@ interface SessionData {
   streamingMessageId: string | null
   /** 首次拉取该会话消息中:界面据此显示「正在加载聊天记录」而不是空态 */
   loading: boolean
+  /** 仅本地的互动插话，按 afterId 挂在对应消息之后 */
+  notes: LocalNote[]
 }
 
 interface ChatState {
@@ -65,6 +79,8 @@ interface ChatState {
 
   /** 兼容接口:写入会话全量消息(自动重建分支选择),取代原 setMessages */
   setSessionData: (sessionId: string, allMessages: Message[]) => void
+  /** 在当前对话末端插入一条仅前端的互动插话（不写库、不参与分支），后续消息仍在它后面 */
+  appendLocalAssistantMessage: (content: string) => void
   /** 标记会话消息正在加载(拉取前后各调一次):聊天区据此显示 loading 而不是空白 */
   setSessionLoading: (sessionId: string, loading: boolean) => void
   /** 兼容接口:清空指定会话数据 */
@@ -94,7 +110,14 @@ function nextId() {
   return `msg-${Date.now()}-${++msgIdCounter}`
 }
 
-const EMPTY_SESSION: SessionData = { allMessages: [], branchSelections: {}, isStreaming: false, streamingMessageId: null, loading: false }
+const EMPTY_SESSION: SessionData = {
+  allMessages: [],
+  branchSelections: {},
+  isStreaming: false,
+  streamingMessageId: null,
+  loading: false,
+  notes: [],
+}
 
 type SetState = (partial: Partial<ChatState> | ((s: ChatState) => Partial<ChatState>)) => void
 type GetState = () => ChatState
@@ -573,12 +596,41 @@ export const useChatStore = create<ChatState>()((set, get) => {
       }
     }
     set((s) => ({
-      sessionCache: { ...s.sessionCache, [sessionId]: { allMessages, branchSelections: selections, isStreaming: false, streamingMessageId: null, loading: false } },
+      sessionCache: {
+        ...s.sessionCache,
+        [sessionId]: {
+          allMessages,
+          branchSelections: selections,
+          isStreaming: false,
+          streamingMessageId: null,
+          loading: false,
+          // 重新拉取历史时保留本地的互动插话
+          notes: s.sessionCache[sessionId]?.notes ?? [],
+        },
+      },
     }))
   },
 
-  setSessionLoading: (sessionId, loading) => {
-    // 会话首次拉取时先建出缓存条目(loading=true),切过去立刻能看到占位而不是空白
+  appendLocalAssistantMessage: (content) => {
+    const text = content.trim()
+    if (!text) return
+    const sid = get().currentSessionId
+    if (!sid) return
+    const data = get().sessionCache[sid]
+    // 会话还没加载完时不插入，避免随后被历史消息覆盖
+    if (!data || data.loading) return
+    // 锚定到当前对话末端：渲染时插在这条消息之后，而不是永远沉到底部
+    const path = buildActivePath(data.allMessages, data.branchSelections)
+    const tip = path[path.length - 1]
+    const note: LocalNote = {
+      id: nextId(),
+      afterId: tip ? tip.dbId || tip.id : '',
+      content: text,
+    }
+    patchSession(set, sid, (d) => ({ notes: [...d.notes, note] }))
+  },
+
+  setSessionLoading: (sessionId, loading) => {    // 会话首次拉取时先建出缓存条目(loading=true),切过去立刻能看到占位而不是空白
     if (!get().sessionCache[sessionId] && !loading) return
     patchSession(set, sessionId, () => ({ loading }))
   },

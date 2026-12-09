@@ -14,6 +14,7 @@ import {zSchema} from '../lib/schema-helpers.js'
 import {z} from 'zod'
 import {loadAIConfig, loadStoredBaseURL, tryFetchModels} from '../services/ai/chat/session.js'
 import {deleteMemory, listMemories, updateMemory} from '../services/ai/memory.js'
+import {getAssistantProfile, setAssistantProfile} from '../services/ai/assistant-name.js'
 
 interface RouteDoc {
   summary: string
@@ -298,6 +299,28 @@ export async function aiConfigRoutes(app: FastifyInstance) {
     const result = await updateMemory(userId, id, parsed.data)
     if (result.count === 0) return reply.status(404).send({ message: '记忆不存在' })
     return { success: true }
+  })
+
+  // ---- 助手个性化配置（按账号隔离，参与系统提示词） ----
+  app.get('/assistant-profile', async (req) => {
+    const userId = (req as any).user.id as string
+    return getAssistantProfile(userId)
+  })
+
+  app.put('/assistant-profile', async (req, reply) => {
+    const parsed = z
+      .object({
+        name: z.string().max(40).optional(),
+        userAddress: z.string().max(40).optional(),
+        promptInjection: z.string().max(4000).optional(),
+        greeting: z.string().max(400).optional(),
+      })
+      .safeParse(req.body)
+    if (!parsed.success) return reply.status(400).send({ message: '配置格式不正确' })
+    const userId = (req as any).user.id as string
+    const profile = await setAssistantProfile(userId, parsed.data)
+    // 名称 / 称呼 / 自定义提示词都会写进系统提示词：修改后该会话的前缀缓存失效，下一轮会重新计费
+    return { success: true, ...profile }
   })
 
   // 可用模型列表

@@ -21,6 +21,7 @@ import {loadMemoriesForPrompt} from '../memory.js'
 import {estimateTokens} from '../token-estimate.js'
 import {computeHistoryBudget, MAX_OUTPUT_TOKENS} from '../context-compress.js'
 import {buildSystemPrompt, buildToolPromptLines} from './prompt.js'
+import {getAssistantProfile} from '../assistant-name.js'
 import {getOrCreateSession, loadAIConfig, loadBaseURL, resolveModelRoute} from './session.js'
 import {buildHistoryChain, deleteAssistantSubtree, loadChatAttachments} from './history.js'
 import {hasVisionCache, IMAGE_EXT_RE, injectImagesToLastUserMessage} from './pending-image.js'
@@ -268,7 +269,13 @@ export async function runConversationTurn(opts: {
   // ── 14) 系统提示词(纯静态,动态上下文已走注入消息) ──
   // 本轮带新图片时必须先记录图片内容:思考模型不允许 toolChoice 强制,
   // 只能靠这段强指令兜住,否则它可能跳过 save_image_content 直接凭空回答。
-  const systemPrompt = buildSystemPrompt({ forceImageSummary })
+  const assistantProfile = await getAssistantProfile(userId)
+  const systemPrompt = buildSystemPrompt({
+    forceImageSummary,
+    assistantName: assistantProfile.name,
+    userAddress: assistantProfile.userAddress,
+    promptInjection: assistantProfile.promptInjection,
+  })
 
   const messages = [...history]
   const messageIds = [...historyIds]

@@ -4,6 +4,7 @@ import {ALL_TOOLS, ALWAYS_ENABLED_TOOL_NAMES} from '../tools/index.js'
 import {resolveToolAvailability, WEB_SEARCH_TOOL_NAMES} from '../runtime/availability.js'
 import {computeHistoryBudget, MAX_OUTPUT_TOKENS} from '../context-compress.js'
 import {buildSystemPrompt} from './prompt.js'
+import {getAssistantProfile} from '../assistant-name.js'
 import {loadAIConfig, loadBaseURL} from './session.js'
 import {compressAndPersist, toolSchemaMap} from './budget.js'
 import {streamAssistantTurn} from './stream.js'
@@ -40,7 +41,13 @@ export async function continueWithLLM(opts: {
   const baseURL = activeConfig?.baseURL || (await loadBaseURL(provider))
 
   // 系统提示词是纯静态常量:账本/语言/工具清单等动态内容由注入消息承载(续写场景不重复注入)
-  const systemPrompt = buildSystemPrompt()
+  // 助手名称是唯一的用户级变量；改名后续写会使用新名称（并让该会话前缀缓存失效）
+  const assistantProfile = await getAssistantProfile(userId)
+  const systemPrompt = buildSystemPrompt({
+    assistantName: assistantProfile.name,
+    userAddress: assistantProfile.userAddress,
+    promptInjection: assistantProfile.promptInjection,
+  })
 
   // 三级上下文压缩
   // 输出预留必须钳制:模型配置里可能被填成上下文窗口量级(实测 393216),

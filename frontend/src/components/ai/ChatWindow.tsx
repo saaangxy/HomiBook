@@ -21,15 +21,35 @@ import {
 } from '@/components/ui/alert-dialog'
 import { Send, StopCircle, Upload, Paperclip, FileText, X, Globe, Menu, Plus, Loader2, ArrowDown } from 'lucide-react'
 import { parseContentIntoBlocks, buildImportMessage } from '@homibook/core'
-import { type MessageBlock, type ChatSession } from '@/stores/chat'
+import { type Message, type MessageBlock, type ChatSession, type LocalNote } from '@/stores/chat'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { useAssistantGreeting, useAssistantName, DEFAULT_ASSISTANT_GREETING } from '@/stores/assistant-profile'
 import { MAX_ATTACH_MB, useFileIntake } from '@/hooks/use-file-intake'
 import {
   Sheet, SheetContent, SheetHeader, SheetTitle,
 } from '@/components/ui/sheet'
 import * as React from "react";
 
+/** 稳定的空数组：避免 selector 每次返回新引用导致重渲染 */
+const EMPTY_NOTES: LocalNote[] = []
+
+/** 本地互动插话 → 气泡消息（无 dbId，不参与分支与重试） */
+function noteToMessage(note: LocalNote): Message {
+  return {
+    id: note.id,
+    role: 'assistant',
+    blocks: [{ id: `${note.id}-text`, type: 'text', content: note.content }],
+  }
+}
+
 export function ChatWindow({ dock = false }: { /** 浮窗模式:桌面也把会话列表收进抽屉,给正文让出宽度 */ dock?: boolean } = {}) {
+  const assistantName = useAssistantName()
+  const assistantGreeting = useAssistantGreeting()
+  /** 欢迎语：自定义文本里的 {name} 替换成助手名称，留空用默认招呼语 */
+  const greetingText = (assistantGreeting.trim() || DEFAULT_ASSISTANT_GREETING).replace(
+    /\{name\}/g,
+    assistantName,
+  )
   const [input, setInput] = useState('')
   const scrollRef = useRef<HTMLDivElement>(null)
   /**
@@ -70,6 +90,26 @@ export function ChatWindow({ dock = false }: { /** 浮窗模式:桌面也把会�
 
   const isCurrentStreaming = useChatStore((s) =>
     s.sessionCache[s.currentSessionId ?? '']?.isStreaming ?? false
+  )
+
+  /** 桌宠右键互动的本地插话：按锚点插在对应消息之后 */
+  const notes = useChatStore((s) =>
+    s.currentSessionId ? s.sessionCache[s.currentSessionId]?.notes ?? EMPTY_NOTES : EMPTY_NOTES,
+  )
+  const notesByAnchor = useMemo(() => {
+    const map = new Map<string, LocalNote[]>()
+    for (const note of notes) {
+      if (!note.afterId) continue
+      const list = map.get(note.afterId) ?? []
+      list.push(note)
+      map.set(note.afterId, list)
+    }
+    return map
+  }, [notes])
+  /** 锚点已不在当前分支（切换版本/历史刷新）时退到末尾 */
+  const orphanNotes = useMemo(
+    () => notes.filter((n) => !n.afterId || !messages.some((m) => (m.dbId || m.id) === n.afterId)),
+    [notes, messages],
   )
 
   // ── 右侧消息导航:按用户发送的消息快速定位 ──
@@ -271,7 +311,7 @@ export function ChatWindow({ dock = false }: { /** 浮窗模式:桌面也把会�
       {
         id: 'greeting-text',
         type: 'text' as const,
-        content: '你好，我是 AI 记账助手。可以问我：本月花了多少？餐饮超预算了吗？帮我分析一下支出趋势。',
+        content: greetingText,
       },
     ],
   }
@@ -516,7 +556,7 @@ export function ChatWindow({ dock = false }: { /** 浮窗模式:桌面也把会�
       cancelAnimationFrame(raf)
       window.clearTimeout(timer)
     }
-  }, [messages, scrollToBottom])
+  }, [messages, notes.length, scrollToBottom])
 
   // 按住消息列表/输入区工具行期间暂停流式增量刷新(见 stores/chat 顶部「流式增量刷新调度」):
   // 流式每 50ms 就会改变消息高度,DOM 位移会让 mousedown/mouseup 落在不同元素上 → click 丢失。
@@ -618,7 +658,7 @@ export function ChatWindow({ dock = false }: { /** 浮窗模式:桌面也把会�
             <span className="text-sm font-medium flex-1 truncate">
               {dock
                 ? (sessions.find((s) => s.id === currentSessionId)?.title || '新对话')
-                : 'AI 助手'}
+                : assistantName}
             </span>
             <Button variant="ghost" size="icon" className="h-8 w-8" onClick={handleCreateSession}>
               <Plus size={16} />
@@ -647,24 +687,40 @@ export function ChatWindow({ dock = false }: { /** 浮窗模式:桌面也把会�
                       isActive: (m.dbId || m.id) === (msg.dbId || msg.id),
                     }))
                 : []
+              // 欢迎语内容按当前配置实时渲染：设置页改完立刻生效，不用重开会话
+              const displayMsg = msg.id === 'greeting'
+                ? {
+                    ...msg,
+                    blocks: [{ id: 'greeting-text', type: 'text' as const, content: greetingText }],
+                  }
+                : msg
               return (
-                <div key={msg.id} data-chat-msg-index={msgIndex}>
-                  <MessageBubble
-                    message={msg}
-                    onRetry={msg.role === 'assistant' && msg.id !== 'greeting' && !msg.isStreaming
-                      ? () => handleRetry(msg.id)
-                      : undefined}
-                    onEditSubmit={msg.role === 'user'
-                      ? handleEditSubmit
-                      : undefined}
-                    versions={allVersions.length > 1 ? allVersions : undefined}
-                    onSwitchVersion={(versionId) => {
-                      if (msg.parentMessageId) selectBranch(msg.parentMessageId, versionId)
-                    }}
-                  />
-                </div>
+                <React.Fragment key={msg.id}>
+                  <div data-chat-msg-index={msgIndex}>
+                    <MessageBubble
+                      message={displayMsg}
+                      onRetry={msg.role === 'assistant' && msg.id !== 'greeting' && !!msg.dbId && !msg.isStreaming
+                        ? () => handleRetry(msg.id)
+                        : undefined}
+                      onEditSubmit={msg.role === 'user'
+                        ? handleEditSubmit
+                        : undefined}
+                      versions={allVersions.length > 1 ? allVersions : undefined}
+                      onSwitchVersion={(versionId) => {
+                        if (msg.parentMessageId) selectBranch(msg.parentMessageId, versionId)
+                      }}
+                    />
+                  </div>
+                  {/* 桌宠互动插话：紧跟在发生互动时的那条消息之后 */}
+                  {notesByAnchor.get(msg.dbId || msg.id)?.map((note) => (
+                    <MessageBubble key={note.id} message={noteToMessage(note)} />
+                  ))}
+                </React.Fragment>
               )
             })}
+            {orphanNotes.map((note) => (
+              <MessageBubble key={note.id} message={noteToMessage(note)} />
+            ))}
           </div>
         </ScrollArea>
         {/* 右侧消息导航:每条「用户发送」的消息一个缩略标记(紧凑居中排列),按住上下滑动可快速定位 */}

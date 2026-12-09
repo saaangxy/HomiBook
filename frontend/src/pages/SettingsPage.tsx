@@ -15,9 +15,10 @@ import { MCPSettings } from '@/components/settings/MCPSettings'
 import { useAuthStore } from '@/stores/auth'
 import { AIAssistantSettings } from '@/components/ai/AISettings'
 import { AIMemorySettings } from '@/components/ai/AIMemorySettings'
+import { Live2DAvatarSettings } from '@/components/ai/Live2DAvatarSettings'
 import { DataMigrationPanel } from '@/components/backup/DataMigrationPanel'
 import { BackupSystemPanel } from '@/components/backup/BackupSystemPanel'
-import { Bot, Brain, Info, ExternalLink, Database, ArchiveRestore, RefreshCw, Loader2 } from 'lucide-react'
+import { Bot, Brain, Info, ExternalLink, Database, ArchiveRestore, RefreshCw, Loader2, Sparkles } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
 /** 与 backend/src/services/github-release.ts 的 LatestReleaseInfo 对应 */
@@ -99,6 +100,21 @@ export function SettingsPage() {
           </AccordionTrigger>
           <AccordionContent className="pb-5 space-y-6">
             <AIAssistantSettings />
+          </AccordionContent>
+        </AccordionItem>
+
+        {/* AI 形象（按账号隔离）：桌宠开关、模型上传与尺寸 */}
+        <AccordionItem value="ai-avatar" className="border rounded-xl px-5">
+          <AccordionTrigger className="text-base font-semibold hover:no-underline">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
+                <Sparkles size={16} className="text-primary-foreground" />
+              </div>
+              AI 形象
+            </div>
+          </AccordionTrigger>
+          <AccordionContent className="pb-5">
+            <Live2DAvatarSettings />
           </AccordionContent>
         </AccordionItem>
 

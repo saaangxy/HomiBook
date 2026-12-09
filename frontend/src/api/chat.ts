@@ -89,6 +89,25 @@ export async function fetchAIConfig() {
   return api.get<UserAIConfig>(`${BASE}/ai-config`)
 }
 
+/** 助手个性化配置（写入系统提示词；不随用户昵称变化） */
+export interface AssistantProfile {
+  name: string
+  /** 模型对用户的称呼 */
+  userAddress: string
+  /** 自定义补充提示词：人设、规则、注意事项 */
+  promptInjection: string
+  /** 自定义打招呼文本，支持 {name} 占位；留空使用默认欢迎语 */
+  greeting: string
+}
+
+export async function fetchAssistantProfile() {
+  return api.get<AssistantProfile>(`${BASE}/assistant-profile`)
+}
+
+export async function updateAssistantProfile(data: Partial<AssistantProfile>) {
+  return api.put<{ success: boolean } & AssistantProfile>(`${BASE}/assistant-profile`, data)
+}
+
 export async function fetchProviders() {
   const res = await api.get<{ providers: ProviderInfo[] }>(`${BASE}/providers`)
   return res.providers

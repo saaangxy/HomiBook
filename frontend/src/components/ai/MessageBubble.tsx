@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { cn } from '@/lib/utils'
 import { useSessionView, type Message, type MessageBlock } from '@/stores/chat'
+import { usePetAvatarEnabled, usePetSnapshot } from '@/stores/pet-snapshot'
 import { parseImportMessage, type ChatInjection } from '@homibook/core'
 import { useAuthStore } from '@/stores/auth'
 import { ToolCallCard, SaveImageHint } from './ToolCallCard'
@@ -97,6 +98,9 @@ export function MessageBubble({ message, onRetry, onEditSubmit, versions, onSwit
     sessionMessages.length === 0 || sessionMessages[sessionMessages.length - 1]?.id === message.id
   const user = useAuthStore((s) => s.user)
   const userInitial = (user?.nickname || user?.username || '用')[0]
+  /** Live2D 启用后，助手头像用桌宠截图替换 Bot 图标；截图未生成时留空避免闪回 Bot */
+  const petEnabled = usePetAvatarEnabled()
+  const petSnapshot = usePetSnapshot()
 
   const isUser = message.role === 'user'
   const [openThinkBlocks, setOpenThinkBlocks] = useState<Set<string>>(new Set())
@@ -147,10 +151,34 @@ export function MessageBubble({ message, onRetry, onEditSubmit, versions, onSwit
     <div
       className={cn('flex gap-3 group', isUser ? 'flex-row-reverse' : 'flex-row')}
     >
-      <Avatar className={cn('w-8 h-8 shrink-0 rounded-lg', isUser ? 'bg-gradient-to-br from-primary to-primary/40' : 'bg-muted')}>
-        <AvatarFallback className={cn('text-xs font-medium', isUser ? 'text-primary-foreground bg-transparent' : 'text-foreground')}>
-          {isUser ? userInitial : <Bot size={14} />}
-        </AvatarFallback>
+      <Avatar
+        className={cn(
+          'shrink-0 rounded-lg',
+          !isUser && petEnabled ? 'w-9 h-9' : 'w-8 h-8',
+          isUser ? 'bg-gradient-to-br from-primary to-primary/40' : 'bg-muted',
+        )}
+      >
+        {isUser ? (
+          <AvatarFallback className={cn('text-xs font-medium', 'text-primary-foreground bg-transparent')}>
+            {userInitial}
+          </AvatarFallback>
+        ) : petEnabled ? (
+          petSnapshot ? (
+            <img
+              src={petSnapshot}
+              alt=""
+              draggable={false}
+              className="h-full w-full object-contain"
+            />
+          ) : (
+            // Live2D 已启用但桌宠截图还没生成：留空占位，不闪回 Bot 图标
+            <span className="h-full w-full" />
+          )
+        ) : (
+          <AvatarFallback className={cn('text-xs font-medium', 'text-foreground')}>
+            <Bot size={14} />
+          </AvatarFallback>
+        )}
       </Avatar>
 
       <div className={cn('flex flex-col gap-2 min-w-0', isUser ? 'items-end' : 'items-start min-w-[60%]', isEditing ? 'w-[60%]' : 'max-w-[75%]')}>
