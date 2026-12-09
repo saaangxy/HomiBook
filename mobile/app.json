@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "com.saaangxy.homibook",
-      "versionCode": 11,
+      "versionCode": 12,
       "adaptiveIcon": {
         "backgroundColor": "#fdf8ee",
         "foregroundImage": "./assets/images/android-icon-foreground.png"
