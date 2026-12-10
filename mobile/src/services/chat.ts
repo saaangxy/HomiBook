@@ -50,6 +50,18 @@ export async function fetchMessages(sessionId: string): Promise<ChatMessage[]> {
   return res.messages;
 }
 
+/** 助手个性化配置（名称 / 称呼 / 提示词注入 / 打招呼文本，按账号保存） */
+export interface AssistantProfile {
+  name: string;
+  userAddress: string;
+  promptInjection: string;
+  greeting: string;
+}
+
+export async function fetchAssistantProfile(): Promise<AssistantProfile> {
+  return http.get<AssistantProfile>(`${BASE}/assistant-profile`);
+}
+
 export async function createSession(data?: { title?: string; modelProvider?: string; modelName?: string; accountBookId?: string }): Promise<ChatSession> {
   const res = await http.post<{ session: ChatSession }>(`${BASE}/sessions`, data || {});
   return res.session;

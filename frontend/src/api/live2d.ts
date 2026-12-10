@@ -26,6 +26,9 @@ export interface Live2DModelInfo {
 export const live2dApi = {
   list: () => api.get<{ models: Live2DModelInfo[] }>('/api/live2d/models'),
 
+  /** 部署者是否开启了用户模型上传（运行时读取后端开关） */
+  uploadStatus: () => api.get<{ enabled: boolean }>('/api/live2d/upload-status'),
+
   /** 当前账号的桌宠外观配置；从未保存过时返回 null */
   getConfig: () => api.get<{ config: AiAvatarConfig | null }>('/api/live2d/config'),
 

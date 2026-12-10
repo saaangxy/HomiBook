@@ -5,103 +5,15 @@ import { useAuthStore } from '@/stores/auth'
 import { live2dApi } from '@/api/live2d'
 import { setPetSnapshot } from '@/stores/pet-snapshot'
 import { cn } from '@/lib/utils'
+import { builtinAssetUrl, isBuiltinModelId } from '@/lib/live2d-builtin'
+import { coreKindForModel, ensureLive2DCore } from '@/lib/live2d-core'
 
 type PixiApp = import('pixi.js').Application
 type Live2DModelInstance = import('pixi-live2d-display/cubism4').Live2DModel
 
 type PetState = 'idle' | 'thinking' | 'streaming' | 'confirming'
 
-const CUBISM_CORE_LOCAL = '/live2d/live2dcubismcore.min.js'
-// 固定使用 4.2 版本 Core（npm live2dcubismcore@1.0.2 内含）：官方最新 5.x Core 会把部分
-// Cubism 3 老模型（如碧蓝航线素材）的所有 drawable 透明度解析为 0，导致模型完全透明。
-// 该文件同时放在 public/live2d/ 下，优先本地加载，缺失时才走这个 CDN。
-const CUBISM_CORE_CDN = 'https://cdn.jsdelivr.net/npm/live2dcubismcore@1.0.2/live2dcubismcore.min.js'
-// Cubism 2.1 运行时（Live2D 官方已停止分发，回退社区托管的 live2d.min.js）
-const CUBISM2_CORE_LOCAL = '/live2d/live2d.min.js'
-const CUBISM2_CORE_CDN = 'https://cdn.jsdelivr.net/gh/dylanNew/live2d/webgl/Live2D/lib/live2d.min.js'
-let corePromise: Promise<void> | null = null
-let core2Promise: Promise<void> | null = null
-
-function hasCubism4Core() {
-  return !!(window as unknown as { Live2DCubismCore?: unknown }).Live2DCubismCore
-}
-
-/** 当前已加载的 Cubism 4 Core 版本号，例如 4.2.0.2 = 0x04020002 */
-function cubism4CoreVersion() {
-  const core = (window as unknown as {
-    Live2DCubismCore?: { Version?: { csmGetVersion?: () => number } }
-  }).Live2DCubismCore
-  return core?.Version?.csmGetVersion?.() ?? 0
-}
-
-/**
- * 需要（重新）加载固定的 4.2 Core：
- * 未加载，或页面上残留的是 5.x（热更新后旧 Core 仍在 window 上）。
- * 5.x 会把部分 Cubism 3 老模型的所有 drawable 透明度解析为 0，模型全透明。
- */
-function needsPinnedCubism4() {
-  if (!hasCubism4Core()) return true
-  return cubism4CoreVersion() >= 0x05000000
-}
-
-function hasCubism2Core() {
-  return !!(window as unknown as { Live2D?: unknown }).Live2D
-}
-
-function loadScript(src: string) {
-  return new Promise<void>((resolve, reject) => {
-    const script = document.createElement('script')
-    script.src = src
-    script.async = true
-    script.onload = () => resolve()
-    script.onerror = () => reject(new Error(`加载失败: ${src}`))
-    document.head.appendChild(script)
-  })
-}
-
-/** Cubism 3/4 Core：优先用项目内托管的 4.2 文件，缺失时回退同版本 CDN */
-function ensureCubism4Core() {
-  if (!needsPinnedCubism4()) return Promise.resolve()
-  if (!corePromise) {
-    corePromise = (async () => {
-      try {
-        await loadScript(CUBISM_CORE_LOCAL)
-        if (!needsPinnedCubism4()) return
-      } catch {
-        /* 本地文件不存在时继续尝试 CDN */
-      }
-      await loadScript(CUBISM_CORE_CDN)
-      if (!hasCubism4Core() || needsPinnedCubism4()) {
-        throw new Error('Live2D Cubism 4 Core 加载失败')
-      }
-    })().catch((err) => {
-      corePromise = null
-      throw err
-    })
-  }
-  return corePromise
-}
-
-/** Cubism 2.1 Core（live2d.min.js），同样本地优先 */
-function ensureCubism2Core() {
-  if (hasCubism2Core()) return Promise.resolve()
-  if (!core2Promise) {
-    core2Promise = (async () => {
-      try {
-        await loadScript(CUBISM2_CORE_LOCAL)
-        if (hasCubism2Core()) return
-      } catch {
-        /* 本地文件不存在时继续尝试 CDN */
-      }
-      await loadScript(CUBISM2_CORE_CDN)
-      if (!hasCubism2Core()) throw new Error('Live2D Cubism 2.1 Core 加载失败')
-    })().catch((err) => {
-      core2Promise = null
-      throw err
-    })
-  }
-  return core2Promise
-}
+/** 当前模型是否需要某个版本的 Core，由 live2d-core 统一判断 */
 
 /**
  * 等比缩放到容器内并居中。
@@ -235,11 +147,21 @@ export function AiPet({ size, active, state, className, onFit, interactTick = 0 
 
     const boot = async () => {
       try {
-        // 同时支持 Cubism 2/4 必须使用主入口；主入口在 import 时就要求两个 Core 都已就绪，
-        // 因此不能只按当前模型版本加载其中一个。
-        await Promise.all([ensureCubism2Core(), ensureCubism4Core()])
+        const kind = coreKindForModel(avatar.version, entry)
+        const coreReady = await ensureLive2DCore(kind)
+        if (!coreReady) {
+          throw new Error(
+            kind === 'cubism2'
+              ? '未安装 Cubism 2.1 运行库（live2d.min.js）'
+              : '未安装 Cubism 3/4 运行库（live2dcubismcore.min.js）',
+          )
+        }
         const PIXI = await import('pixi.js')
-        const { Live2DModel } = await import('pixi-live2d-display')
+        // 按模型版本只引入对应入口，这样用户只需安装其中一种 Core
+        const lib = kind === 'cubism2'
+          ? await import('pixi-live2d-display/cubism2')
+          : await import('pixi-live2d-display/cubism4')
+        const Live2DModel = lib.Live2DModel as unknown as typeof import('pixi-live2d-display/cubism4').Live2DModel
         if (disposed) return
 
         Live2DModel.registerTicker(PIXI.Ticker)
@@ -256,7 +178,9 @@ export function AiPet({ size, active, state, className, onFit, interactTick = 0 
         })
         app.ticker.maxFPS = 30
 
-        const url = live2dApi.assetUrl(ownerId, modelId, entry)
+        const url = isBuiltinModelId(modelId)
+          ? builtinAssetUrl(entry)
+          : live2dApi.assetUrl(ownerId, modelId, entry)
         const model = await Live2DModel.from(url, { autoUpdate: false, autoInteract: false })
         if (disposed) {
           model.destroy()
@@ -301,7 +225,7 @@ export function AiPet({ size, active, state, className, onFit, interactTick = 0 
       appRef.current = null
       modelRef.current = null
     }
-  }, [userId, avatar.enabled, avatar.modelId, avatar.entry])
+  }, [userId, avatar.enabled, avatar.modelId, avatar.entry, avatar.version])
 
   // 尺寸 / 偏移变化：原地缩放，不重建 canvas，避免拖动滑块时反复加载模型
   useEffect(() => {

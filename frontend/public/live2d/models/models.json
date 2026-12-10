@@ -1,0 +1,14 @@
+[
+  {
+    "id": "hijiki",
+    "name": "Hijiki（ひじき）",
+    "version": "cubism2",
+    "entry": "hijiki/hijiki.model.json",
+    "variants": [
+      {
+        "name": "默认",
+        "entry": "hijiki/hijiki.model.json"
+      }
+    ]
+  }
+]

@@ -12,7 +12,10 @@ import {
 import { live2dApi, type Live2DModelInfo, type Live2DVariant } from '@/api/live2d'
 import { useAssistantName } from '@/stores/assistant-profile'
 import { usePetEditorStore } from '@/stores/pet-editor'
+import { usePetSnapshot } from '@/stores/pet-snapshot'
 import { cn } from '@/lib/utils'
+import { coreKindForModel, ensureLive2DCore, useLive2DCoreStatus } from '@/lib/live2d-core'
+import { loadBuiltinModels } from '@/lib/live2d-builtin'
 import * as React from "react";
 import { lazy, Suspense } from 'react'
 
@@ -31,6 +34,8 @@ const EMPTY_VARIANTS: Live2DVariant[] = []
  */
 
 const STORAGE_KEY = 'ai-dock-prefs'
+/** 「不再提示」Live2D 运行库安装指引：记录在浏览器本地，跨会话生效 */
+const CORE_HINT_MUTED_KEY = 'ai-live2d-core-hint-muted'
 const DOCK_W = 720
 const DOCK_H = 760
 const MARGIN = 16
@@ -141,18 +146,55 @@ export function AssistantDock() {
 
   /** 桌宠配置按账号读取；未启用或没有模型时继续用原来的 Bot 按钮 */
   const userId = useAuthStore((s) => s.user?.id ?? null)
+  /** 运行库安装到服务器，只有管理员能操作 */
+  const isAdmin = useAuthStore((s) => s.user?.role === 'ADMIN')
   const avatar = useAiAvatarConfig()
   const assistantName = useAssistantName()
   const petEditing = usePetEditorStore((s) => s.editing)
-  const petEnabled = !!(userId && avatar.enabled && avatar.modelId && avatar.entry)
-  /** 桌宠尺寸可在设置里调；未启用时沿用原来的 56px 圆形按钮 */
-  const btnSize = petEnabled
-    ? Math.min(
-        avatar.size || AI_PET_SIZE_DEFAULT,
-        Math.max(56, window.innerWidth - MARGIN * 2),
-        Math.max(56, window.innerHeight - MARGIN * 2),
-      )
-    : 56
+  const coreStatus = useLive2DCoreStatus()
+  const requiredCore = coreKindForModel(avatar.version, avatar.entry)
+  const coreReady = requiredCore === 'cubism2' ? coreStatus.cubism2 : coreStatus.cubism4
+  const petConfigured = !!(userId && avatar.enabled && avatar.modelId && avatar.entry)
+  /** 缺少运行库时桌宠降级为 Bot 图标，不尝试加载模型 */
+  const petEnabled = petConfigured && coreReady
+  const coreMissing = petConfigured && !coreReady
+  /** 确认 = 本次关闭；不再提示 = 写入本地，之后不再出现 */
+  const [coreHintDismissed, setCoreHintDismissed] = useState(() => {
+    try {
+      return localStorage.getItem(CORE_HINT_MUTED_KEY) === '1'
+    } catch {
+      return false
+    }
+  })
+  const muteCoreHint = () => {
+    try {
+      localStorage.setItem(CORE_HINT_MUTED_KEY, '1')
+    } catch {
+      /* 隐私模式下写入失败时只关闭本次提示 */
+    }
+    setCoreHintDismissed(true)
+  }
+  /** 缺少运行库时的静态形象：运行时截图优先，内置模型回退到打包的 preview.png */
+  const petSnapshot = usePetSnapshot()
+  /** 记录加载失败的静态图地址，换模型后自动重试，无需额外重置 */
+  const [failedStaticSrc, setFailedStaticSrc] = useState('')
+  const staticPetSrc =
+    petConfigured && !coreReady && petSnapshot && petSnapshot !== failedStaticSrc
+      ? petSnapshot
+      : null
+  // 已配置桌宠时主动加载运行库；
+  // 加载成功后 coreStatus 会自动更新，桌宠从静态图切换为可动模型
+  useEffect(() => {
+    if (!petConfigured) return
+    void ensureLive2DCore(requiredCore)
+  }, [petConfigured, requiredCore])
+  /** 桌宠尺寸可在设置里调；未启用、也没有静态形象时沿用原来的 56px 圆形按钮 */
+  const configuredPetSize = Math.min(
+    avatar.size || AI_PET_SIZE_DEFAULT,
+    Math.max(56, window.innerWidth - MARGIN * 2),
+    Math.max(56, window.innerHeight - MARGIN * 2),
+  )
+  const btnSize = petEnabled || staticPetSrc ? configuredPetSize : 56
 
   /** 当前流式消息的 blocks(工具/思考/正文都从这里取,字段是 content) */
   const readStreamBlocks = useCallback((): Array<Record<string, unknown>> => {
@@ -307,10 +349,13 @@ export function AssistantDock() {
       return
     }
     let alive = true
-    live2dApi
-      .list()
-      .then((res) => {
-        if (alive) setModelList(res.models)
+    // 内置模型 + 当前账号上传的模型（上传关闭时后端返回空列表）
+    Promise.all([
+      loadBuiltinModels(),
+      live2dApi.list().then((res) => res.models).catch(() => [] as Live2DModelInfo[]),
+    ])
+      .then(([builtin, uploaded]) => {
+        if (alive) setModelList([...builtin, ...uploaded])
       })
       .catch(() => {
         /* 列表失败不影响桌宠展示 */
@@ -549,15 +594,16 @@ export function AssistantDock() {
     return null
   })()
   const tucked = petEnabled && !!edgeSide && !petHovered && !btnDragging && !open
+  /** 贴边时身体向外倾斜、只露头肩；只保留约三分之一在屏幕内 */
   const tuckTransform = !tucked
     ? undefined
     : edgeSide === 'left'
-      ? 'translateX(-46%) rotate(-7deg)'
+      ? 'translateX(-66%) rotate(24deg)'
       : edgeSide === 'right'
-        ? 'translateX(46%) rotate(7deg)'
+        ? 'translateX(66%) rotate(-24deg)'
         : edgeSide === 'top'
-          ? 'translateY(-46%)'
-          : 'translateY(46%)'
+          ? 'translateY(-66%) rotate(-8deg)'
+          : 'translateY(66%) rotate(8deg)'
 
   // 贴边展开用「接近边缘」判定，而不是元素自身的 enter/leave：
   // 折叠后元素本身会滑出视口一半，用 enter/leave 会在展开时把指针甩出边界，来回抖动。
@@ -601,7 +647,7 @@ export function AssistantDock() {
     : undefined
 
   /** 贴边折叠时，气泡与折叠按钮按同样的像素距离跟着模型一起收进去 */
-  const tuckDistance = tucked ? btnSize * 0.46 : 0
+  const tuckDistance = tucked ? btnSize * 0.66 : 0
   const followTransform = !tucked
     ? undefined
     : edgeSide === 'left'
@@ -785,6 +831,9 @@ export function AssistantDock() {
                 width: open ? petOpenSize : btnSize,
                 height: open ? petOpenSize : btnSize,
                 transform: open ? undefined : tuckTransform,
+                // 左右贴边时以身体下部为支点旋转，头部会更明显地探向屏幕内
+                transformOrigin:
+                  tucked && (edgeSide === 'left' || edgeSide === 'right') ? '50% 82%' : undefined,
                 transition: 'transform 280ms ease',
                 willChange: 'transform',
               }}
@@ -807,8 +856,8 @@ export function AssistantDock() {
                   onFit={handlePetFit}
                 />
               </Suspense>
-              {!open && statusBadge}
-              {!open && variants.length > 1 && petBox && (
+              {!open && !tucked && statusBadge}
+              {!open && !tucked && variants.length > 1 && petBox && (
                 <button
                   type="button"
                   onPointerDown={(e) => e.stopPropagation()}
@@ -825,6 +874,27 @@ export function AssistantDock() {
                 </button>
               )}
             </div>
+          ) : staticPetSrc ? (
+            <button
+              type="button"
+              onPointerDown={onBtnPointerDown}
+              aria-label="打开 AI 助手（可拖动）"
+              title="点击打开 / 拖动调整位置"
+              className={cn(
+                'relative flex touch-none items-center justify-center rounded-2xl',
+                btnDragging ? 'cursor-grabbing' : 'cursor-grab',
+              )}
+              style={{ width: btnSize, height: btnSize }}
+            >
+              <img
+                src={staticPetSrc}
+                alt={avatar.modelName || 'AI 助手'}
+                draggable={false}
+                onError={() => setFailedStaticSrc(staticPetSrc)}
+                className="h-full w-full object-contain"
+              />
+              {statusBadge}
+            </button>
           ) : (
             <button
               type="button"
@@ -846,6 +916,45 @@ export function AssistantDock() {
             </button>
           )}
         </div>
+
+      {/* 缺少 Live2D 运行库时：桌宠已降级为静态图标，这里给一张可关闭的安装指引卡 */}
+      {coreMissing && !open && !coreHintDismissed && (
+        <div
+          className="fixed z-50 w-[280px] rounded-xl border border-border bg-card p-3 shadow-lg"
+          style={{ right: 16, bottom: BOTTOM_SAFE + 76 }}
+        >
+          <div className="space-y-1">
+            <p className="text-xs font-medium">缺少 Live2D 运行库</p>
+            <p className="text-[11px] leading-relaxed text-muted-foreground">
+              {staticPetSrc ? '已降级为静态图标。' : '已暂用默认图标。'}
+              {isAdmin
+                ? `请到「设置 → AI 形象 → Live2D 运行库」上传${
+                    requiredCore === 'cubism2' ? ' live2d.min.js' : ' live2dcubismcore.min.js'
+                  }。`
+                : `请联系管理员在「设置 → AI 形象 → Live2D 运行库」安装${
+                    requiredCore === 'cubism2' ? ' live2d.min.js' : ' live2dcubismcore.min.js'
+                  }。`}
+              安装到部署服务器后全站生效。
+            </p>
+          </div>
+          <div className="mt-2 flex justify-end gap-1.5">
+            <button
+              type="button"
+              onClick={() => setCoreHintDismissed(true)}
+              className="rounded-md px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              确认
+            </button>
+            <button
+              type="button"
+              onClick={muteCoreHint}
+              className="rounded-md px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              不再提示
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 遮罩:只在打开时出现;z-40 低于浮窗(z-50),所以点窗口内部/标题按钮/窗口内菜单都不会命中它,
           Radix 下拉菜单 portal 后层级默认更高,也不会被遮罩挡住 */}
@@ -887,7 +996,18 @@ export function AssistantDock() {
           )}
         >
           {/* Live2D 形象已在窗口左上角附着时，移除标题栏的 Bot 头像 */}
-          {!petEnabled && <Bot size={14} className="text-muted-foreground" />}
+          {!petEnabled &&
+            (staticPetSrc ? (
+              <img
+                src={staticPetSrc}
+                alt=""
+                draggable={false}
+                className="h-4 w-4 object-contain"
+                onError={() => setFailedStaticSrc(staticPetSrc)}
+              />
+            ) : (
+              <Bot size={14} className="text-muted-foreground" />
+            ))}
           <span className="text-xs font-medium">{assistantName}</span>
           {isStreaming && <span className="text-[10px] text-muted-foreground">回复中…</span>}
           <div className="ml-auto flex items-center gap-1">

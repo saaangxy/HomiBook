@@ -5,7 +5,7 @@ import crypto from 'crypto'
 import { pipeline } from 'stream/promises'
 import unzipper from 'unzipper'
 import { prisma } from '../app.js'
-import { authenticate } from '../middleware/auth.js'
+import { authenticate, requireAdmin } from '../middleware/auth.js'
 
 /**
  * Live2D 桌宠模型：各账号隔离上传与访问。
@@ -13,6 +13,7 @@ import { authenticate } from '../middleware/auth.js'
  * 目录结构：
  *   uploads/live2d/{userId}/{modelId}/...      模型文件
  *   uploads/live2d/{userId}/{modelId}/meta.json 列表展示用的元数据
+ *   uploads/live2d/core/{live2d.min.js | live2dcubismcore.min.js} 运行库（全站共享，仅管理员安装）
  *
  * 模型文件由 PIXI 直接按 URL 拉取，无法携带 Authorization 头，
  * 因此静态资源走「不可猜测的 userId + modelId」路径；列表/删除仍走 JWT 鉴权。
@@ -26,6 +27,14 @@ const MAX_ZIP_SIZE = 300 * 1024 * 1024
 const MAX_EXTRACT_SIZE = 300 * 1024 * 1024
 const MAX_ENTRIES = 1200
 const MAX_TOTAL_PER_USER = 1024 * 1024 * 1024
+
+/** Cubism Core：全站共享一份，存放在服务器，只有管理员能写入 */
+const CORE_DIR = path.join(ROOT, 'core')
+const CORE_FILE_NAMES: Record<Live2DVersion, string> = {
+  cubism2: 'live2d.min.js',
+  cubism4: 'live2dcubismcore.min.js',
+}
+const CORE_MAX_SIZE = 8 * 1024 * 1024
 
 const ALLOWED_EXT = new Set([
   '.json', '.moc3', '.moc', '.mtn', '.png', '.jpg', '.jpeg', '.webp', '.wav', '.mp3', '.ogg', '.txt',
@@ -93,6 +102,14 @@ function safeJoin(root: string, relative: string): string {
 
 function normalizeZipPath(raw: string): string {
   return raw.replace(/\\/g, '/').replace(/^\.\//, '').replace(/^\/+/, '')
+}
+
+function isCoreKind(value: string): value is Live2DVersion {
+  return value === 'cubism2' || value === 'cubism4'
+}
+
+function coreFilePath(kind: Live2DVersion): string {
+  return path.join(CORE_DIR, CORE_FILE_NAMES[kind])
 }
 
 /** 从 model.default.json / model.2016.xmas.1.json / 服装目录/model.json 里提取服装名 */
@@ -236,6 +253,22 @@ interface Live2DUserConfig {
 const CONFIG_KEY_PREFIX = 'ai_live2d_config:'
 const MAX_INTERACTION_TEXTS = 20
 const MAX_INTERACTION_TEXT_LENGTH = 50
+/** 内置模型：文件在前端 public/live2d/models 下，id 带 builtin: 前缀 */
+const BUILTIN_MODEL_PREFIX = 'builtin:'
+/** 是否允许用户上传模型：默认关闭，确认 Live2D 授权后再由部署者开启 */
+const UPLOAD_ENABLED = process.env.LIVE2D_UPLOAD_ENABLED === 'true'
+
+function isBuiltinModelId(value: string) {
+  return value.startsWith(BUILTIN_MODEL_PREFIX)
+}
+
+/** 内置模型的 entry 只接受安全的相对路径 */
+function sanitizeEntry(value: unknown): string {
+  if (typeof value !== 'string') return ''
+  const entry = value.replace(/\\/g, '/').replace(/^\.?\//, '')
+  if (!entry || entry.includes('..') || !/^[A-Za-z0-9._/-]+$/.test(entry)) return ''
+  return entry
+}
 
 function configKey(userId: string) {
   return `${CONFIG_KEY_PREFIX}${userId}`
@@ -251,13 +284,34 @@ function clampInt(value: unknown, min: number, max: number, fallback: number): n
 function sanitizeUserConfig(userId: string, raw: unknown): Live2DUserConfig {
   const source = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
 
-  let modelId = typeof source.modelId === 'string' && isSafeSegment(source.modelId) ? source.modelId : null
+  const rawModelId = typeof source.modelId === 'string' ? source.modelId : ''
+  let modelId: string | null = null
+  if (isBuiltinModelId(rawModelId)) {
+    const id = rawModelId.slice(BUILTIN_MODEL_PREFIX.length)
+    modelId = isSafeSegment(id) ? rawModelId : null
+  } else if (rawModelId && isSafeSegment(rawModelId)) {
+    modelId = rawModelId
+  }
   let modelName = typeof source.modelName === 'string' ? source.modelName.slice(0, 60) : ''
   let version: Live2DVersion | '' = source.version === 'cubism2' || source.version === 'cubism4' ? source.version : ''
   let entry = typeof source.entry === 'string' ? source.entry : ''
   let enabled = source.enabled === true
 
-  if (modelId) {
+  if (modelId && isBuiltinModelId(modelId)) {
+    // 内置模型的文件在前端，后端只校验路径形状，不检查磁盘
+    entry = sanitizeEntry(source.entry)
+    if (!entry) {
+      modelId = null
+      modelName = ''
+      version = ''
+      enabled = false
+    } else {
+      modelName = modelName.trim() ? modelName : '内置模型'
+      if (version !== 'cubism2' && version !== 'cubism4') {
+        version = entry.toLowerCase().endsWith('.model3.json') ? 'cubism4' : 'cubism2'
+      }
+    }
+  } else if (modelId) {
     const meta = readMeta(path.join(userRoot(userId), modelId))
     if (!meta) {
       // 模型已被删除：配置自动失效，避免桌宠一直加载失败
@@ -328,14 +382,20 @@ export async function live2dRoutes(app: FastifyInstance) {
     return { success: true, config }
   })
 
+  // ==== 功能开关（前端据此决定是否显示上传入口） ====
+  app.get('/upload-status', async () => ({ enabled: UPLOAD_ENABLED }))
+
   // ==== 模型列表（仅当前账号） ====
   app.get('/models', { onRequest: [authenticate] }, async (req) => {
     const userId = (req as any).user.id as string
+    // 上传关闭时（默认）不暴露账号下的用户模型，公开版只使用内置模型
+    if (!UPLOAD_ENABLED) return { models: [] }
     return { models: listModels(userId) }
   })
 
   // ==== 上传模型（zip） ====
   app.post('/models', { onRequest: [authenticate] }, async (req, reply) => {
+    if (!UPLOAD_ENABLED) return reply.status(403).send({ message: '当前版本未开启模型上传' })
     const userId = (req as any).user.id as string
     const data = await req.file()
     if (!data) return sendError(reply, '缺少模型文件')
@@ -600,6 +660,7 @@ export async function live2dRoutes(app: FastifyInstance) {
 
   // ==== 删除模型（仅本人） ====
   app.delete('/models/:id', { onRequest: [authenticate] }, async (req, reply) => {
+    if (!UPLOAD_ENABLED) return reply.status(403).send({ message: '当前版本未开启模型上传' })
     const userId = (req as any).user.id as string
     const { id } = req.params as { id: string }
     if (!isSafeSegment(id)) return reply.status(404).send({ message: '模型不存在' })
@@ -610,6 +671,74 @@ export async function live2dRoutes(app: FastifyInstance) {
       return reply.status(404).send({ message: '模型不存在' })
     }
     fs.rmSync(target, { recursive: true, force: true })
+    return { success: true }
+  })
+
+  // ==== Core 运行库：管理员安装到服务器，全站共享 ====
+  app.get('/core/status', async () => {
+    const info = (kind: Live2DVersion) => {
+      try {
+        const stat = fs.statSync(coreFilePath(kind))
+        return { installed: stat.isFile(), size: stat.size, updatedAt: stat.mtime.toISOString() }
+      } catch {
+        return { installed: false, size: 0, updatedAt: '' }
+      }
+    }
+    return { core: { cubism2: info('cubism2'), cubism4: info('cubism4') } }
+  })
+
+  // <script> 注入无法携带 Authorization，运行库文件公开读取（只有管理员能写入）
+  app.get('/core/file/:kind', async (req, reply) => {
+    const { kind } = req.params as { kind: string }
+    if (!isCoreKind(kind)) return reply.status(404).send({ message: '文件不存在' })
+    const file = coreFilePath(kind)
+    if (!fs.existsSync(file)) return reply.status(404).send({ message: '文件不存在' })
+    reply.header('Content-Type', 'text/javascript; charset=utf-8')
+    // 管理员可能替换文件，前端会在 URL 上带 updatedAt 做版本区分
+    reply.header('Cache-Control', 'no-cache')
+    return reply.send(fs.createReadStream(file))
+  })
+
+  app.post('/core/:kind', { onRequest: [authenticate, requireAdmin] }, async (req, reply) => {
+    const { kind } = req.params as { kind: string }
+    if (!isCoreKind(kind)) return sendError(reply, '未知的运行库类型')
+    const data = await req.file()
+    if (!data) return sendError(reply, '缺少运行库文件')
+    if (!/\.js$/i.test(data.filename || '')) return sendError(reply, '请选择 .js 文件')
+
+    const chunks: Buffer[] = []
+    let size = 0
+    for await (const chunk of data.file) {
+      size += chunk.length
+      if (size > CORE_MAX_SIZE) {
+        data.file.resume()
+        return sendError(reply, '运行库文件异常，请确认选择了正确的 Core')
+      }
+      chunks.push(chunk as Buffer)
+    }
+    const buffer = Buffer.concat(chunks)
+    if (buffer.length === 0) return sendError(reply, '文件为空')
+
+    const text = buffer.toString('utf8')
+    if (kind === 'cubism4' && !text.includes('Live2DCubismCore')) {
+      return sendError(reply, '这不是 Cubism 3/4 的 live2dcubismcore.min.js')
+    }
+    if (kind === 'cubism2' && !text.includes('Live2D')) {
+      return sendError(reply, '这不是 Cubism 2.1 的 live2d.min.js')
+    }
+
+    ensureDir(CORE_DIR)
+    const target = coreFilePath(kind)
+    const temp = `${target}.tmp`
+    fs.writeFileSync(temp, buffer)
+    fs.renameSync(temp, target)
+    return { success: true }
+  })
+
+  app.delete('/core/:kind', { onRequest: [authenticate, requireAdmin] }, async (req, reply) => {
+    const { kind } = req.params as { kind: string }
+    if (!isCoreKind(kind)) return reply.status(404).send({ message: '运行库不存在' })
+    fs.rmSync(coreFilePath(kind), { force: true })
     return { success: true }
   })
 

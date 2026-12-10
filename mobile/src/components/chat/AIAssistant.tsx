@@ -20,6 +20,7 @@ import { uploadImage, loadToolNames } from '@/services/chat';
 import { isBillFile, uploadImportFile } from '@/services/import';
 import { DownloadModeSheet } from '@/components/chrome/DownloadModeSheet';
 import { downloadAttachment, resolveRemoteUrl, type DownloadMode } from '@/services/http';
+import { useAssistantProfile } from '@/hooks/useAssistantProfile';
 import type { Message, MessageBlock, ChatInjection } from '@homibook/core';
 
 
@@ -120,6 +121,19 @@ export function AIAssistant({ onClose, shareIntake }: { onClose?: () => void; sh
   } = useChatStore();
   // 当前会话消息视图(活跃路径按分支选择派生,单一数据源在 sessionCache)
   const { messages, allMessages, loading: messagesLoading } = useSessionView();
+  // 助手名称与自定义招呼语(与 Web 端共用后端配置)
+  const { name: assistantName, greeting: greetingText } = useAssistantProfile();
+
+  /** greeting 是本地锚点消息(不入库)，渲染时按当前配置实时替换文案 */
+  const displayMessages = useMemo(
+    () =>
+      messages.map((m) =>
+        m.id === GREETING_ID
+          ? { ...m, blocks: [{ id: 'greeting-text', type: 'text' as const, content: greetingText }] }
+          : m,
+      ),
+    [messages, greetingText],
+  );
 
   // 当前会话(标题栏展示)
   const currentSession = sessions.find((s) => s.id === currentSessionId);
@@ -804,7 +818,7 @@ export function AIAssistant({ onClose, shareIntake }: { onClose?: () => void; sh
         <Pressable onPress={openSessionList} style={iconBtn}>
           <List size={16} color={colors.foreground} />
         </Pressable>
-        <Text numberOfLines={1} style={{ flex: 1, fontSize: 15, fontWeight: '600' }}>{currentSession?.title ?? 'AI 财务助手'}</Text>
+        <Text numberOfLines={1} style={{ flex: 1, fontSize: 15, fontWeight: '600' }}>{currentSession?.title ?? assistantName}</Text>
         <Pressable onPress={handleCreateSession} style={iconBtn}>
           <Plus size={16} color={colors.foreground} />
         </Pressable>
@@ -820,7 +834,7 @@ export function AIAssistant({ onClose, shareIntake }: { onClose?: () => void; sh
       <FlatList
         ref={listRef}
         style={{ flex: 1 }}
-        data={messages}
+        data={displayMessages}
         keyExtractor={(m) => m.id}
         renderItem={renderMessage}
         contentContainerStyle={{ padding: 14 }}
@@ -851,7 +865,7 @@ export function AIAssistant({ onClose, shareIntake }: { onClose?: () => void; sh
             <View style={{ width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.primary, 0.1) }}>
               <Bot size={28} color={colors.primary} />
             </View>
-            <Text style={{ fontSize: 17, fontWeight: '700', marginTop: 4 }}>你好，我是 AI 财务助手</Text>
+            <Text style={{ fontSize: 17, fontWeight: '700', marginTop: 4, textAlign: 'center', lineHeight: 24 }}>{greetingText}</Text>
             <Text variant="muted" style={{ fontSize: 13, textAlign: 'center', lineHeight: 20 }}>
               可以帮你记账、查流水、分析支出趋势
             </Text>
