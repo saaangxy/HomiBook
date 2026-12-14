@@ -1,8 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArchiveRestore, ArrowLeft, Brain, BookOpen, Database, FolderOpen, Key, Link2, Plug, Settings, Wallet } from 'lucide-react-native';
+import { ArchiveRestore, ArrowLeft, Brain, BookOpen, Database, FolderOpen, Key, Link2, Plug, Settings, Sparkles, Wallet } from 'lucide-react-native';
 import { useTheme, paletteOrder, palettes } from '@/theme';
 import { useAuth } from '@/stores/auth';
 import { Text } from '@/components/ui/Text';
@@ -10,6 +10,7 @@ import { Screen } from '@/components/Screen';
 import { Section, Field, Chips, Btn, ErrorText, OkText, LabeledInput } from '@/components/settings/shared';
 import { AccountMappingManager, ApiKeyManager, CategoryMappingManager, DictManager, DICT_GROUPS } from '@/components/settings/Managers';
 import { McpSettings } from '@/components/settings/MCPSettings';
+import { AiAvatarSettingsCard } from '@/components/settings/AiAvatarSettingsCard';
 import { BackupSettingsPanel } from '@/components/settings/BackupSettings';
 import { holidayApi, memoryApi, settingsApi, type UserMemory } from '@/services/settings';
 import { ConfirmProvider, useConfirm } from '@/components/chrome/ConfirmSheet';
@@ -319,6 +320,24 @@ export default function ServerSettingsScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  /** 从聊天窗口形象设置入口带 section=ai-avatar 跳转：滚动到 AI 形象区域 */
+  const params = useLocalSearchParams<{ section?: string }>();
+  const sectionParam = Array.isArray(params.section) ? params.section[0] : params.section;
+  const scrollRef = useRef<ScrollView>(null);
+  const avatarYRef = useRef(0);
+  const wantAvatarScrollRef = useRef(false);
+  useEffect(() => {
+    if (sectionParam !== 'ai-avatar') return;
+    wantAvatarScrollRef.current = true;
+    const scrollToAvatar = () => {
+      scrollRef.current?.scrollTo({ y: Math.max(0, avatarYRef.current - 12), animated: true });
+    };
+    const timers = [80, 300, 700].map((ms) => setTimeout(scrollToAvatar, ms));
+    return () => {
+      timers.forEach((timer) => clearTimeout(timer));
+      wantAvatarScrollRef.current = false;
+    };
+  }, [sectionParam]);
 
   if (user?.role !== 'ADMIN') {
     return (
@@ -342,7 +361,7 @@ export default function ServerSettingsScreen() {
           </Pressable>
           <Text style={{ fontSize: 18, fontWeight: '700' }}>服务器管理</Text>
         </View>
-        <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+        <ScrollView ref={scrollRef} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
           <Text variant="muted" style={{ fontSize: 11.5, marginBottom: 12 }}>
             以下为服务端全局配置,影响所有连接此服务器的用户。
           </Text>
@@ -353,6 +372,22 @@ export default function ServerSettingsScreen() {
             <Section icon={<Plug size={15} color={colors.primaryForeground} />} title="MCP 服务">
               <McpSettings />
             </Section>
+            <View
+              onLayout={(e) => {
+                avatarYRef.current = e.nativeEvent.layout.y;
+                if (wantAvatarScrollRef.current) {
+                  scrollRef.current?.scrollTo({ y: Math.max(0, avatarYRef.current - 12), animated: true });
+                }
+              }}
+            >
+              <Section
+                icon={<Sparkles size={15} color={colors.primaryForeground} />}
+                title="AI 形象"
+                defaultOpen={sectionParam === 'ai-avatar'}
+              >
+                <AiAvatarSettingsCard />
+              </Section>
+            </View>
             <Section icon={<Brain size={15} color={colors.primaryForeground} />} title="AI 记忆">
               <MemoryManager />
             </Section>

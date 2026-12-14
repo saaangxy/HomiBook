@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { FolderOpen, Package, Trash2, Upload } from 'lucide-react'
+﻿import { useCallback, useEffect, useRef, useState } from 'react'
+import { Check, ChevronDown, FolderOpen, Package, Pencil, RotateCcw, Sparkles, Trash2, Upload } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -12,7 +12,7 @@ import { toast } from 'sonner'
 import { live2dApi, type Live2DModelInfo } from '@/api/live2d'
 import { cn } from '@/lib/utils'
 import { dataTransferToZips, fileListToZip } from '@/lib/live2d-folder-zip'
-import { loadBuiltinModels } from '@/lib/live2d-builtin'
+import { builtinPreviewUrl, isBuiltinModelId, loadBuiltinModels } from '@/lib/live2d-builtin'
 import {
   ensureLive2DCore,
   removeLive2DCore,
@@ -21,32 +21,76 @@ import {
   type Live2DCoreKind,
 } from '@/lib/live2d-core'
 import {
+  avatarDisplayName,
+  renameAvatarPatch,
   updateAiAvatarConfig,
   useAiAvatarConfig,
-  AI_PET_SIZE_MIN,
-  AI_PET_SIZE_MAX,
+  type AiAvatarConfig,
   AI_PET_MODEL_SCALE_MIN,
   AI_PET_MODEL_SCALE_MAX,
+  AI_PET_SIZE_MIN,
+  AI_PET_SIZE_MAX,
   AI_PET_ASPECT_MIN,
   AI_PET_ASPECT_MAX,
   AI_PET_OFFSET_MIN,
   AI_PET_OFFSET_MAX,
   AI_PET_OFFSET_X_MIN,
   AI_PET_OFFSET_X_MAX,
+  AI_PET_TUCK_RATIO_MIN,
+  AI_PET_TUCK_RATIO_MAX,
+  AI_PET_TUCK_ANGLE_MIN,
+  AI_PET_TUCK_ANGLE_MAX,
   AI_PET_INTERACTION_DEFAULTS,
   AI_PET_INTERACTION_MAX_COUNT,
   AI_PET_INTERACTION_MAX_LENGTH,
+  AI_PET_VOICE_TONES,
 } from '@/stores/ai-avatar'
+
+/** 语气选择「不指定」占位值（空字符串映射） */
+const NONE_TONE = '__none_tone__'
 import { usePetEditorStore } from '@/stores/pet-editor'
 import { useAuthStore } from '@/stores/auth'
+import { getPetSnapshot } from '@/stores/pet-snapshot'
+import { AvatarRenameDialog, type AvatarRenameTarget } from './AvatarRenameDialog'
 
 function formatSize(bytes: number) {
   if (!bytes) return '未知大小'
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`
 }
 
-function resetConfig() {
-  updateAiAvatarConfig({ enabled: false, modelId: null, modelName: '', version: '', entry: '' })
+/**
+ * 模型静态缩略图：内置模型用随包发布的 preview.png，
+ * 上传模型用桌宠渲染时截下的图，都没有时显示占位图标。
+ */
+function ModelThumb({ src, name }: { src: string | null; name: string }) {
+  const [failed, setFailed] = useState(false)
+  if (!src || failed) {
+    return (
+      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-border bg-muted/40">
+        <Package size={16} className="text-muted-foreground" />
+      </div>
+    )
+  }
+  return (
+    <div className="h-10 w-10 shrink-0 overflow-hidden rounded-md border border-border bg-muted/40">
+      <img
+        src={src}
+        alt={name}
+        loading="lazy"
+        className="h-full w-full object-contain"
+        onError={() => setFailed(true)}
+      />
+    </div>
+  )
+}
+
+/** 模型不可用时的清空内容 */
+const EMPTY_MODEL: Partial<AiAvatarConfig> = {
+  enabled: false,
+  modelId: null,
+  modelName: '',
+  version: '',
+  entry: '',
 }
 
 /**
@@ -55,18 +99,40 @@ function resetConfig() {
  * - 用户模型上传由后端运行时开关控制，开启后仍按账号隔离
  * - Cubism Core 不由项目打包，由部署管理员上传到自己的服务器（或放到 public/live2d/）
  */
-export function Live2DAvatarSettings() {
+export function Live2DAvatarSettings({
+  value,
+  onChange,
+}: {
+  /** 受控模式（形象工作室用）：改动只进草稿，点保存才写回账号配置 */
+  value?: AiAvatarConfig
+  onChange?: (patch: Partial<AiAvatarConfig>) => void
+} = {}) {
   const userId = useAuthStore((s) => s.user?.id ?? null)
   /** 运行库安装在服务器上，只有管理员可以替换 */
   const isAdmin = useAuthStore((s) => s.user?.role === 'ADMIN')
-  const avatar = useAiAvatarConfig()
+  const storedAvatar = useAiAvatarConfig()
+  const avatar = value ?? storedAvatar
   const flashArea = usePetEditorStore((s) => s.flash)
   const coreStatus = useLive2DCoreStatus()
   /** 调整外观参数时顺便让页面上的桌宠显示整体区域边框 */
-  const updatePet = (patch: Parameters<typeof updateAiAvatarConfig>[0]) => {
+  const updatePet = (patch: Partial<AiAvatarConfig>) => {
+    if (onChange) {
+      onChange(patch)
+      return
+    }
     updateAiAvatarConfig(patch)
     flashArea()
   }
+
+  /** 模型被删除/不可用时清空选择：工作室（受控模式）只改草稿，不动已保存的助手形象 */
+  const resetSelection = useCallback(() => {
+    if (onChange) {
+      onChange(EMPTY_MODEL)
+      return
+    }
+    updateAiAvatarConfig(EMPTY_MODEL)
+    flashArea()
+  }, [onChange, flashArea])
 
   const zipInputRef = useRef<HTMLInputElement>(null)
   const folderInputRef = useRef<HTMLInputElement>(null)
@@ -80,23 +146,77 @@ export function Live2DAvatarSettings() {
   const [uploading, setUploading] = useState(false)
   const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(null)
   const uploadingRef = useRef(false)
+  /** 拖拽悬停：高亮上传区域 */
   const [dragOver, setDragOver] = useState(false)
   const [deleting, setDeleting] = useState(false)
   /** 待删除模型：单个删除与批量删除共用同一个确认弹窗 */
   const [deleteTargets, setDeleteTargets] = useState<Live2DModelInfo[] | null>(null)
-  /** 批量删除勾选的模型 id */
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  /** 正在改名的模型 */
+  const [renameTarget, setRenameTarget] = useState<AvatarRenameTarget | null>(null)
+  /** 模型下拉：展开状态与搜索关键词 */
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [modelQuery, setModelQuery] = useState('')
+  const pickerRef = useRef<HTMLDivElement>(null)
   const [coreBusy, setCoreBusy] = useState<Live2DCoreKind | null>(null)
   const [error, setError] = useState('')
+  /** 角色台词：AI 生成与编辑状态 */
+  const [generatingLines, setGeneratingLines] = useState(false)
+  const [linePrompt, setLinePrompt] = useState('')
+  const [lineError, setLineError] = useState('')
+  const [linesText, setLinesText] = useState(() => avatar.interactionTexts.join('\n'))
+  const linesKey = `${userId ?? 'guest'}:${avatar.kind}:${avatar.modelId ?? ''}:${avatar.packId ?? ''}`
+  const linesKeyRef = useRef('')
+  useEffect(() => {
+    if (linesKeyRef.current === linesKey) return
+    linesKeyRef.current = linesKey
+    // 切换账号/形象时同步台词编辑框；AI 生成或手动输入不会触发这里
+    setLinesText(avatar.interactionTexts.join('\n'))
+    setLinePrompt('')
+    setLineError('')
+  }, [linesKey, avatar.interactionTexts])
 
   const handleInteractTextChange = (value: string) => {
+    setLinesText(value)
     const lines = value
       .split('\n')
       .map((line) => line.trim())
       .filter(Boolean)
       .slice(0, AI_PET_INTERACTION_MAX_COUNT)
       .map((line) => line.slice(0, AI_PET_INTERACTION_MAX_LENGTH))
-    updateAiAvatarConfig({ interactionTexts: lines })
+    updatePet({ interactionTexts: lines })
+  }
+
+  /** 让 AI 根据当前角色名称与语气生成互动台词（Live2D 与桌宠共用同一接口） */
+  const handleGenerateLines = async () => {
+    const name =
+      avatarDisplayName(avatar.modelId, avatar.modelName, avatar.avatarNames) ||
+      avatar.modelId ||
+      '桌宠'
+    setGeneratingLines(true)
+    setLineError('')
+    try {
+      const res = await live2dApi.generateAvatarLines({
+        name,
+        kind: avatar.kind,
+        tone: avatar.voiceTone || undefined,
+        prompt: linePrompt.trim() || undefined,
+        count: 6,
+      })
+      const lines = res.lines.slice(0, AI_PET_INTERACTION_MAX_COUNT)
+      if (lines.length === 0) return
+      setLinesText(lines.join('\n'))
+      updatePet({ interactionTexts: lines })
+    } catch (err) {
+      setLineError(err instanceof Error && err.message ? err.message : 'AI 生成台词失败')
+    } finally {
+      setGeneratingLines(false)
+    }
+  }
+
+  const handleResetLines = () => {
+    const texts = [...AI_PET_INTERACTION_DEFAULTS]
+    setLinesText(texts.join('\n'))
+    updatePet({ interactionTexts: texts })
   }
 
   const refresh = useCallback(async () => {
@@ -115,24 +235,18 @@ export function Live2DAvatarSettings() {
       }
       setBuiltinModels(builtin)
       setUploadedModels(uploaded)
-      // 已被删除的模型不再保留在勾选集合里
-      setSelectedIds((prev) => {
-        if (prev.size === 0) return prev
-        const next = new Set([...prev].filter((id) => uploaded.some((m) => m.id === id)))
-        return next.size === prev.size ? prev : next
-      })
       setError('')
       // 配置指向的模型不在当前可用列表里（被删除，或公开版关闭了上传）→ 自动关闭
       const available = [...builtin, ...uploaded]
       if (avatar.modelId && !available.some((m) => m.id === avatar.modelId)) {
-        resetConfig()
+        resetSelection()
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : '模型列表加载失败')
     } finally {
       setLoading(false)
     }
-  }, [avatar.modelId])
+  }, [avatar.modelId, resetSelection])
 
   useEffect(() => {
     // 初始加载：挂载 / 切换账号时拉取内置模型与（可选）账号模型
@@ -148,32 +262,53 @@ export function Live2DAvatarSettings() {
     void ensureLive2DCore('cubism4')
   }, [userId])
 
-  const availableModels = [...builtinModels, ...uploadedModels]
+  useEffect(() => {
+    if (!pickerOpen) return
+    // 点击下拉外部 / 按 Esc 收起
+    const onPointerDown = (e: PointerEvent) => {
+      if (pickerRef.current?.contains(e.target as Node)) return
+      setPickerOpen(false)
+    }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPickerOpen(false)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', onPointerDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
+  }, [pickerOpen])
 
-  const handleToggle = (checked: boolean) => {
-    if (!checked) {
-      updateAiAvatarConfig({ enabled: false })
-      return
-    }
-    const current = availableModels.find((m) => m.id === avatar.modelId) ?? availableModels[0]
-    if (!current) {
-      toast.error('请先选择一个内置模型，或上传模型')
-      return
-    }
-    updateAiAvatarConfig({
-      enabled: true,
-      modelId: current.id,
-      modelName: current.name,
-      version: current.version,
-      // 重新开启时保留当前服装，避免跳回 default
-      entry: current.id === avatar.modelId && avatar.entry ? avatar.entry : current.entry,
-    })
+  const allModels = [...builtinModels, ...uploadedModels]
+  const currentModel = allModels.find((m) => m.id === avatar.modelId) ?? null
+  /** 当前模型正在穿的服装（没有多套服装时就是默认那套） */
+  const currentEntry = currentModel
+    ? currentModel.variants.find((v) => v.entry === avatar.entry)?.entry ?? currentModel.entry
+    : ''
+  const query = modelQuery.trim().toLowerCase()
+  const matchQuery = (model: Live2DModelInfo) =>
+    !query ||
+    avatarDisplayName(model.id, model.name, avatar.avatarNames).toLowerCase().includes(query) ||
+    model.name.toLowerCase().includes(query) ||
+    model.entry.toLowerCase().includes(query)
+  const filteredBuiltin = builtinModels.filter(matchQuery)
+  const filteredUploaded = uploadedModels.filter(matchQuery)
+
+  /** 模型项展示的静态图：本地截图 → 后端已存的预览图 → 内置 preview.png */
+  const thumbOf = (model: Live2DModelInfo, entry: string): string | null => {
+    const snapshot = getPetSnapshot(userId, model.id, entry)
+    if (snapshot) return snapshot
+    if (isBuiltinModelId(model.id)) return builtinPreviewUrl(entry)
+    return userId && model.previewVersion
+      ? live2dApi.previewUrl(userId, model.id, entry, model.previewVersion)
+      : null
   }
 
   const handleSelect = (model: Live2DModelInfo) => {
-    updateAiAvatarConfig({
+    updatePet({
       modelId: model.id,
-      modelName: model.name,
+      modelName: avatarDisplayName(model.id, model.name, avatar.avatarNames),
       version: model.version,
       entry: model.entry,
       enabled: true,
@@ -202,10 +337,10 @@ export function Live2DAvatarSettings() {
           const res = await live2dApi.upload(file)
           success++
           if (res.warnings?.length) warnings.push(...res.warnings)
-          updateAiAvatarConfig({
+          updatePet({
             enabled: true,
             modelId: res.model.id,
-            modelName: res.model.name,
+            modelName: avatarDisplayName(res.model.id, res.model.name, avatar.avatarNames),
             version: res.model.version,
             entry: res.model.entry,
           })
@@ -257,13 +392,29 @@ export function Live2DAvatarSettings() {
   /** 在模型列表里直接切服装（同一模型的不同 model*.json） */
   const handleSelectVariant = (model: Live2DModelInfo, entry: string) => {
     const variant = model.variants.find((v) => v.entry === entry)
-    updateAiAvatarConfig({
+    updatePet({
       enabled: true,
       modelId: model.id,
-      modelName: model.name,
+      modelName: avatarDisplayName(model.id, model.name, avatar.avatarNames),
       version: model.version,
       entry: variant?.entry ?? model.entry,
     })
+  }
+
+  const openModelRename = (model: Live2DModelInfo) => {
+    setRenameTarget({
+      kind: 'live2d',
+      id: model.id,
+      original: model.name,
+      current: avatarDisplayName(model.id, model.name, avatar.avatarNames),
+    })
+  }
+
+  const handleRenameSave = (value: string) => {
+    if (!renameTarget) return
+    updatePet(
+      renameAvatarPatch(avatar, renameTarget.kind, renameTarget.id, value, renameTarget.original),
+    )
   }
 
   const handleCoreFile = async (kind: Live2DCoreKind, fileList: FileList | null) => {
@@ -294,22 +445,7 @@ export function Live2DAvatarSettings() {
     }
   }
 
-  const toggleSelect = (id: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }
-
-  const allSelected = uploadedModels.length > 0 && uploadedModels.every((m) => selectedIds.has(m.id))
-
-  const toggleSelectAll = () => {
-    setSelectedIds(allSelected ? new Set() : new Set(uploadedModels.map((m) => m.id)))
-  }
-
-  /** 单个 / 批量删除共用：逐个调用删除接口，最后汇总结果 */
+  /** 单个删除：确认后调用删除接口 */
   const confirmDelete = async () => {
     const targets = deleteTargets
     if (!targets || targets.length === 0 || deleting) return
@@ -325,17 +461,91 @@ export function Live2DAvatarSettings() {
           failures.push(`${model.name}：${err instanceof Error ? err.message : '删除失败'}`)
         }
       }
-      if (targets.some((m) => m.id === avatar.modelId)) resetConfig()
+      if (targets.some((m) => m.id === avatar.modelId)) resetSelection()
       setDeleteTargets(null)
-      setSelectedIds(new Set())
       await refresh()
-      if (success > 0) {
-        toast.success(targets.length > 1 ? `已删除 ${success}/${targets.length} 个模型` : '模型已删除')
-      }
+      if (success > 0) toast.success('模型已删除')
       if (failures.length > 0) toast.error(failures.slice(0, 2).join('；'))
     } finally {
       setDeleting(false)
     }
+  }
+
+  /** 下拉里的单个模型项：静态图 + 名称 + 改名/删除（换装在顶部当前模型那一行） */
+  const renderModelItem = (model: Live2DModelInfo, owned: boolean) => {
+    const selected = avatar.modelId === model.id
+    const displayName = avatarDisplayName(model.id, model.name, avatar.avatarNames)
+    const currentEntry = selected
+      ? model.variants.find((v) => v.entry === avatar.entry)?.entry ?? model.entry
+      : model.entry
+    return (
+      <div
+        key={model.id}
+        className={cn(
+          'flex items-center gap-1.5 rounded-md px-1.5 py-1.5',
+          selected ? 'bg-primary/5' : 'hover:bg-muted/60',
+        )}
+      >
+        <button
+          type="button"
+          data-ui-raw=""
+          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          onClick={() => {
+            handleSelect(model)
+            setPickerOpen(false)
+          }}
+        >
+          <ModelThumb
+            key={`${model.id}:${currentEntry}`}
+            src={thumbOf(model, currentEntry)}
+            name={displayName}
+          />
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-1">
+              <span
+                className={cn(
+                  'truncate text-xs font-medium',
+                  selected && 'text-primary',
+                )}
+              >
+                {displayName}
+              </span>
+              {selected && <Check size={12} className="shrink-0 text-primary" />}
+            </span>
+            <span className="block truncate text-[11px] text-muted-foreground">
+              {model.version === 'cubism2' ? 'Cubism 2.1' : 'Cubism 3/4'}
+              {!owned ? ' · 内置' : ''}
+              {owned ? ` · ${formatSize(model.size)}` : ''}
+              {model.variants.length > 1 ? ` · ${model.variants.length} 套服装` : ''}
+            </span>
+          </span>
+        </button>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="h-6 w-6 shrink-0 text-muted-foreground hover:text-primary"
+          disabled={deleting}
+          onClick={() => openModelRename(model)}
+          title="编辑模型名称"
+        >
+          <Pencil size={12} />
+        </Button>
+        {owned && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-6 w-6 shrink-0 text-muted-foreground hover:text-destructive"
+            disabled={deleting}
+            onClick={() => setDeleteTargets([model])}
+            title="删除模型"
+          >
+            <Trash2 size={12} />
+          </Button>
+        )}
+      </div>
+    )
   }
 
   const uploadText = uploading
@@ -346,80 +556,232 @@ export function Live2DAvatarSettings() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-3 px-3 py-2.5 bg-card border border-border rounded-lg">
-        <div className="flex-1">
-          <Label className="text-xs font-medium">启用 Live2D 形象</Label>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            开启后 AI 浮动按钮换成所选模型；缺少运行库时会降级为 Bot 图标
-          </p>
-        </div>
-        <Switch checked={avatar.enabled} onCheckedChange={handleToggle} disabled={loading} />
-      </div>
+      {/* 启用开关已上移到「AI 形象」总开关（设置页 / 形象工作室顶部），这里只保留模型相关配置 */}
 
-      {/* 内置模型：随应用发布，不需要上传，也不受账号隔离 */}
+      {/* 模型：左上角可搜索下拉，选中即切换（内置 + 我的模型） */}
       <div className="space-y-2 p-3 bg-card border border-border rounded-lg">
         <div className="flex items-center justify-between gap-2">
-          <Label className="text-xs font-medium">内置模型</Label>
-          <span className="text-[11px] text-muted-foreground">所有账号可选</span>
+          <Label className="text-xs font-medium">模型</Label>
+          <span className="text-[11px] text-muted-foreground">
+            {loading ? '加载中…' : `共 ${allModels.length} 个可选`}
+          </span>
         </div>
-        {loading ? (
-          <div className="flex items-center justify-center py-4">
-            <Spinner />
-          </div>
-        ) : builtinModels.length === 0 ? (
-          <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-[11px] leading-relaxed text-muted-foreground">
-            还没有内置模型。把模型文件夹放到 public/live2d/models/ 下，并在 models.json
-            中登记即可。
-          </p>
-        ) : (
-          <div className="space-y-2">
-            {builtinModels.map((model) => {
-              const selected = avatar.modelId === model.id
-              const currentEntry = selected
-                ? model.variants.find((v) => v.entry === avatar.entry)?.entry ?? model.entry
-                : model.entry
-              return (
-                <div
-                  key={model.id}
-                  className={cn(
-                    'flex items-center gap-2 rounded-lg border px-3 py-2',
-                    selected ? 'border-primary/50 bg-primary/5' : 'border-border',
-                  )}
-                >
-                  <Package size={14} className="shrink-0 text-muted-foreground" />
-                  <button
-                    type="button"
-                    className="min-w-0 flex-1 text-left"
-                    onClick={() => handleSelect(model)}
-                  >
-                    <span className="block truncate text-sm">{model.name}</span>
-                    <span className="text-xs text-muted-foreground">
-                      {model.version === 'cubism2' ? 'Cubism 2.1' : 'Cubism 3/4'}
-                      {model.variants.length > 1 ? ` · ${model.variants.length} 套服装` : ''}
-                    </span>
-                  </button>
-                  {model.variants.length > 1 && (
-                    <Select
-                      value={currentEntry}
-                      onValueChange={(entry) => handleSelectVariant(model, entry)}
-                    >
-                      <SelectTrigger className="h-7 w-[120px] shrink-0 text-xs">
-                        <SelectValue placeholder="选择服装" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {model.variants.map((variant) => (
-                          <SelectItem key={variant.entry} value={variant.entry} className="text-xs">
-                            {variant.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  )}
+
+        <div ref={pickerRef} className="relative">
+          <div className="flex w-full items-center gap-2 rounded-lg border border-border bg-background px-2.5 py-2 transition-colors hover:border-primary/40">
+            <button
+              type="button"
+              data-ui-raw=""
+              className="flex min-w-0 flex-1 items-center gap-2 text-left"
+              aria-expanded={pickerOpen}
+              onClick={() => setPickerOpen((open) => !open)}
+            >
+              {currentModel ? (
+                <ModelThumb
+                  key={`${currentModel.id}:${avatar.entry}`}
+                  src={thumbOf(currentModel, avatar.entry)}
+                  name={currentModel.name}
+                />
+              ) : (
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-border bg-muted/40">
+                  <Package size={16} className="text-muted-foreground" />
                 </div>
-              )
-            })}
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm">
+                  {currentModel
+                    ? avatarDisplayName(currentModel.id, currentModel.name, avatar.avatarNames)
+                    : '未选择模型'}
+                </span>
+                <span className="block truncate text-[11px] text-muted-foreground">
+                  {currentModel
+                    ? `${currentModel.version === 'cubism2' ? 'Cubism 2.1' : 'Cubism 3/4'} · ${
+                        isBuiltinModelId(currentModel.id) ? '内置' : formatSize(currentModel.size)
+                      }`
+                    : loading
+                      ? '正在加载模型…'
+                      : '点击从列表里选择'}
+                </span>
+              </span>
+            </button>
+            {/* 服装切换：直接在当前模型这一行换装，不用展开列表 */}
+            {currentModel && currentModel.variants.length > 1 && (
+              <Select
+                value={currentEntry}
+                onValueChange={(entry) => handleSelectVariant(currentModel, entry)}
+              >
+                <SelectTrigger
+                  className="h-7 w-[108px] shrink-0 px-2 text-[11px]"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <SelectValue placeholder="服装" />
+                </SelectTrigger>
+                <SelectContent>
+                  {currentModel.variants.map((variant) => (
+                    <SelectItem key={variant.entry} value={variant.entry} className="text-xs">
+                      {variant.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
+            <button
+              type="button"
+              data-ui-raw=""
+              aria-label={pickerOpen ? '收起模型列表' : '展开模型列表'}
+              className="shrink-0"
+              onClick={() => setPickerOpen((open) => !open)}
+            >
+              <ChevronDown
+                className={cn(
+                  'h-4 w-4 text-muted-foreground transition-transform',
+                  pickerOpen && 'rotate-180',
+                )}
+              />
+            </button>
+          </div>
+
+          {pickerOpen && (
+            <div className="absolute left-0 top-full z-50 mt-1 w-full overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-lg">
+              <div className="border-b border-border p-2">
+                <Input
+                  autoFocus
+                  value={modelQuery}
+                  onChange={(e) => setModelQuery(e.target.value)}
+                  placeholder="搜索模型名称"
+                  className="h-8 text-xs"
+                />
+              </div>
+              <div className="max-h-[300px] overflow-y-auto p-1">
+                {loading ? (
+                  <div className="flex items-center justify-center py-6">
+                    <Spinner />
+                  </div>
+                ) : (
+                  <>
+                    {filteredBuiltin.length > 0 && (
+                      <>
+                        <p className="px-1.5 pb-1 pt-1 text-[11px] text-muted-foreground">
+                          内置模型
+                        </p>
+                        {filteredBuiltin.map((model) => renderModelItem(model, false))}
+                      </>
+                    )}
+                    {uploadEnabled && filteredUploaded.length > 0 && (
+                      <>
+                        <p className="px-1.5 pb-1 pt-2 text-[11px] text-muted-foreground">
+                          我的模型
+                        </p>
+                        {filteredUploaded.map((model) => renderModelItem(model, true))}
+                      </>
+                    )}
+                    {filteredBuiltin.length === 0 &&
+                      (!uploadEnabled || filteredUploaded.length === 0) && (
+                        <p className="px-2 py-6 text-center text-[11px] leading-relaxed text-muted-foreground">
+                          {query
+                            ? '没有匹配的模型'
+                            : builtinModels.length === 0
+                              ? '还没有内置模型。把模型文件夹放到 public/live2d/models/ 下，并在 models.json 中登记即可。'
+                              : '还没有上传模型，可直接拖入 zip 或文件夹上传'}
+                        </p>
+                      )}
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* 上传：拖入 zip / 文件夹即可，按钮也放在这里 */}
+        {uploadEnabled && (
+          <div
+            className={cn(
+              'flex items-center gap-2 rounded-lg border border-dashed px-2.5 py-1.5 transition-colors',
+              dragOver ? 'border-primary bg-primary/10' : 'border-border',
+            )}
+            onDragEnter={(e) => {
+              e.preventDefault()
+              setDragOver(true)
+            }}
+            onDragOver={(e) => {
+              e.preventDefault()
+              setDragOver(true)
+            }}
+            onDragLeave={(e) => {
+              // 只有真正离开整个区域才取消高亮（子元素间移动也会触发 leave）
+              if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
+              setDragOver(false)
+            }}
+            onDrop={(e) => {
+              e.preventDefault()
+              setDragOver(false)
+              void (async () => {
+                try {
+                  const zips = await dataTransferToZips(e.dataTransfer)
+                  if (zips.length === 0) {
+                    toast.error('请拖入 zip 或包含模型的文件夹')
+                    return
+                  }
+                  await uploadBatch(zips)
+                } catch {
+                  toast.error('读取拖入内容失败')
+                }
+              })()
+            }}
+          >
+            <span className="min-w-0 flex-1 truncate text-[11px] text-muted-foreground">
+              {uploading
+                ? uploadProgress
+                  ? `正在上传 ${Math.min(uploadProgress.done + 1, uploadProgress.total)}/${uploadProgress.total}…`
+                  : '正在上传…'
+                : dragOver
+                  ? '松开鼠标即可批量上传'
+                  : '可拖入 zip 或文件夹，或点击右侧按钮上传'}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 shrink-0 text-xs"
+              disabled={uploading}
+              onClick={() => folderInputRef.current?.click()}
+            >
+              <FolderOpen size={12} className="mr-1" />
+              上传文件夹
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-7 shrink-0 text-xs"
+              disabled={uploading}
+              onClick={() => zipInputRef.current?.click()}
+            >
+              {uploading ? <Spinner className="mr-1 h-3 w-3" /> : <Upload size={12} className="mr-1" />}
+              {uploadText}
+            </Button>
+            <input
+              ref={zipInputRef}
+              type="file"
+              multiple
+              accept=".zip,application/zip"
+              className="hidden"
+              onChange={(e) => handleUpload(e.target.files)}
+            />
+            <input
+              ref={folderInputRef}
+              type="file"
+              multiple
+              className="hidden"
+              onChange={(e) => void handleFolderInput(e.target.files)}
+              {...({ webkitdirectory: '' } as Record<string, string>)}
+            />
           </div>
         )}
+
+        <p className="text-[11px] leading-relaxed text-muted-foreground">
+          切换模型后，预览会自动套用该模型保存的尺寸与动作设置
+        </p>
       </div>
 
       {/* 运行库：项目不打包 Core，由部署管理员上传到服务器，全站共享 */}
@@ -517,25 +879,24 @@ export function Live2DAvatarSettings() {
         </p>
       </div>
 
-      {/* 外观参数合并成一张紧凑卡片 */}
+      {/* 外观参数合并成一张紧凑卡片（整体尺寸在工作室的外观卡里统一调整） */}
       <div className="space-y-3 p-3 bg-card border border-border rounded-lg">
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <Label className="text-xs font-medium">整体区域大小</Label>
-            <span className="text-xs tabular-nums text-muted-foreground">{avatar.size}px</span>
-          </div>
-          <input
-            type="range"
-            min={AI_PET_SIZE_MIN}
-            max={AI_PET_SIZE_MAX}
-            step={8}
-            value={avatar.size}
-            onChange={(e) => updatePet({ size: Number(e.target.value) })}
-            className="w-full accent-[hsl(var(--primary))]"
-          />
-        </div>
-
         <div className="grid grid-cols-1 gap-x-5 gap-y-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <Label className="text-xs font-medium">模型大小</Label>
+              <span className="text-xs tabular-nums text-muted-foreground">{avatar.size}px</span>
+            </div>
+            <input
+              type="range"
+              min={AI_PET_SIZE_MIN}
+              max={AI_PET_SIZE_MAX}
+              step={4}
+              value={avatar.size}
+              onChange={(e) => updatePet({ size: Number(e.target.value) })}
+              className="w-full accent-[hsl(var(--primary))]"
+            />
+          </div>
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <Label className="text-xs font-medium">模型缩放</Label>
@@ -600,30 +961,113 @@ export function Live2DAvatarSettings() {
               className="w-full accent-[hsl(var(--primary))]"
             />
           </div>
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <Label className="text-xs font-medium">贴边隐藏比例</Label>
+              <span className="text-xs tabular-nums text-muted-foreground">{avatar.tuckRatio}%</span>
+            </div>
+            <input
+              type="range"
+              min={AI_PET_TUCK_RATIO_MIN}
+              max={AI_PET_TUCK_RATIO_MAX}
+              step={1}
+              value={avatar.tuckRatio}
+              onChange={(e) => updatePet({ tuckRatio: Number(e.target.value) })}
+              className="w-full accent-[hsl(var(--primary))]"
+            />
+          </div>
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <Label className="text-xs font-medium">贴边倾斜角度</Label>
+              <span className="text-xs tabular-nums text-muted-foreground">{avatar.tuckAngle}°</span>
+            </div>
+            <input
+              type="range"
+              min={AI_PET_TUCK_ANGLE_MIN}
+              max={AI_PET_TUCK_ANGLE_MAX}
+              step={1}
+              value={avatar.tuckAngle}
+              onChange={(e) => updatePet({ tuckAngle: Number(e.target.value) })}
+              className="w-full accent-[hsl(var(--primary))]"
+            />
+          </div>
         </div>
 
         <p className="text-[11px] leading-relaxed text-muted-foreground">
-          缩放与长宽比只影响角色本身；上下左右用于校正模型在区域内的位置
+          缩放与长宽比只影响角色本身；上下左右用于校正模型在区域内的位置；固定在角落并贴到屏幕边缘时按「贴边隐藏比例 / 角度」收起
         </p>
       </div>
 
       <div className="space-y-2 p-3 bg-card border border-border rounded-lg">
-        <div className="flex items-center justify-between">
-          <Label className="text-xs font-medium">右键互动文本</Label>
-          <span className="text-xs text-muted-foreground">一行一条</span>
+        <div className="flex items-center justify-between gap-2">
+          <Label className="text-xs font-medium">角色台词</Label>
+          <span className="text-xs text-muted-foreground">一行一条 · 右键互动时随机展示</span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Label className="text-xs text-muted-foreground">语气</Label>
+          <Select
+            value={avatar.voiceTone || NONE_TONE}
+            onValueChange={(v) => updatePet({ voiceTone: v === NONE_TONE ? '' : v })}
+          >
+            <SelectTrigger data-ui-raw="" className="h-8 w-32 rounded-lg border border-border bg-background px-2 text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent className="z-[70]">
+              <SelectItem value={NONE_TONE}>无</SelectItem>
+              {AI_PET_VOICE_TONES.map((tone) => (
+                <SelectItem key={tone} value={tone}>{tone}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <span className="text-[11px] text-muted-foreground">选中后会提供给 AI 生成台词，并动态注入助手对话</span>
         </div>
         <Textarea
-          // 非受控 + 按账号重建：输入时不回写 state，避免光标跳动
-          key={userId ?? 'guest'}
-          defaultValue={avatar.interactionTexts.join('\n')}
+          value={linesText}
           rows={3}
           placeholder={AI_PET_INTERACTION_DEFAULTS.join('\n')}
           onChange={(e) => handleInteractTextChange(e.target.value)}
           className="text-xs"
         />
-        <p className="text-xs text-muted-foreground">
-          右键桌宠时随机展示一条，并播放互动动作；留空则使用默认文本
-        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            value={linePrompt}
+            onChange={(e) => setLinePrompt(e.target.value)}
+            maxLength={300}
+            placeholder="AI 提示词（可选）：补充要求，例如：多提到记账和省钱，句子俏皮一点"
+            className="h-8 min-w-[160px] flex-1 text-xs"
+          />
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-8 shrink-0 text-xs"
+            disabled={generatingLines}
+            title="根据当前形象名称与语气，让 AI 生成 6 句角色台词（需要先在设置中配置 AI 模型）"
+            onClick={() => void handleGenerateLines()}
+          >
+            <Sparkles size={13} className={cn('mr-1', generatingLines && 'animate-pulse')} />
+            {generatingLines ? 'AI 生成中…' : 'AI 生成台词'}
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-8 shrink-0 text-xs"
+            onClick={handleResetLines}
+          >
+            <RotateCcw size={13} className="mr-1" />
+            恢复默认
+          </Button>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-muted-foreground">
+            右键桌宠时随机展示一条，并播放互动动作；留空则使用默认文本
+          </p>
+          <span className="text-[11px] text-muted-foreground">
+            {avatar.interactionTexts.length}/{AI_PET_INTERACTION_MAX_COUNT} 条
+          </span>
+        </div>
+        {lineError && <p className="text-[11px] text-destructive">{lineError}</p>}
       </div>
 
       {error && (
@@ -632,214 +1076,16 @@ export function Live2DAvatarSettings() {
         </Alert>
       )}
 
-      {uploadEnabled && (
-        <div
-          className={cn(
-            'space-y-2 rounded-lg p-3 transition-colors',
-            dragOver && 'bg-primary/5 ring-2 ring-primary/40',
-          )}
-          onDragEnter={(e) => {
-            e.preventDefault()
-            setDragOver(true)
-          }}
-          onDragOver={(e) => {
-            e.preventDefault()
-            setDragOver(true)
-          }}
-          onDragLeave={(e) => {
-            // 只有真正离开整个区域才取消高亮（子元素间移动也会触发 leave）
-            if (e.currentTarget.contains(e.relatedTarget as Node | null)) return
-            setDragOver(false)
-          }}
-          onDrop={(e) => {
-            e.preventDefault()
-            setDragOver(false)
-            void (async () => {
-              try {
-                const zips = await dataTransferToZips(e.dataTransfer)
-                if (zips.length === 0) {
-                  toast.error('请拖入 zip 或包含模型的文件夹')
-                  return
-                }
-                await uploadBatch(zips)
-              } catch {
-                toast.error('读取拖入内容失败')
-              }
-            })()
-          }}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <Label className="min-w-0 truncate text-xs">我的模型（仅当前账号可见）</Label>
-            <div className="flex shrink-0 items-center gap-1.5">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-7 text-xs"
-                disabled={uploading}
-                onClick={() => folderInputRef.current?.click()}
-              >
-                <FolderOpen size={12} className="mr-1" />
-                上传文件夹
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-7 text-xs"
-                disabled={uploading}
-                onClick={() => zipInputRef.current?.click()}
-              >
-                {uploading ? <Spinner className="mr-1 h-3 w-3" /> : <Upload size={12} className="mr-1" />}
-                {uploadText}
-              </Button>
-            </div>
-            <input
-              ref={zipInputRef}
-              type="file"
-              multiple
-              accept=".zip,application/zip"
-              className="hidden"
-              onChange={(e) => handleUpload(e.target.files)}
-            />
-            <input
-              ref={folderInputRef}
-              type="file"
-              multiple
-              className="hidden"
-              onChange={(e) => void handleFolderInput(e.target.files)}
-              {...({ webkitdirectory: '' } as Record<string, string>)}
-            />
-          </div>
-
-          <div
-            className={cn(
-              'rounded-lg border border-dashed px-3 py-2 text-center text-xs',
-              dragOver
-                ? 'border-primary bg-primary/10 text-primary'
-                : 'border-border text-muted-foreground',
-            )}
-          >
-            {uploading
-              ? uploadProgress
-                ? `正在上传 ${Math.min(uploadProgress.done + 1, uploadProgress.total)}/${uploadProgress.total}…`
-                : '正在上传…'
-              : dragOver
-                ? '松开鼠标即可批量上传'
-                : '可一次拖入多个 zip 或文件夹'}
-          </div>
-
-          {uploadedModels.length > 0 && !loading && (
-            <div className="flex items-center justify-between gap-2 px-0.5">
-              <label className="flex cursor-pointer select-none items-center gap-1.5 text-xs text-muted-foreground">
-                <input
-                  type="checkbox"
-                  className="h-3.5 w-3.5 accent-[hsl(var(--primary))]"
-                  checked={allSelected}
-                  disabled={deleting}
-                  onChange={toggleSelectAll}
-                />
-                全选
-              </label>
-              <div className="flex items-center gap-2">
-                {selectedIds.size > 0 && (
-                  <span className="text-xs text-muted-foreground">已选 {selectedIds.size} 个</span>
-                )}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 text-xs text-destructive hover:text-destructive"
-                  disabled={selectedIds.size === 0 || uploading || deleting}
-                  onClick={() => setDeleteTargets(uploadedModels.filter((m) => selectedIds.has(m.id)))}
-                >
-                  <Trash2 size={12} className="mr-1" />
-                  删除所选
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {uploadedModels.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
-              还没有上传模型。上传或拖入包含 .model3.json / .model.json 的 zip 或文件夹即可启用
-            </p>
-          ) : (
-            <div className="space-y-2">
-              {uploadedModels.map((model) => {
-                const selected = avatar.modelId === model.id
-                return (
-                  <div
-                    key={model.id}
-                    className={cn(
-                      'flex items-center gap-3 rounded-lg border px-3 py-2',
-                      selected ? 'border-primary/50 bg-primary/5' : 'border-border',
-                    )}
-                  >
-                    <input
-                      type="checkbox"
-                      className="h-3.5 w-3.5 shrink-0 accent-[hsl(var(--primary))]"
-                      checked={selectedIds.has(model.id)}
-                      disabled={deleting}
-                      onChange={() => toggleSelect(model.id)}
-                      aria-label={`选择 ${model.name}`}
-                    />
-                    <button
-                      type="button"
-                      className="min-w-0 flex-1 text-left"
-                      onClick={() => handleSelect(model)}
-                    >
-                      <span className="block truncate text-sm">{model.name}</span>
-                      <span className="text-xs text-muted-foreground">
-                        {formatSize(model.size)} · {model.version === 'cubism2' ? 'Cubism 2.1' : 'Cubism 3/4'}
-                        {model.variants.length > 1 ? ` · ${model.variants.length} 套服装` : ''}
-                      </span>
-                    </button>
-                    {model.variants.length > 1 && (() => {
-                      const currentEntry = selected
-                        ? model.variants.find((v) => v.entry === avatar.entry)?.entry ?? model.entry
-                        : model.entry
-                      return (
-                        <Select
-                          value={currentEntry}
-                          onValueChange={(entry) => handleSelectVariant(model, entry)}
-                        >
-                          <SelectTrigger className="h-7 w-[120px] shrink-0 text-xs">
-                            <SelectValue placeholder="选择服装" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {model.variants.map((variant) => (
-                              <SelectItem key={variant.entry} value={variant.entry} className="text-xs">
-                                {variant.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      )
-                    })()}
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-7 w-7 text-muted-foreground hover:text-destructive"
-                      disabled={deleting}
-                      onClick={() => setDeleteTargets([model])}
-                      title="删除模型"
-                    >
-                      <Trash2 size={14} />
-                    </Button>
-                  </div>
-                )
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
       <p className="text-xs leading-relaxed text-muted-foreground">
         内置模型来自 Live2D 官方示例或其他已授权素材，使用前请确认对应许可；用户上传的模型需自行确保素材版权。
         Cubism Core 为 Live2D 专有运行时，本项目不打包，由使用者自行提供并遵守 Live2D 协议。
       </p>
+
+      <AvatarRenameDialog
+        target={renameTarget}
+        onClose={() => setRenameTarget(null)}
+        onSave={handleRenameSave}
+      />
 
       <Dialog
         open={!!deleteTargets}
@@ -849,18 +1095,11 @@ export function Live2DAvatarSettings() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{deleteTargets && deleteTargets.length > 1 ? '批量删除模型' : '删除模型'}</DialogTitle>
+            <DialogTitle>删除模型</DialogTitle>
             <DialogDescription>
-              {deleteTargets && deleteTargets.length > 1
-                ? `确定删除选中的 ${deleteTargets.length} 个模型吗？该操作不可恢复。`
-                : `确定删除模型「${deleteTargets?.[0]?.name ?? ''}」吗？该操作不可恢复。`}
+              确定删除模型「{deleteTargets?.[0]?.name ?? ''}」吗？该操作不可恢复。
             </DialogDescription>
           </DialogHeader>
-          {deleteTargets && deleteTargets.length > 1 && (
-            <p className="max-h-24 overflow-y-auto break-all text-xs text-muted-foreground">
-              {deleteTargets.map((m) => m.name).join('、')}
-            </p>
-          )}
           <DialogFooter>
             <Button variant="outline" disabled={deleting} onClick={() => setDeleteTargets(null)}>
               取消

@@ -30,7 +30,9 @@ import { Sidebar, SidebarSwipeArea } from '@/components/chrome/Sidebar';
 import { LedgerModal } from '@/components/chrome/LedgerModal';
 import { RecordModal } from '@/components/chrome/RecordModal';
 import { AIAssistantModal } from '@/components/chrome/AIAssistantModal';
+import { AiPetDock } from '@/components/chrome/AiPetDock';
 import { ToastHost } from '@/components/chrome/Toast';
+import { recordTouchPoint } from '@/lib/last-touch';
 
 // native splash 保持到字体就绪(自定义开屏首帧渲染后由下方 hideAsync 隐藏),避免闪现空白页
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -50,6 +52,8 @@ function RootNavigator() {
           <Stack.Screen name="(tabs)" />
         </Stack.Protected>
         <Stack.Screen name="server" options={{ presentation: 'modal' }} />
+        {/* 形象工作室：形象类型/市场/参数/动作试播（与 Web 端同名页面能力一致） */}
+        <Stack.Screen name="avatar-studio" options={{ presentation: 'modal' }} />
       </Stack>
     </>
   );
@@ -90,7 +94,13 @@ export default function RootLayout() {
               <RecordsProvider>
                 {/* 页面任意位置右滑拉出抽屉(不遮挡页面点击);抽屉内左滑关闭 */}
                 <SidebarSwipeArea>
-                  <View style={{ flex: 1 }}>
+                  <View
+                    style={{ flex: 1 }}
+                    onTouchStart={(e) => {
+                      const touch = e.nativeEvent.changedTouches[0] ?? e.nativeEvent.touches[0];
+                      if (touch) recordTouchPoint(touch.pageX, touch.pageY);
+                    }}
+                  >
                     <RootNavigator />
                   </View>
                 </SidebarSwipeArea>
@@ -99,6 +109,8 @@ export default function RootLayout() {
                 <LedgerModal />
                 <RecordModal />
                 <AIAssistantModal />
+                {/* 常驻 AI 桌宠(可拖动/贴边收起,点开全屏助手):挂在布局层,切页不重建模型 */}
+                <AiPetDock />
                 {/* 分享意图桥接:分享图片 → 上传 → 预置待发附件 → 打开 AI 助手 */}
                 <ShareIntakeBridge />
                 {/* 短信自动记账桥接:进入前台时静默入账(默认关闭,开关在 设置 → 记账 → 短信记账) */}

@@ -6,7 +6,6 @@ import { ImagePlus, X } from 'lucide-react-native';
 import { useTheme, haptics, alpha } from '@/theme';
 import { useAppearProgress } from '@/components/ui/useAppearAnimation';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useSheetHeight } from '@/hooks/useSheetHeight';
 import { Text } from '@/components/ui/Text';
 import { TextureSurface } from '@/components/ui/TextureSurface';
 import { Button } from '@/components/ui/Button';
@@ -16,6 +15,9 @@ import { TagPicker } from '@/components/ui/TagPicker';
 import { ImageLightbox, isImageUrl } from '@/components/ui/AttachmentViewer';
 import { showToast } from '@/components/chrome/Toast';
 import { AIAssistant } from '@/components/chat/AIAssistant';
+import { Live2DPet } from '@/components/chat/Live2DPet';
+import { useLive2DAvatar } from '@/hooks/useLive2DAvatar';
+import { useChatStore } from '@/stores/chat';
 import { useUIShell, notifyPageRefresh } from './chrome';
 import { useAIAvailability } from '@/hooks/useAIAvailability';
 import { useRecords } from '@/stores/records';
@@ -44,8 +46,12 @@ export function RecordModal() {
   const { addRecord, updateRecord, accounts: allAccounts, categories: allCategories } = useRecords();
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
-  // 固定外部高度;键盘弹出时整体缩到键盘上方
-  const sheetH = useSheetHeight(0.84);
+  const live2dPet = useLive2DAvatar();
+  // 对话已经开始(有真实消息)时,桌宠从欢迎区挪到弹窗左上角标题位
+  const hasConversation = useChatStore((s) => {
+    const data = s.currentSessionId ? s.sessionCache[s.currentSessionId] : null;
+    return !!data?.allMessages?.some((m) => m.id !== 'greeting');
+  });
 
   // Android 返回键关闭(Modal 替换为主 window 覆盖层后,需自行拦截返回键)
   useEffect(() => {
@@ -60,6 +66,9 @@ export function RecordModal() {
 
   // 模式记忆:关闭时是 AI → 下次打开(含重启)仍是 AI;编辑流水强制手动
   const [mode, setMode] = useState<Mode>('manual');
+  /** AI 聊天模式:去掉「记一笔」标题,左上角改由桌宠占据 */
+  const aiChatMode = mode === 'ai' && ai.ready && !editingRecord;
+  const showHeaderPet = aiChatMode && hasConversation && live2dPet.active;
   useEffect(() => {
     AsyncStorage.getItem('homibook.recordmodal.mode').then((v) => {
       if (v === 'manual' || v === 'ai') setMode(v);
@@ -295,9 +304,8 @@ export function RecordModal() {
           style={[
             {
               backgroundColor: colors.card,
-              borderTopLeftRadius: 24,
-              borderTopRightRadius: 24,
-              height: sheetH,
+              // flex 撑满覆盖层:不依赖屏幕高度计算,状态栏区域也能铺满
+              flex: 1,
               overflow: 'hidden',
               borderWidth: textured ? 1 : 0,
               borderColor: textured ? alpha(colors.primary, 0.35) : 'transparent',
@@ -306,13 +314,29 @@ export function RecordModal() {
           ]}
         >
           <TextureSurface
-            style={{ flex: 1, paddingHorizontal: 20, paddingTop: 14, paddingBottom: Math.max(insets.bottom, 18) }}
+            style={{
+              flex: 1,
+              paddingHorizontal: 20,
+              // 全屏:自行避让状态栏
+              paddingTop: insets.top + 14,
+              paddingBottom: Math.max(insets.bottom, 18),
+            }}
           >
           {/* 弹窗内容容器:占满固定高度,表单滚动、保存按钮常驻底部 */}
           <View style={{ flex: 1 }}>
-          {/* 标题行 + 模式切换(编辑模式隐藏) */}
+          {/* 标题行 + 模式切换(编辑模式隐藏)
+              AI 聊天模式下不显示「记一笔」,该位置留给左上角的桌宠 */}
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-            <Text style={{ fontSize: 18, fontWeight: '700' }}>{editingRecord ? '编辑流水' : '记一笔'}</Text>
+            {aiChatMode ? (
+              // 标题位改由桌宠占据;还没开始对话时留空,模型在欢迎区展示
+              showHeaderPet ? (
+                <Live2DPet state={live2dPet} size={88} />
+              ) : (
+                <View style={{ width: 40, height: 30 }} />
+              )
+            ) : (
+              <Text style={{ fontSize: 18, fontWeight: '700' }}>{editingRecord ? '编辑流水' : '记一笔'}</Text>
+            )}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               {/* AI 不可用(未启用/未配置)时不显示模式切换 —— 只留手动,避免点进去用不了 */}
               {!editingRecord && ai.ready && (
@@ -500,7 +524,8 @@ export function RecordModal() {
             /* AI 模式:内嵌完整 AI 财务助手(流式/会话抽屉/工具卡,与全局弹窗共用组件) */
             recordOpen && mode === 'ai' && (
               <View style={{ flex: 1, paddingTop: 2 }}>
-                <AIAssistant />
+                {/* 桌宠由弹窗标题位统一渲染，避免聊天组件内再出一个 */}
+                <AIAssistant hideChatPet />
               </View>
             )
           )}

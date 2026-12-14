@@ -324,6 +324,10 @@ export interface InjectedState {
   bookName: string | null
   /** 已注入的回复语言(改设置时重新注入) */
   language: string | null
+  /** 已注入的助手名称(助手个性化名称或形象名称；改设置时重新注入) */
+  assistantName: string | null
+  /** 已注入的桌宠语气(改语气设置时重新注入) */
+  petTone: string | null
   /** 已注入的工具清单指纹(用户改工具开关时重新注入;运行时开关不进这里,避免每轮变化) */
   toolsKey: string | null
 }
@@ -349,6 +353,10 @@ export interface InjectInput {
   bookName: string
   /** 回复语言(首轮注入,改设置才重新注入) */
   language: string
+  /** 助手名称（助手个性化名称优先，为空时用形象名称；空串表示不追加） */
+  assistantName?: string
+  /** 桌宠语气（首轮注入，改语气设置才重新注入；空串表示不指定） */
+  petTone?: string
   /** 首轮注入用的完整工具清单(按分类,建立「能力地图」) */
   toolsText: string
   /** 当前可用工具名:与上次比较得出「已禁用/已恢复」差量 */
@@ -369,7 +377,7 @@ export interface InjectPlan {
 
 const EMPTY_STATE: InjectedState = {
   date: null, memoryIds: [], skills: [],
-  bookId: null, bookName: null, language: null, toolsKey: null,
+  bookId: null, bookName: null, language: null, assistantName: null, petTone: null, toolsKey: null,
 }
 
 /** 解析会话上记录的注入指纹(损坏或缺失时按「什么都没注入过」处理) */
@@ -385,6 +393,8 @@ export function parseInjectedState(raw: string | null | undefined): InjectedStat
       bookId: typeof parsed.bookId === 'string' ? parsed.bookId : null,
       bookName: typeof parsed.bookName === 'string' ? parsed.bookName : null,
       language: typeof parsed.language === 'string' ? parsed.language : null,
+      assistantName: typeof parsed.assistantName === 'string' ? parsed.assistantName : null,
+      petTone: typeof parsed.petTone === 'string' ? parsed.petTone : null,
       toolsKey: typeof parsed.toolsKey === 'string' ? parsed.toolsKey : null,
     }
   } catch {
@@ -409,6 +419,8 @@ export function planInjection(state: InjectedState, input: InjectInput): InjectP
     bookId: state.bookId,
     bookName: state.bookName,
     language: state.language,
+    assistantName: state.assistantName,
+    petTone: state.petTone,
     toolsKey: state.toolsKey,
   }
 
@@ -447,6 +459,28 @@ export function planInjection(state: InjectedState, input: InjectInput): InjectP
   if (state.language !== input.language) {
     sections.push(input.language === 'en' ? 'Reply in English.' : '使用中文回复。')
     nextState.language = input.language
+  }
+
+  // 5a. 助手名称:助手个性化名称优先、为空时用形象名称；都没有时不追加
+  const nextAssistantName = input.assistantName?.trim() || null
+  if ((state.assistantName ?? null) !== nextAssistantName) {
+    if (nextAssistantName) {
+      sections.push(`你的名称是「${nextAssistantName}」，请以这个身份与用户交流。`)
+    } else if (state.assistantName) {
+      sections.push('助手名称恢复为默认名称「AI 助手」。')
+    }
+    nextState.assistantName = nextAssistantName
+  }
+
+  // 5b. 桌宠语气:首轮注入,改语气设置才重新注入;变更只追加到尾部,不破坏系统提示词缓存
+  const nextPetTone = input.petTone?.trim() || null
+  if ((state.petTone ?? null) !== nextPetTone) {
+    if (nextPetTone) {
+      sections.push(`回复语气：${nextPetTone}。请让回答的语气自然体现这种风格，但不要刻意提及这是设定。`)
+    } else if (state.petTone) {
+      sections.push('回复语气：恢复自然默认语气。')
+    }
+    nextState.petTone = nextPetTone
   }
 
   // 6. 工具清单:首轮给一次完整清单,之后只注入差量。

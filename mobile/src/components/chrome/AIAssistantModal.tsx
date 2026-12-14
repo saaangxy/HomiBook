@@ -4,19 +4,18 @@ import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useTheme, alpha } from '@/theme';
 import { TextureSurface } from '@/components/ui/TextureSurface';
 import { AIAssistant } from '@/components/chat/AIAssistant';
-import { useSheetHeight } from '@/hooks/useSheetHeight';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUIShell } from './chrome';
 import { useAppearProgress } from '@/components/ui/useAppearAnimation';
 
-// AI 财务助手全局弹窗:固定高度底部 sheet(键盘弹出时整体压缩到键盘上方),内嵌完整聊天组件。
+// AI 财务助手全局弹窗:全屏覆盖层(键盘弹出时整体压缩到键盘上方),内嵌完整聊天组件。
 // 使用主 window 覆盖层而非 RN Modal:Android 上 Modal 的独立 Dialog 窗口在
 // edge-to-edge 全屏设备上高度会被截断(底部缝隙)且部分环境闪退。
 export function AIAssistantModal() {
   const { colors, palette } = useTheme();
   const textured = palette.decor.cardImage != null;
   const { aiOpen, closeAI } = useUIShell();
-  // 固定高度底部 sheet,键盘弹出时压缩到键盘上方
-  const sheetH = useSheetHeight(0.92);
+  const insets = useSafeAreaInsets();
 
   // Android 返回键关闭(覆盖层需自行拦截返回键)
   useEffect(() => {
@@ -50,9 +49,8 @@ export function AIAssistantModal() {
           style={[
             {
               backgroundColor: colors.card,
-              borderTopLeftRadius: 24,
-              borderTopRightRadius: 24,
-              height: sheetH,
+              // flex 撑满覆盖层:不依赖屏幕高度计算,状态栏区域也能铺满
+              flex: 1,
               overflow: 'hidden',
               borderWidth: textured ? 1 : 0,
               borderColor: textured ? alpha(colors.primary, 0.35) : 'transparent',
@@ -60,14 +58,11 @@ export function AIAssistantModal() {
             sheetAnim,
           ]}
         >
-          <TextureSurface style={{ flex: 1 }} imageStyle={{ borderTopLeftRadius: 24, borderTopRightRadius: 24 }}>
-          {/* 把手 */}
-          <View style={{ alignItems: 'center', paddingTop: 10 }}>
-            <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: colors.muted }} />
-          </View>
+          <TextureSurface style={{ flex: 1 }}>
           {/* 聊天主体(条件挂载,避免与记一笔 AI 模式双实例常驻;标题/关闭由内嵌组件工具行提供)
-              shareIntake:全局弹窗独占消费系统分享带入的待发附件 */}
-          <View style={{ flex: 1, paddingTop: 6 }}>
+              shareIntake:全局弹窗独占消费系统分享带入的待发附件
+              全屏时自行避让状态栏 */}
+          <View style={{ flex: 1, paddingTop: insets.top + 6 }}>
             <AIAssistant onClose={closeAI} shareIntake />
           </View>
           </TextureSurface>

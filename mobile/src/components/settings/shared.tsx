@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Pressable, TextInput, View } from 'react-native';
+import { useRef, useState, type ReactNode } from 'react';
+import { KeyboardAvoidingView, Modal, PanResponder, Pressable, TextInput, View } from 'react-native';
 import { Check, ChevronDown, ChevronRight } from 'lucide-react-native';
 import { useTheme, alpha, glassCardStyle } from '@/theme';
 import { Text } from '@/components/ui/Text';
@@ -135,9 +135,11 @@ export function useInputStyle() {
   } as const;
 }
 
-export function LabeledInput({ label, desc, value, onChangeText, placeholder, keyboardType, secure, error }: {
+export function LabeledInput({ label, desc, value, onChangeText, placeholder, keyboardType, secure, error, multiline }: {
   label: string; desc?: string; value: string; onChangeText: (v: string) => void;
   placeholder?: string; keyboardType?: 'default' | 'numeric' | 'decimal-pad'; secure?: boolean; error?: string;
+  /** 多行文本（招呼语 / 快捷短语 / 提示词等） */
+  multiline?: boolean;
 }) {
   const style = useInputStyle();
   const { colors } = useTheme();
@@ -152,9 +154,78 @@ export function LabeledInput({ label, desc, value, onChangeText, placeholder, ke
         placeholderTextColor={colors.mutedForeground}
         keyboardType={keyboardType}
         secureTextEntry={secure}
-        style={style}
+        multiline={multiline}
+        style={multiline ? [style, { minHeight: 76, textAlignVertical: 'top' }] : style}
       />
       {error ? <Text style={{ fontSize: 11.5, color: colors.expense }}>{error}</Text> : null}
+    </View>
+  );
+}
+
+/**
+ * 拖动条（对应 Web 端的 range 输入）。
+ * 纯 JS 实现，不引原生 Slider 依赖：拇指用 pointerEvents="none"，
+ * 手势统一由轨道响应，locationX 就是相对轨道的横坐标。
+ */
+export function Slider({ label, value, min, max, step = 1, onChange, format }: {
+  label: string; value: number; min: number; max: number; step?: number;
+  onChange: (v: number) => void; format?: (v: number) => string;
+}) {
+  const { colors } = useTheme();
+  const [width, setWidth] = useState(0);
+  // PanResponder 只创建一次，范围与回调走 ref，避免拖动手势被重建打断
+  const latest = useRef({ min, max, step, onChange, width: 0 });
+  latest.current.min = min;
+  latest.current.max = max;
+  latest.current.step = step;
+  latest.current.onChange = onChange;
+
+  const apply = (x: number) => {
+    const { min: lo, max: hi, step: st, width: w, onChange: cb } = latest.current;
+    if (!w) return;
+    const ratio = Math.min(1, Math.max(0, x / w));
+    const stepped = Math.round((lo + ratio * (hi - lo)) / st) * st;
+    cb(Math.min(hi, Math.max(lo, stepped)));
+  };
+
+  const responder = useRef(
+    PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: (e) => apply(e.nativeEvent.locationX),
+      onPanResponderMove: (e) => apply(e.nativeEvent.locationX),
+      onPanResponderTerminationRequest: () => false,
+    }),
+  ).current;
+
+  const ratio = max > min ? Math.min(1, Math.max(0, (value - min) / (max - min))) : 0;
+  const text = format ? format(value) : String(value);
+
+  return (
+    <View style={{ gap: 4 }}>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Text variant="muted" style={{ fontSize: 11.5 }}>{label}</Text>
+        <Text style={{ fontSize: 11.5, color: colors.foreground, fontVariant: ['tabular-nums'] }}>{text}</Text>
+      </View>
+      <View
+        {...responder.panHandlers}
+        onLayout={(e) => {
+          const w = e.nativeEvent.layout.width;
+          latest.current.width = w;
+          setWidth(w);
+        }}
+        style={{ height: 30, justifyContent: 'center' }}
+      >
+        <View style={{ height: 4, borderRadius: 2, backgroundColor: colors.border }} />
+        <View style={{ position: 'absolute', left: 0, height: 4, borderRadius: 2, width: ratio * width, backgroundColor: colors.primary }} />
+        <View
+          pointerEvents="none"
+          style={{
+            position: 'absolute', left: Math.max(0, ratio * width - 9), width: 18, height: 18, borderRadius: 9,
+            backgroundColor: colors.primary, borderWidth: 2, borderColor: colors.card,
+          }}
+        />
+      </View>
     </View>
   );
 }

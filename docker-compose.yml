@@ -20,6 +20,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:-homibook-secret-key-change-in-production}
       # Live2D 用户模型上传：默认关闭，需自行取得 Expandable Application 许可后再开启
       LIVE2D_UPLOAD_ENABLED: ${LIVE2D_UPLOAD_ENABLED:-false}
+      # 每个账号最多可上传/保存的 AI 形象数量（Live2D + 桌宠共用，默认 100）
+      MAX_AVATAR_PROFILES: ${MAX_AVATAR_PROFILES:-100}
     volumes:
       - homibook-data:/app/data
       - homibook-uploads:/app/uploads

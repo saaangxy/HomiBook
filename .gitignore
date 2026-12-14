@@ -26,3 +26,4 @@
 /backend/backups/
 /.trae-html-share-packages/
 /frontend/.env
+/agentdoc/

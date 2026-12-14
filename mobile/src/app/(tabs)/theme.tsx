@@ -100,7 +100,7 @@ export default function ThemeScreen() {
   const systemActive = themeId === 'system';
 
   return (
-    <Screen scroll>
+    <Screen scroll tabInset>
       <View className="px-5 pt-4">
         {/* 返回 + 标题 */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 16 }}>

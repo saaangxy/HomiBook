@@ -11,6 +11,7 @@ import { useTheme, motion, alpha, haptics, SidebarDecor, glassSurfaceColor } fro
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '@/components/ui/Text';
 import { TextureSurface } from '@/components/ui/TextureSurface';
+import { CandyRibbon } from '@/components/ui/CandyRibbon';
 import { useAuth } from '@/stores/auth';
 import { useUIShell } from './chrome';
 
@@ -228,6 +229,8 @@ export function Sidebar() {
               )}
             </View>
           </View>
+          {/* 糖果主题：抽屉底边彩虹丝带 */}
+          <CandyRibbon style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }} />
         </TextureSurface>
       </Animated.View>
         </View>

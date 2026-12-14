@@ -5,6 +5,7 @@ import { Plus, Trash2, KeyRound, UserCheck, Power, PowerOff } from 'lucide-react
 import { useTheme, alpha } from '@/theme';
 import { useAuth } from '@/stores/auth';
 import { Screen } from '@/components/Screen';
+import { useTabBarInset } from '@/hooks/useTabBarInset';
 import { Card } from '@/components/ui/Card';
 import { Text } from '@/components/ui/Text';
 import { FadeInView } from '@/components/FadeInView';
@@ -19,6 +20,7 @@ const ROLE_LABEL: Record<UserRole, string> = { ADMIN: '管理员', USER: '成员
 // 用户管理:用户卡片(操作按钮直接置于列表卡,对齐账本管理) + 创建 + 改密弹层
 // 权限对齐 web:菜单入口仅 admin 可见,页面级亦有守卫(非 admin 深链进入显示无权访问)
 export default function UsersScreen() {
+  const tabBarInset = useTabBarInset();
   const { colors } = useTheme();
   const { username, user } = useAuth();
   const router = useRouter();
@@ -171,7 +173,7 @@ export default function UsersScreen() {
           </Pressable>
         </View>
 
-        <ScrollView contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />}>
+        <ScrollView contentContainerStyle={{ paddingBottom: 40 + tabBarInset }} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />}>
           {loading ? (
             <LoadingState />
           ) : users.map((u, i) => {

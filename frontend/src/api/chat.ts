@@ -98,6 +98,8 @@ export interface AssistantProfile {
   promptInjection: string
   /** 自定义打招呼文本，支持 {name} 占位；留空使用默认欢迎语 */
   greeting: string
+  /** 新对话页展示的快捷短语（移动端读取；Web 端只负责配置） */
+  quickPrompts: string[]
 }
 
 export async function fetchAssistantProfile() {

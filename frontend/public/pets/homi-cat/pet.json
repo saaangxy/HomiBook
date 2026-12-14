@@ -1,0 +1,13 @@
+{
+  "id": "homi-cat",
+  "displayName": "记账猫",
+  "description": "HomiBook 内置的桌宠形象示例：待机、思考、奔跑、打招呼都有独立动作。",
+  "spritesheetPath": "spritesheet.png",
+  "spriteVersionNumber": 1,
+  "author": "HomiBook",
+  "tags": [
+    "cat",
+    "builtin",
+    "pixel"
+  ]
+}

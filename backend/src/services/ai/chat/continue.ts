@@ -40,11 +40,9 @@ export async function continueWithLLM(opts: {
   const apiKey = activeConfig?.apiKey || ''
   const baseURL = activeConfig?.baseURL || (await loadBaseURL(provider))
 
-  // 系统提示词是纯静态常量:账本/语言/工具清单等动态内容由注入消息承载(续写场景不重复注入)
-  // 助手名称是唯一的用户级变量；改名后续写会使用新名称（并让该会话前缀缓存失效）
+  // 系统提示词是纯静态常量:账本/语言/工具清单/助手名称/桌宠语气等动态内容由注入消息承载(续写场景不重复注入)
   const assistantProfile = await getAssistantProfile(userId)
   const systemPrompt = buildSystemPrompt({
-    assistantName: assistantProfile.name,
     userAddress: assistantProfile.userAddress,
     promptInjection: assistantProfile.promptInjection,
   })

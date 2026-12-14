@@ -1,7 +1,7 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { Linking, Pressable, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Linking, Pressable, ScrollView, View } from 'react-native';
 import Constants from 'expo-constants';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Bot, ChevronDown, ChevronRight, CircleUserRound, ExternalLink, LogOut, MessageSquareText, Palette, RefreshCw, Server, ServerCog, Smartphone, User } from 'lucide-react-native';
 import { useTheme, alpha, haptics } from '@/theme';
 import { useAuth } from '@/stores/auth';
@@ -22,24 +22,8 @@ function GroupTitle({ title }: { title: string }) {
   );
 }
 
-function Row({ icon, label, right, onPress, last }: {
-  icon: React.ReactNode; label: string; right?: React.ReactNode; onPress?: () => void; last?: boolean;
-}) {
-  const { colors } = useTheme();
-  return (
-    <Pressable onPress={onPress} className="flex-row items-center gap-3 px-5 py-4" style={!last ? { borderBottomWidth: 1, borderBottomColor: colors.hairline } : null}>
-      <View style={{ width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.muted }}>
-        {icon}
-      </View>
-      <Text style={{ fontSize: 15, flex: 1, fontWeight: '500' }}>{label}</Text>
-      {right ?? <ChevronRight size={17} color={colors.mutedForeground} />}
-    </Pressable>
-  );
-}
-
-// ── 关于(App 风格信息行,并入 App 卡片) ──
-function useAboutRows() {
-  const { colors } = useTheme();
+// ── 关于（版本信息 + 图标格） ──
+function useAboutInfo() {
   const [serverVersion, setServerVersion] = useState('');
   useEffect(() => { fetchAppVersion().then(setServerVersion); }, []);
   const appVersion = Constants.expoConfig?.version ?? '';
@@ -66,44 +50,7 @@ function useAboutRows() {
     }
   }, [checking]);
 
-  const rows: { icon: React.ReactNode; label: string; right: React.ReactNode; onPress?: () => void }[] = [
-    { icon: <Smartphone size={15} color={colors.primary} />, label: 'App 版本', right: <Text variant="muted" style={{ fontSize: 13 }}>{appVersion ? `v${appVersion}` : '—'}</Text> },
-    { icon: <Server size={15} color={colors.primary} />, label: '服务端版本', right: <Text variant="muted" style={{ fontSize: 13 }}>{serverVersion ? `v${serverVersion}` : '—'}</Text> },
-
-    // 最新版本:点「检查更新」后出现,紧跟在版本行下方;有新版本时整行可点,直达 Release 页
-    ...(release?.latest
-      ? [{
-        icon: <RefreshCw size={15} color={colors.primary} />,
-        label: '最新版本',
-        right: (
-          <Text style={{ fontSize: 13, fontWeight: release.hasUpdate ? '600' : '400', color: release.hasUpdate ? colors.primary : colors.mutedForeground }}>
-            {release.hasUpdate ? `v${release.latest} · 有新版本` : `v${release.latest} · 已是最新`}
-          </Text>
-        ),
-        onPress: release.hasUpdate
-          ? () => { Linking.openURL(release.releaseUrl ?? 'https://github.com/saaangxy/HomiBook/releases').catch(() => {}); }
-          : undefined,
-      }]
-      : []),
-
-    {
-      icon: <RefreshCw size={15} color={colors.primary} />, label: '检查更新',
-      right: checking
-        ? <Text variant="muted" style={{ fontSize: 13 }}>检查中…</Text>
-        : checkError
-          ? <Text style={{ fontSize: 13, color: colors.destructive }}>{checkError}</Text>
-          : <Text variant="muted" style={{ fontSize: 13 }}>{release ? '点击重新检查' : '点击检查'}</Text>,
-      onPress: checkUpdate,
-    },
-
-    { icon: <User size={15} color={colors.primary} />, label: '开发者', right: <Text variant="muted" style={{ fontSize: 13 }}>saaangxy</Text> },
-    {
-      icon: <ExternalLink size={15} color={colors.primary} />, label: 'GitHub 仓库',
-      right: <Text variant="muted" style={{ fontSize: 13 }}>saaangxy/HomiBook</Text>,
-      onPress: () => Linking.openURL('https://github.com/saaangxy/HomiBook').catch(() => {}),
-    },
-  ];
-  return rows;
+  return { appVersion, serverVersion, release, checking, checkError, checkUpdate };
 }
 
 // 设置页(App 本身;服务端管理拆分至 server-settings 页面)
@@ -113,9 +60,23 @@ export default function SettingsScreen() {
   const router = useRouter();
   const isAdmin = user?.role === 'ADMIN';
   const themeName = themeId === 'system' ? '跟随系统' : palette.name;
-  const aboutRows = useAboutRows();
+  const about = useAboutInfo();
   // AI 助手默认折叠收起,点头部展开(展开时才挂载并拉取配置)
   const [aiOpen, setAiOpen] = useState(false);
+  /** 从聊天窗口设置入口带 section=ai-assistant 跳转：展开并滚动到 AI 助手配置 */
+  const params = useLocalSearchParams<{ section?: string }>();
+  const sectionParam = Array.isArray(params.section) ? params.section[0] : params.section;
+  const scrollRef = useRef<ScrollView>(null);
+  const aiSectionYRef = useRef(0);
+  useEffect(() => {
+    if (sectionParam !== 'ai-assistant') return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setAiOpen(true);
+    const timers = [120, 360].map((ms) => setTimeout(() => {
+      scrollRef.current?.scrollTo({ y: Math.max(0, aiSectionYRef.current - 12), animated: true });
+    }, ms));
+    return () => timers.forEach((timer) => clearTimeout(timer));
+  }, [sectionParam]);
 
   return (
     /*
@@ -124,10 +85,10 @@ export default function SettingsScreen() {
       会随内容撑高、弹窗跑到屏幕外(见 ConfirmSheet.tsx 顶部说明)。
     */
     <ConfirmProvider>
-    <Screen scroll>
+    <Screen scroll tabInset scrollRef={scrollRef}>
       {/* key 绑定解析主题:主题切换时整页重挂载,确保卡片样式必然跟随(规避冻结后样式残留) */}
       <View key={resolvedId} className="px-5 pt-4">
-        <Text style={{ fontSize: 20, fontWeight: '700', marginBottom: 16 }}>设置</Text>
+        <Text style={{ fontSize: 26, fontWeight: '800', marginBottom: 18 }}>设置</Text>
 
         {/* 用户(点击进入个人信息:昵称/密码修改) */}
         <FadeInView>
@@ -143,78 +104,100 @@ export default function SettingsScreen() {
           </Card>
         </FadeInView>
 
-        {/* ══ App ══ */}
-        <GroupTitle title="App" />
+        {/* ══ 常用入口（Bento：大卡 + 右列两张小卡） ══ */}
         <FadeInView index={1}>
-          <Card className="px-0 py-2 mb-2 overflow-hidden">
-            <Row
-              icon={<Server size={16} color={colors.foreground} />}
-              label="服务器切换"
-              right={<Text variant="muted" style={{ fontSize: 12 }}>{currentServer?.name ?? '未连接'}</Text>}
-              onPress={() => router.push('/server')}
-            />
-            <Row
-              icon={<Palette size={16} color={colors.primary} />}
-              label="外观主题"
-              right={<Text variant="muted" style={{ fontSize: 12 }}>{themeName}</Text>}
-              onPress={() => router.push('/theme')}
-              last
-            />
-          </Card>
-        </FadeInView>
+          <View style={{ flexDirection: 'row', gap: 12, marginBottom: 12 }}>
+            {/* 大卡：外观主题（使用频率最高） */}
+            <Card
+              style={{ flex: 1.15, minHeight: 148, padding: 16, justifyContent: 'space-between' }}
+              onPress={() => { haptics.tap(); router.push('/theme'); }}
+            >
+              <View style={{ width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.primary, 0.14) }}>
+                <Palette size={19} color={colors.primary} />
+              </View>
+              <View style={{ gap: 3 }}>
+                <Text style={{ fontSize: 16, fontWeight: '600' }}>外观主题</Text>
+                <Text variant="muted" style={{ fontSize: 11.5 }} numberOfLines={1}>{themeName}</Text>
+              </View>
+            </Card>
 
-        {/* ══ 记账(仅 Android:短信/通知记账的权限与说明) ══ */}
-        <GroupTitle title="记账" />
-        <FadeInView index={2}>
-          <Card className="px-0 py-2 mb-2 overflow-hidden">
-            <Row
-              icon={<MessageSquareText size={16} color={colors.primary} />}
-              label="短信 / 通知记账"
-              right={<Text variant="muted" style={{ fontSize: 12 }}>仅 Android</Text>}
-              onPress={() => router.push('/sms-settings')}
-              last
-            />
-          </Card>
+            {/* 右列：服务器切换 / 短信记账 */}
+            <View style={{ flex: 1, gap: 12 }}>
+              <Card
+                style={{ flex: 1, padding: 14, justifyContent: 'center' }}
+                onPress={() => { haptics.tap(); router.push('/server'); }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <View style={{ width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.primary, 0.14) }}>
+                    <Server size={16} color={colors.primary} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 14, fontWeight: '600' }}>服务器</Text>
+                    <Text variant="muted" style={{ fontSize: 11 }} numberOfLines={1}>{currentServer?.name ?? '未连接'}</Text>
+                  </View>
+                </View>
+              </Card>
+              <Card
+                style={{ flex: 1, padding: 14, justifyContent: 'center' }}
+                onPress={() => { haptics.tap(); router.push('/sms-settings'); }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <View style={{ width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.primary, 0.14) }}>
+                    <MessageSquareText size={16} color={colors.primary} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 14, fontWeight: '600' }}>短信记账</Text>
+                    <Text variant="muted" style={{ fontSize: 11 }}>仅 Android</Text>
+                  </View>
+                </View>
+              </Card>
+            </View>
+          </View>
         </FadeInView>
 
         {/* ══ AI 助手(所有用户可见:每人独立配置自己的模型/Key 与启用开关;服务端级项仅管理员可见) ══ */}
-        <GroupTitle title="AI 助手" />
-        <FadeInView index={3}>
-          <Card className="px-5 py-4 mb-2">
-            <Pressable
-              onPress={() => {
-                setAiOpen((v) => !v);
-                haptics.tap();
-              }}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}
-            >
-              <View style={{ width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.primary, 0.12) }}>
-                <Bot size={16} color={colors.primary} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 15, fontWeight: '500' }}>AI 助手配置</Text>
-                <Text variant="muted" style={{ fontSize: 11.5, marginTop: 1 }}>启用开关、模型与 API Key 配置</Text>
-              </View>
-              {aiOpen ? <ChevronDown size={16} color={colors.mutedForeground} /> : <ChevronRight size={16} color={colors.mutedForeground} />}
-            </Pressable>
-            {/* 展开时才挂载,配置随展开懒加载 */}
-            {aiOpen && <View style={{ marginTop: 12 }}><AIAssistantSettings /></View>}
-          </Card>
-        </FadeInView>
+        <View onLayout={(e) => { aiSectionYRef.current = e.nativeEvent.layout.y; }}>
+          <GroupTitle title="AI 助手" />
+          <FadeInView index={3}>
+            <Card className="px-5 py-4 mb-2">
+              <Pressable
+                onPress={() => {
+                  setAiOpen((v) => !v);
+                  haptics.tap();
+                }}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}
+              >
+                <View style={{ width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.primary, 0.12) }}>
+                  <Bot size={16} color={colors.primary} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 15, fontWeight: '500' }}>AI 助手配置</Text>
+                  <Text variant="muted" style={{ fontSize: 11.5, marginTop: 1 }}>启用开关、模型与 API Key 配置</Text>
+                </View>
+                {aiOpen ? <ChevronDown size={16} color={colors.mutedForeground} /> : <ChevronRight size={16} color={colors.mutedForeground} />}
+              </Pressable>
+              {/* 展开时才挂载,配置随展开懒加载 */}
+              {aiOpen && <View style={{ marginTop: 12 }}><AIAssistantSettings /></View>}
+            </Card>
+          </FadeInView>
+        </View>
 
         {/* ══ 服务器(仅管理员:入口跳转独立管理页) ══ */}
         {isAdmin && (
           <>
             <GroupTitle title="服务器" />
             <FadeInView index={5}>
-              <Card className="px-0 py-2 mb-2 overflow-hidden">
-                <Row
-                  icon={<ServerCog size={16} color={colors.primary} />}
-                  label="服务器管理"
-                  right={<Text variant="muted" style={{ fontSize: 12 }}>通用 · AI · 字典 · 记忆 · 密钥</Text>}
-                  onPress={() => router.push('/server-settings')}
-                  last
-                />
+              <Card style={{ padding: 16, marginBottom: 12 }} onPress={() => { haptics.tap(); router.push('/server-settings'); }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                  <View style={{ width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.primary, 0.14) }}>
+                    <ServerCog size={18} color={colors.primary} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 15, fontWeight: '600' }}>服务器管理</Text>
+                    <Text variant="muted" style={{ fontSize: 11.5 }} numberOfLines={1}>通用 · AI · 字典 · 记忆 · 密钥</Text>
+                  </View>
+                  <ChevronRight size={17} color={colors.mutedForeground} />
+                </View>
               </Card>
             </FadeInView>
           </>
@@ -223,11 +206,59 @@ export default function SettingsScreen() {
         {/* ══ 关于 ══ */}
         <GroupTitle title="关于" />
         <FadeInView index={6}>
-          <Card className="px-0 py-2 overflow-hidden">
-            {aboutRows.map((row, i) => (
-              <Row key={row.label} icon={row.icon} label={row.label} right={row.right} onPress={row.onPress} last={i === aboutRows.length - 1} />
-            ))}
+          <Card style={{ padding: 16, marginBottom: 12 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <View style={{ width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.primary, 0.14) }}>
+                <Smartphone size={18} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 15, fontWeight: '600' }}>HomiBook</Text>
+                <Text variant="muted" style={{ fontSize: 11.5 }} numberOfLines={1}>
+                  App {about.appVersion ? `v${about.appVersion}` : '—'} · 服务端 {about.serverVersion ? `v${about.serverVersion}` : '—'}
+                </Text>
+              </View>
+              <Pressable onPress={about.checkUpdate} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: colors.border }}>
+                <RefreshCw size={12} color={colors.primary} />
+                <Text style={{ fontSize: 12, color: colors.primary, fontWeight: '600' }}>{about.checking ? '检查中…' : '检查更新'}</Text>
+              </Pressable>
+            </View>
+            {about.release?.latest ? (
+              <Pressable
+                disabled={!about.release.hasUpdate}
+                onPress={() => { Linking.openURL(about.release?.releaseUrl ?? 'https://github.com/saaangxy/HomiBook/releases').catch(() => {}); }}
+                style={{ marginTop: 10 }}
+              >
+                <Text style={{ fontSize: 11.5, color: about.release.hasUpdate ? colors.primary : colors.mutedForeground }}>
+                  {about.release.hasUpdate ? `新版本 v${about.release.latest} · 点击前往更新` : `已是最新版本 v${about.release.latest}`}
+                </Text>
+              </Pressable>
+            ) : null}
+            {about.checkError ? (
+              <Text style={{ fontSize: 11.5, color: colors.destructive, marginTop: 8 }}>{about.checkError}</Text>
+            ) : null}
           </Card>
+
+          {/* 两列图标格（对齐「系统工具」的图标墙） */}
+          <View style={{ flexDirection: 'row', gap: 12 }}>
+            <Card style={{ flex: 1, padding: 14, gap: 8 }}>
+              <View style={{ width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.primary, 0.14) }}>
+                <User size={16} color={colors.primary} />
+              </View>
+              <View style={{ gap: 1 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600' }}>开发者</Text>
+                <Text variant="muted" style={{ fontSize: 11 }}>saaangxy</Text>
+              </View>
+            </Card>
+            <Card style={{ flex: 1, padding: 14, gap: 8 }} onPress={() => { haptics.tap(); Linking.openURL('https://github.com/saaangxy/HomiBook').catch(() => {}); }}>
+              <View style={{ width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.primary, 0.14) }}>
+                <ExternalLink size={16} color={colors.primary} />
+              </View>
+              <View style={{ gap: 1 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600' }}>GitHub 仓库</Text>
+                <Text variant="muted" style={{ fontSize: 11 }} numberOfLines={1}>saaangxy/HomiBook</Text>
+              </View>
+            </Card>
+          </View>
         </FadeInView>
 
         {/* 退出 */}

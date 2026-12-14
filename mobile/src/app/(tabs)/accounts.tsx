@@ -4,6 +4,7 @@ import { useIsFocused } from 'expo-router';
 import { Plus, CreditCard, Wallet, MessageCircle, Banknote, TrendingUp, Landmark, Archive, RotateCcw, Trash2, SlidersHorizontal, Pencil } from 'lucide-react-native';
 import { useTheme, alpha } from '@/theme';
 import { Screen } from '@/components/Screen';
+import { useTabBarInset } from '@/hooks/useTabBarInset';
 import { Card } from '@/components/ui/Card';
 import { Text } from '@/components/ui/Text';
 import { FadeInView } from '@/components/FadeInView';
@@ -45,6 +46,7 @@ const TYPE_KEYS: AccountType[] = [...ACCOUNT_TYPES];
 
 // 账户管理:筛选 + 账户卡片列表 + 新建/编辑/归档/删除(对接真实 API)
 export default function AccountsScreen() {
+  const tabBarInset = useTabBarInset();
   const { colors } = useTheme();
   // 卡片操作按钮统一样式
   const opBtn = {
@@ -274,7 +276,7 @@ export default function AccountsScreen() {
           })}
         </View>
 
-        <ScrollView contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />}>
+        <ScrollView contentContainerStyle={{ paddingBottom: 40 + tabBarInset }} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />}>
           {loading ? (
             <LoadingState />
           ) : visible.length === 0 ? (

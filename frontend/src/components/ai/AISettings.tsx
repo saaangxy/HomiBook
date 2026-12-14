@@ -21,6 +21,7 @@ import {
   Wrench,
   Zap,
   Search,
+  Sparkles,
 } from 'lucide-react'
 import {
   fetchAIConfig, updateAIConfig, fetchProviders, fetchProviderModels,
@@ -30,7 +31,7 @@ import {
   type ProviderInfo, type UserProviderConfig, type ToolInfo,
 } from '@/api/chat'
 import { Switch } from '@/components/ui/switch'
-import { AssistantProfileSettings } from './AssistantProfileSettings'
+import { AssistantProfileSettings, type AssistantProfileSettingsHandle } from './AssistantProfileSettings'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { toast } from 'sonner'
 import { useAuthStore } from '@/stores/auth'
@@ -48,6 +49,8 @@ export function AIAssistantSettings() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
+  /** 助手个性化配置保存由下方「保存配置」统一触发 */
+  const assistantProfileRef = useRef<AssistantProfileSettingsHandle>(null)
 
   // ---------- 助手配置 ----------
   const [enabled, setEnabled] = useState(false)
@@ -153,7 +156,9 @@ export function AIAssistantSettings() {
         visionModel,
         disabledTools,
       })
-      toast.success('助手配置已保存')
+      // 助手个性化配置与 AI 配置共用这一个保存按钮
+      const profileSaved = (await assistantProfileRef.current?.save()) !== false
+      if (profileSaved) toast.success('助手配置已保存')
     } catch (err: any) {
       setError(err.message || '保存失败')
     } finally {
@@ -388,9 +393,6 @@ export function AIAssistantSettings() {
         </Select>
       </div>
 
-      {/* ==================== 助手个性化（名称 / 称呼 / 提示词注入） ==================== */}
-      <AssistantProfileSettings />
-
       {/* ==================== 模型供应商配置 ==================== */}
       <div>
         <div className="grid grid-cols-2 gap-4">
@@ -621,6 +623,19 @@ export function AIAssistantSettings() {
         </AccordionItem>
 
         )}
+
+        {/* 助手个性化（名称 / 称呼 / 提示词注入 / 招呼语 / 快捷短语） */}
+        <AccordionItem value="assistant-profile" className="border rounded-lg">
+          <AccordionTrigger className="px-4 py-3 text-sm font-semibold hover:no-underline">
+            <div className="flex items-center gap-2">
+              <Sparkles size={14} className="text-muted-foreground" />
+              助手个性化
+            </div>
+          </AccordionTrigger>
+          <AccordionContent className="px-4 pb-4 pt-1">
+            <AssistantProfileSettings ref={assistantProfileRef} />
+          </AccordionContent>
+        </AccordionItem>
 
         {/* 工具管理 */}
         <AccordionItem value="tools" className="border rounded-lg">

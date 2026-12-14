@@ -4,6 +4,7 @@ import { useIsFocused } from 'expo-router';
 import { Calendar, ChevronDown, ChevronUp, Plus, Pencil, Trash2, SlidersHorizontal, X, Info } from 'lucide-react-native';
 import { useTheme, alpha, haptics, glassCardStyle } from '@/theme';
 import { Screen } from '@/components/Screen';
+import { useTabBarInset } from '@/hooks/useTabBarInset';
 import { Text } from '@/components/ui/Text';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { LoadingState } from '@/components/ui/LoadingState';
@@ -59,6 +60,7 @@ function freeBudgetInRange(b: BudgetItem, start: string, end: string): boolean {
 
 // 预算管理页:对齐网页端多维度预算 —— 月度/项目两种类型、分类/项目/成员组合、批量添加、复制到多月份
 export default function BudgetPage() {
+  const tabBarInset = useTabBarInset();
   const { colors, palette } = useTheme();
   const { currentLedger } = useUIShell();
   const bookId = currentLedger.id;
@@ -669,7 +671,7 @@ export default function BudgetPage() {
 
   return (
     <Screen>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />}>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 16 + tabBarInset }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />}>
         {/* 标题 + 新建 */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
           <Text style={{ flex: 1, fontSize: 20, fontWeight: '700', color: colors.foreground }}>预算管理</Text>

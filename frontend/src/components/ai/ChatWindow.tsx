@@ -19,7 +19,8 @@ import {
   AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
   AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Send, StopCircle, Upload, Paperclip, FileText, X, Globe, Menu, Plus, Loader2, ArrowDown } from 'lucide-react'
+import { Send, StopCircle, Upload, Paperclip, FileText, X, Globe, Menu, Plus, Loader2, ArrowDown, Settings, Shirt } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
 import { parseContentIntoBlocks, buildImportMessage } from '@homibook/core'
 import { type Message, type MessageBlock, type ChatSession, type LocalNote } from '@/stores/chat'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -42,7 +43,16 @@ function noteToMessage(note: LocalNote): Message {
   }
 }
 
-export function ChatWindow({ dock = false }: { /** 浮窗模式:桌面也把会话列表收进抽屉,给正文让出宽度 */ dock?: boolean } = {}) {
+export function ChatWindow({
+  dock = false,
+  onNavigate,
+}: {
+  /** 浮窗模式:桌面也把会话列表收进抽屉,给正文让出宽度 */
+  dock?: boolean
+  /** 跳转到设置页时通知宿主收起浮窗 */
+  onNavigate?: () => void
+} = {}) {
+  const navigate = useNavigate()
   const assistantName = useAssistantName()
   const assistantGreeting = useAssistantGreeting()
   /** 欢迎语：自定义文本里的 {name} 替换成助手名称，留空用默认招呼语 */
@@ -662,6 +672,32 @@ export function ChatWindow({ dock = false }: { /** 浮窗模式:桌面也把会�
             </span>
             <Button variant="ghost" size="icon" className="h-8 w-8" onClick={handleCreateSession}>
               <Plus size={16} />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              title="AI 形象设置"
+              aria-label="AI 形象设置"
+              onClick={() => {
+                onNavigate?.()
+                navigate('/settings', { state: { section: 'ai-avatar' } })
+              }}
+            >
+              <Shirt size={16} />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-8 w-8"
+              title="AI 助手设置"
+              aria-label="AI 助手设置"
+              onClick={() => {
+                onNavigate?.()
+                navigate('/settings', { state: { section: 'ai-assistant' } })
+              }}
+            >
+              <Settings size={16} />
             </Button>
           </div>
         )}

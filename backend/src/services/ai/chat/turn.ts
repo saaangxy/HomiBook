@@ -22,6 +22,7 @@ import {estimateTokens} from '../token-estimate.js'
 import {computeHistoryBudget, MAX_OUTPUT_TOKENS} from '../context-compress.js'
 import {buildSystemPrompt, buildToolPromptLines} from './prompt.js'
 import {getAssistantProfile} from '../assistant-name.js'
+import {getPetInjectionInfo} from '../pet-voice.js'
 import {getOrCreateSession, loadAIConfig, loadBaseURL, resolveModelRoute} from './session.js'
 import {buildHistoryChain, deleteAssistantSubtree, loadChatAttachments} from './history.js'
 import {hasVisionCache, IMAGE_EXT_RE, injectImagesToLastUserMessage} from './pending-image.js'
@@ -239,9 +240,13 @@ export async function runConversationTurn(opts: {
   // ── 13) 上下文注入落库(日期/记忆/技能/附件段) ──
   // 只追加差量、落库为 inject 消息,随后折叠回本轮用户消息。
   // 这些内容以前拼在系统提示词里,一变就让其后整段历史缓存失效;现在变化只影响新追加的那一条。
-  const sessionState = await prisma.chatSession
-    .findUnique({ where: { id: session.id }, select: { injectedContext: true } })
-    .catch(() => null)
+  const [sessionState, petInfo, assistantProfile] = await Promise.all([
+    prisma.chatSession
+      .findUnique({ where: { id: session.id }, select: { injectedContext: true } })
+      .catch(() => null),
+    getPetInjectionInfo(userId),
+    getAssistantProfile(userId),
+  ])
   const injection = await persistInjectionIfChanged({
     sessionId: session.id,
     accountBookId,
@@ -255,6 +260,9 @@ export async function runConversationTurn(opts: {
       bookId: accountBookId,
       bookName,
       language: prefs.language || 'zh-CN',
+      // 助手个性化名称为空时读取已选形象名称；两者都没有则不追加名称注入
+      assistantName: assistantProfile.name || petInfo.avatarName || '',
+      petTone: petInfo.voiceTone,
       toolsText,
       toolNames,
       disabledToolCount: ALL_TOOLS.length - requestAvailability.enabled.length,
@@ -269,10 +277,8 @@ export async function runConversationTurn(opts: {
   // ── 14) 系统提示词(纯静态,动态上下文已走注入消息) ──
   // 本轮带新图片时必须先记录图片内容:思考模型不允许 toolChoice 强制,
   // 只能靠这段强指令兜住,否则它可能跳过 save_image_content 直接凭空回答。
-  const assistantProfile = await getAssistantProfile(userId)
   const systemPrompt = buildSystemPrompt({
     forceImageSummary,
-    assistantName: assistantProfile.name,
     userAddress: assistantProfile.userAddress,
     promptInjection: assistantProfile.promptInjection,
   })

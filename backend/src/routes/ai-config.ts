@@ -314,6 +314,7 @@ export async function aiConfigRoutes(app: FastifyInstance) {
         userAddress: z.string().max(40).optional(),
         promptInjection: z.string().max(4000).optional(),
         greeting: z.string().max(400).optional(),
+        quickPrompts: z.array(z.string().max(200)).max(20).optional(),
       })
       .safeParse(req.body)
     if (!parsed.success) return reply.status(400).send({ message: '配置格式不正确' })

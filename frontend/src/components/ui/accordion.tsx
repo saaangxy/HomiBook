@@ -14,6 +14,7 @@ const AccordionItem = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <AccordionPrimitive.Item
     ref={ref}
+    data-pet-platform=""
     className={cn("border-b", className)}
     {...props}
   />

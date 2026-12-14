@@ -3,6 +3,7 @@ import { ActivityIndicator, Dimensions, FlatList, Keyboard, Pressable, RefreshCo
 import { Plus, ArrowUpRight, ArrowDownRight, ArrowLeftRight, Trash2, FileText, Pencil } from 'lucide-react-native';
 import { useTheme, alpha } from '@/theme';
 import { Screen } from '@/components/Screen';
+import { useTabBarInset } from '@/hooks/useTabBarInset';
 import { Card } from '@/components/ui/Card';
 import { Text } from '@/components/ui/Text';
 import { FadeInView } from '@/components/FadeInView';
@@ -67,6 +68,7 @@ const PLAN_TABLE_W = Object.values(PLAN_COLS).reduce((s, w) => s + w, 0);
 
 // 固定收支:对齐网页端完整新增/编辑 —— 周期/贷款两种类型、贷款预览与还款计划、全量表单字段
 export default function RecurringScreen() {
+  const tabBarInset = useTabBarInset();
   const { colors } = useTheme();
   const { currentLedger } = useUIShell();
   const bookId = currentLedger.id;
@@ -460,7 +462,7 @@ export default function RecurringScreen() {
           </Pressable>
         </View>
 
-        <ScrollView contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />}>
+        <ScrollView contentContainerStyle={{ paddingBottom: 40 + tabBarInset }} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />}>
           {loading ? (
             <LoadingState />
           ) : items.length === 0 ? (

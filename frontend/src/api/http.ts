@@ -95,10 +95,19 @@ async function uploadForm<T = any>(url: string, file: File, extraFields: Record<
   return res.json()
 }
 
-/** 从 Content-Disposition 头解析文件名（下载备份 zip 用） */
+/** 从 Content-Disposition 头解析文件名（下载备份 zip 用）；优先支持 RFC 5987 的 filename* 中文名 */
 function filenameFromDisposition(header: string | null): string | null {
   if (!header) return null
-  const m = header.match(/filename="?([^";]+)"?/)
+  const star = header.match(/filename\*\s*=\s*(?:UTF-8'')?([^;]+)/i)
+  if (star) {
+    const raw = star[1].trim().replace(/^"|"$/g, '')
+    try {
+      return decodeURIComponent(raw)
+    } catch {
+      return raw
+    }
+  }
+  const m = header.match(/filename\s*=\s*"?([^";]+)"?/i)
   return m ? m[1] : null
 }
 

@@ -1,0 +1,15 @@
+[
+  {
+    "id": "homi-cat",
+    "displayName": "记账猫",
+    "description": "内置示例形象：一声招呼、一段奔跑、思考时抬头，都会跟着 AI 助手的状态动起来。",
+    "spritesheet": "homi-cat/spritesheet.png",
+    "preview": "homi-cat/preview.png",
+    "spriteVersionNumber": 1,
+    "author": "HomiBook",
+    "tags": [
+      "cat",
+      "builtin"
+    ]
+  }
+]

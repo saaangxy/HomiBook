@@ -6,14 +6,16 @@ import { builtinPreviewUrl, isBuiltinModelId } from '@/lib/live2d-builtin'
 /**
  * Live2D 桌宠静态截图（内存缓存，按账号 + 模型隔离）。
  *
- * 聊天记录里每条消息都挂一个 Live2D 实例代价太高，这里在桌宠加载完成后
- * 截一张图复用为助手头像；还没截到图时，内置模型回退到随包发布的静态预览图，
- * 缺少运行库也能显示角色形象，而不是退回 Bot 图标。
+ * 桌宠加载完成后截一张图，供浮动入口等场景在缺少运行库时复用；
+ * 还没截到图时，内置模型回退到随包发布的静态预览图。
  */
 const cache = new Map<string, string>()
 const listeners = new Set<() => void>()
+/** 截图版本号：新增截图时自增，供 useSyncExternalStore 触发重渲染 */
+let revision = 0
 
 function notify() {
+  revision++
   for (const listener of listeners) listener()
 }
 
@@ -33,10 +35,36 @@ function subscribe(listener: () => void) {
   return () => listeners.delete(listener)
 }
 
-/** 是否启用了 Live2D 形象（聊天头像据此决定隐藏 Bot / 换截图） */
-export function usePetAvatarEnabled(): boolean {
-  const avatar = useAiAvatarConfig()
-  return !!(avatar.enabled && avatar.modelId && avatar.entry)
+/** 某个模型已有的截图（形象列表缩略图用）；没有则返回 null */
+export function getPetSnapshot(
+  userId: string | null,
+  modelId: string,
+  entry: string,
+): string | null {
+  if (!userId || !modelId || !entry) return null
+  return cache.get(snapshotKey(userId, modelId, entry)) ?? null
+}
+
+/** 截图缓存版本号（新增截图后变化，用于列表/卡片刷新） */
+export function usePetSnapshotRevision(): number {
+  return useSyncExternalStore(
+    subscribe,
+    () => revision,
+    () => 0,
+  )
+}
+
+/** 订阅某个模型的截图：截图生成后卡片自动从占位图标换成图片 */
+export function usePetSnapshotFor(
+  modelId: string | null | undefined,
+  entry: string | null | undefined,
+): string | null {
+  const userId = useAuthStore((s) => s.user?.id ?? null)
+  return useSyncExternalStore(
+    subscribe,
+    () => (userId && modelId && entry ? cache.get(snapshotKey(userId, modelId, entry)) ?? null : null),
+    () => null,
+  )
 }
 
 /** 当前账号当前模型的桌宠截图；没有截图时内置模型回退到打包的静态预览图 */

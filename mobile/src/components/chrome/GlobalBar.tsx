@@ -3,6 +3,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, alpha, glassSurfaceColor } from '@/theme';
 import { Text } from '@/components/ui/Text';
 import { TextureSurface } from '@/components/ui/TextureSurface';
+import { CandyRibbon } from '@/components/ui/CandyRibbon';
 import { useUIShell } from './chrome';
 
 // 顶栏:☰ 菜单(开侧边栏) + 当前账本名(开账本弹窗)
@@ -22,6 +23,7 @@ export function GlobalBar() {
         height: 56 + insets.top,
         paddingHorizontal: 12,
         gap: 10,
+        // 与侧边菜单同一套 chrome 样式（同一底色 / 边框 / 文字色）
         backgroundColor: palette.glass ? glassSurfaceColor(palette, 'chrome') : sidebar.background,
         borderBottomWidth: 1,
         borderBottomColor: palette.glass
@@ -41,6 +43,8 @@ export function GlobalBar() {
         <Text style={{ fontSize: 16, fontWeight: '600', color: sidebar.foreground }}>{currentLedger.name}</Text>
         <Text style={{ color: sidebar.accentForeground, fontSize: 11 }}>▾</Text>
       </Pressable>
+      {/* 糖果主题：底边彩虹丝带 */}
+      <CandyRibbon style={{ position: 'absolute', left: 0, right: 0, bottom: 0 }} />
     </TextureSurface>
   );
 }

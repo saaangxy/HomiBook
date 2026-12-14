@@ -17,6 +17,7 @@ import { backupRoutes } from './routes/backup.js'
 import { chatRoutes } from './routes/chat.js'
 import { aiConfigRoutes } from './routes/ai-config.js'
 import { live2dRoutes } from './routes/live2d.js'
+import { petxRoutes } from './routes/petx.js'
 import { mcpRoutes } from './routes/mcp.js'
 import { seedDefaults } from './seed.js'
 import { startScheduler } from './services/scheduler.js'
@@ -60,6 +61,8 @@ async function main() {
   app.register(aiConfigRoutes, { prefix: '/api/chat' })
   // AI 桌宠模型：各账号隔离的上传 / 列表 / 删除与静态资源
   app.register(live2dRoutes, { prefix: '/api/live2d' })
+  // PetX 形象包（精灵图宠物）：上传 / 链接导入 / 市场列表 / 静态资源
+  app.register(petxRoutes, { prefix: '/api/petx' })
   // MCP 服务（Streamable HTTP），供外部 AI 客户端接入
   app.register(mcpRoutes, { prefix: '/api/mcp' })
 

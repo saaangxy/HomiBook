@@ -26,7 +26,7 @@ const inputOf = (p: Partial<InjectInput> = {}): InjectInput => ({
   ...p,
 })
 const stateOf = (p: Partial<InjectedState> = {}): InjectedState => ({
-  date: null, memoryIds: [], skills: [], bookId: null, bookName: null, language: null, toolsKey: null,
+  date: null, memoryIds: [], skills: [], bookId: null, bookName: null, language: null, assistantName: null, petTone: null, toolsKey: null,
   ...p,
 })
 const EMPTY: InjectedState = stateOf()
@@ -73,6 +73,33 @@ describe('planInjection(上下文注入差量计划)', () => {
   it('注入文本带「不要复述」标记,避免模型把它当成用户发言去回应', () => {
     const plan = planInjection(EMPTY, inputOf({ today: '2026-09-17', memories: [], skills: [] }))
     expect(plan?.text.startsWith('[系统追加的上下文')).toBe(true)
+  })
+
+  it('助手名称只在首次或切换时注入,未配置为空时不追加', () => {
+    expect(planInjection(EMPTY, inputOf({ assistantName: '' }))?.text ?? '').not.toContain('你的名称')
+    const first = planInjection(EMPTY, inputOf({ assistantName: '小管家' }))
+    expect(first?.text).toContain('你的名称是「小管家」')
+    expect(first?.nextState.assistantName).toBe('小管家')
+
+    const same = stateOf({ ...BOOK, date: '2026-09-17', memoryIds: [], skills: [], assistantName: '小管家' })
+    expect(planInjection(same, inputOf({ assistantName: '小管家' }))).toBeNull()
+
+    const cleared = planInjection(same, inputOf({ assistantName: '' }))
+    expect(cleared?.text).toContain('默认名称')
+    expect(cleared?.nextState.assistantName).toBeNull()
+  })
+
+  it('桌宠语气只在首次或切换时注入,相同语气不重复注入', () => {
+    const first = planInjection(EMPTY, inputOf({ petTone: '元气' }))
+    expect(first?.text).toContain('回复语气：元气')
+    expect(first?.nextState.petTone).toBe('元气')
+
+    const same = stateOf({ ...BOOK, date: '2026-09-17', memoryIds: [], skills: [], petTone: '元气' })
+    expect(planInjection(same, inputOf({ petTone: '元气' }))).toBeNull()
+
+    const switched = planInjection(same, inputOf({ petTone: '温柔' }))
+    expect(switched?.text).toContain('回复语气：温柔')
+    expect(switched?.nextState.petTone).toBe('温柔')
   })
 
   it('临时上下文(附件清单)每轮都注入,且不参与指纹去重', () => {

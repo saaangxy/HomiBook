@@ -4,8 +4,9 @@ import { Image as ExpoImage } from 'expo-image';
 import Animated, { cancelAnimation, Easing, interpolate, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { LinearGradient } from 'expo-linear-gradient';
 import { LayoutDashboard, CalendarDays, BarChart3, Settings, Plus, type LucideIcon } from 'lucide-react-native';
-import { useTheme, alpha, motion, haptics, glassSurfaceColor } from '@/theme';
+import { useTheme, alpha, motion, haptics } from '@/theme';
 import { TextureSurface } from '@/components/ui/TextureSurface';
+import { CandyRibbon } from '@/components/ui/CandyRibbon';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Text } from '@/components/ui/Text';
 import { AnimatedPressable } from '@/components/AnimatedPressable';
@@ -113,32 +114,52 @@ export function MobileTabBar({ state, navigation }: { state: { index: number; ro
     actives[r.name] = i === state.index;
   });
 
+
   const fabRadius = palette.radius.button === 999 ? 28 : 12;
   // FAB 形态随主题:渐变/纯色/图片、描边、光晕或硬偏移影(palette.fab,未声明的主题回退为渐变 pill)
   // 注意:图片模式必须 elevation 0 —— Android 上 elevation + 不透明背景会把背景绘制在子视图(图片)之上,导致按钮只剩白圆
   const fab = palette.fab!;
-  const textured = palette.decor.cardImage != null;
   const fabShadow = fab.shadow === 'hard'
     ? { shadowColor: palette.colors.foreground, shadowOpacity: 0.35, shadowRadius: 0, shadowOffset: { width: 3, height: 3 }, elevation: fab.image ? 0 : 4 }
     : { shadowColor: colors.primary, shadowOpacity: 0.4, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: fab.image ? 0 : 8 };
 
   return (
+    // 悬浮胶囊:外层透明留边,内层圆角药丸
+    <View
+      pointerEvents="box-none"
+      style={{
+        // 所有页面都悬浮覆盖：内容从药丸下方滚过，外层容器保持透明
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        bottom: 0,
+        paddingHorizontal: 14,
+        paddingTop: 6,
+        paddingBottom: Math.max(insets.bottom, 10),
+      }}
+    >
+      <View style={{ borderRadius: 30, shadowColor: '#000', shadowOpacity: palette.mode === 'dark' ? 0.45 : 0.12, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 10 }}>
     <TextureSurface style={{
-      backgroundColor: palette.glass ? glassSurfaceColor(palette, 'chrome') : sidebar.background,
-      borderTopWidth: 1,
-      borderTopColor: palette.glass
-        ? alpha('#ffffff', palette.mode === 'dark' ? 0.18 : 0.55)
-        : textured ? alpha(colors.primary, 0.4) : sidebar.border,
-    }}>
+      borderRadius: 30,
+      overflow: 'hidden',
+      // 与侧边菜单同一套 chrome 样式
+      backgroundColor: sidebar.background,
+      borderWidth: 1,
+      borderColor: sidebar.border,
+    }}
+      imageStyle={{ borderRadius: 30 }}
+    >
+      {/* 糖果主题：药丸上沿彩虹丝带 */}
+      <CandyRibbon style={{ position: 'absolute', top: 0, left: 0, right: 0, zIndex: 2 }} />
       {/* 霜玻璃:底栏用半透明玻璃底色 */}
 
-      <View style={{ flexDirection: 'row', height: 60 + insets.bottom, paddingBottom: insets.bottom }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', height: 64 }}>
         <TabItem meta={TABS[0]} active={!!actives[TABS[0].name]} onPress={() => navigation.navigate(TABS[0].name)} />
         <TabItem meta={TABS[1]} active={!!actives[TABS[1].name]} onPress={() => navigation.navigate(TABS[1].name)} />
 
         {/* 中央 + 记一笔 FAB */}
-        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'flex-start' }}>
-          <View style={{ width: 56, height: 56, marginTop: -22 }}>
+        <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+          <View style={{ width: 56, height: 56 }}>
             {/* 波纹:AI 回复中且浮窗收起时,从按钮边缘向外扩散并淡出 */}
             {fabAttention && (
               <>
@@ -207,6 +228,8 @@ export function MobileTabBar({ state, navigation }: { state: { index: number; ro
         <TabItem meta={TABS[2]} active={!!actives[TABS[2].name]} onPress={() => navigation.navigate(TABS[2].name)} />
         <TabItem meta={TABS[3]} active={!!actives[TABS[3].name]} onPress={() => navigation.navigate(TABS[3].name)} />
       </View>
-    </TextureSurface>
+      </TextureSurface>
+      </View>
+    </View>
   );
 }

@@ -382,6 +382,18 @@
   resolved "https://registry.npmmirror.com/@oxc-project/types/-/types-0.156.0.tgz"
   integrity sha512-1Duyg48TdJNdyhEB8Xn1L36bT9Pv6GUtlKjHxOys8xkaF/rQq3XJE+bAurSK/AgIz5mGFsb77cn9Pb20+WCScw==
 
+"@petx/core@^0.2.0", "@petx/core@0.2.0":
+  version "0.2.0"
+  resolved "https://registry.npmmirror.com/@petx/core/-/core-0.2.0.tgz"
+  integrity sha512-27hREQU7miWMk4C6rPKx0WlDD3X6sAoxZ27RF2fNaHx90y/BcW4UIr6qRcb7wn3jMBywZpu1VfdMqn32nvx32Q==
+
+"@petx/react@^0.2.0":
+  version "0.2.0"
+  resolved "https://registry.npmmirror.com/@petx/react/-/react-0.2.0.tgz"
+  integrity sha512-qzUwBUHxRFMgrxBUbChalkJRFhEnpMi8jVta4Mx/SqNHk0xQQbBHE39FMxvuXawEPYdFaIft4c500lRJse1S0g==
+  dependencies:
+    "@petx/core" "0.2.0"
+
 "@pixi/accessibility@6.5.10":
   version "6.5.10"
   resolved "https://registry.npmmirror.com/@pixi/accessibility/-/accessibility-6.5.10.tgz"

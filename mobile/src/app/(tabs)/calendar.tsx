@@ -5,6 +5,7 @@ import { ChevronLeft, ChevronRight, CalendarCheck, Copy, Trash2 } from 'lucide-r
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { useTheme, haptics, alpha } from '@/theme';
+import { useTabBarInset } from '@/hooks/useTabBarInset';
 import { Screen } from '@/components/Screen';
 import { Card } from '@/components/ui/Card';
 import { Text } from '@/components/ui/Text';
@@ -32,6 +33,7 @@ const todayDateKey = () => {
 
 // 流水日历:月历网格(日期下常显当日收支) + 选中压缩日历可视高度(整月仍可滚动)+ 放大当日流水(点击记录可编辑)+ 年月快速导航
 export default function CalendarScreen() {
+  const tabBarInset = useTabBarInset();
   const { colors } = useTheme();
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
@@ -364,7 +366,7 @@ export default function CalendarScreen() {
               <Text style={{ fontSize: 15, fontWeight: '600' }}>当日流水</Text>
             </View>
           )}
-          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 24 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 24 + tabBarInset }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             <Card className="px-5 py-4">
               {dayLoading ? (
                 <LoadingState text={null} paddingVertical={28} />

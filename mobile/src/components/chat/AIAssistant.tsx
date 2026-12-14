@@ -5,7 +5,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Markdown from 'react-native-markdown-display';
-import { ArrowDown, Bot, Brain, Camera, ChevronDown, ChevronLeft, ChevronRight, FileText, FileUp, Globe, ImagePlus, List, Pencil, Plus, RefreshCw, Send, Sparkles, StopCircle, Trash2, X } from 'lucide-react-native';
+import { ArrowDown, Bot, Brain, Camera, ChevronDown, ChevronLeft, ChevronRight, FileText, FileUp, Globe, ImagePlus, List, Pencil, Plus, RefreshCw, Send, Settings, Shirt, Sparkles, StopCircle, Trash2, X } from 'lucide-react-native';
+import { useRouter } from 'expo-router';
 import { useTheme, alpha, haptics } from '@/theme';
 import { Text } from '@/components/ui/Text';
 import { LoadingState } from '@/components/ui/LoadingState';
@@ -21,6 +22,8 @@ import { isBillFile, uploadImportFile } from '@/services/import';
 import { DownloadModeSheet } from '@/components/chrome/DownloadModeSheet';
 import { downloadAttachment, resolveRemoteUrl, type DownloadMode } from '@/services/http';
 import { useAssistantProfile } from '@/hooks/useAssistantProfile';
+import { useLive2DAvatar } from '@/hooks/useLive2DAvatar';
+import { PetAvatar } from './PetAvatar';
 import type { Message, MessageBlock, ChatInjection } from '@homibook/core';
 
 
@@ -62,15 +65,18 @@ function getMessageText(message: Message): string {
     .join('\n');
 }
 
-// 空状态快捷指令(点击填入输入框,降低上手门槛)
-const QUICK_PROMPTS = ['本月花了多少？', '餐饮超预算了吗？', '帮我分析支出趋势'];
+/** 空状态里模型（替换默认 Bot 头像）的展示尺寸 */
+const PET_HERO_SIZE = 120;
+/** 有对话后模型贴左上角的展示尺寸（比空状态小，少挡内容） */
+const PET_CHAT_SIZE = 104;
 
 // onClose:宿主为独立弹窗时提供关闭按钮(渲染在工具行右侧);嵌入 RecordModal 等容器时不传
 // shareIntake:仅全局 AI 弹窗传 true —— 系统分享带入的草稿只由该实例消费
 // (记一笔的 AI 实例可能同时处于挂载状态,不参与消费以免把待发图片截走)
-export function AIAssistant({ onClose, shareIntake }: { onClose?: () => void; shareIntake?: boolean }) {
+export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: () => void; shareIntake?: boolean; hideChatPet?: boolean }) {
   const { colors } = useTheme();
-  const { currentLedger, pendingShare, consumePendingShare } = useUIShell();
+  const router = useRouter();
+  const { currentLedger, pendingShare, consumePendingShare, closeAI, closeRecord } = useUIShell();
   const bookId = currentLedger.id;
 
   const [input, setInput] = useState('');
@@ -121,8 +127,12 @@ export function AIAssistant({ onClose, shareIntake }: { onClose?: () => void; sh
   } = useChatStore();
   // 当前会话消息视图(活跃路径按分支选择派生,单一数据源在 sessionCache)
   const { messages, allMessages, loading: messagesLoading } = useSessionView();
-  // 助手名称与自定义招呼语(与 Web 端共用后端配置)
-  const { name: assistantName, greeting: greetingText } = useAssistantProfile();
+  // 助手名称、自定义招呼语与快捷短语(与 Web 端共用后端配置)
+  const { name: assistantName, greeting: greetingText, quickPrompts } = useAssistantProfile();
+  // Live2D 形象:沿用 Web 端配置,运行库由部署者服务器提供(移动端不支持上传)
+  const live2dPet = useLive2DAvatar();
+  // greeting 是本地锚点,不算「有对话」:只有真实消息才把桌宠收到左上角
+  const hasConversation = messages.some((m) => m.id !== GREETING_ID);
 
   /** greeting 是本地锚点消息(不入库)，渲染时按当前配置实时替换文案 */
   const displayMessages = useMemo(
@@ -650,15 +660,13 @@ export function AIAssistant({ onClose, shareIntake }: { onClose?: () => void; sh
     paddingHorizontal: 13,
     paddingVertical: 10,
   } as const;
-  // 头像(28 方圆角:user 主色/「我」,assistant muted/Bot 图标)
-  const avatar = (kind: 'user' | 'ai') => (
+  // 用户消息头像(助手 / agent 头像已隐藏,只保留用户这一侧)
+  const userAvatar = (
     <View style={{
       width: 28, height: 28, borderRadius: 9, alignItems: 'center', justifyContent: 'center',
-      backgroundColor: kind === 'user' ? colors.primary : colors.muted,
+      backgroundColor: colors.primary,
     }}>
-      {kind === 'user'
-        ? <Text style={{ fontSize: 11, fontWeight: '700', color: '#fff' }}>我</Text>
-        : <Bot size={15} color={colors.foreground} />}
+      <Text style={{ fontSize: 11, fontWeight: '700', color: '#fff' }}>我</Text>
     </View>
   );
 
@@ -761,15 +769,14 @@ export function AIAssistant({ onClose, shareIntake }: { onClose?: () => void; sh
               <InjectChip key={injection.id} injection={injection} />
             ))}
           </View>
-          {avatar('user')}
+          {userAvatar}
         </View>
       );
     }
 
     const isEmptyStreaming = item.isStreaming && !item.blocks.some((b) => (b.type === 'text' && b.content.trim()) || b.type === 'tool-call' || (b.type === 'thinking' && b.content));
     return (
-      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8, marginBottom: 16 }}>
-        {avatar('ai')}
+      <View style={{ marginBottom: 16 }}>
         <View style={{ flexShrink: 1, maxWidth: '86%', minWidth: '58%' }}>
           {/* AI 气泡:浅灰底,左上角收窄;流式空态显示「思考中...」 */}
           {/* 无可渲染内容时整个气泡不出现(与 web 相同);纯空消息只保留头像,不留空灰块 */}
@@ -822,6 +829,30 @@ export function AIAssistant({ onClose, shareIntake }: { onClose?: () => void; sh
         <Pressable onPress={handleCreateSession} style={iconBtn}>
           <Plus size={16} color={colors.foreground} />
         </Pressable>
+        <Pressable
+          onPress={() => {
+            haptics.tap();
+            closeAI();
+            closeRecord();
+            router.push('/server-settings?section=ai-avatar');
+          }}
+          style={iconBtn}
+          accessibilityLabel="AI 形象设置"
+        >
+          <Shirt size={16} color={colors.foreground} />
+        </Pressable>
+        <Pressable
+          onPress={() => {
+            haptics.tap();
+            closeAI();
+            closeRecord();
+            router.push('/settings?section=ai-assistant');
+          }}
+          style={iconBtn}
+          accessibilityLabel="AI 助手设置"
+        >
+          <Settings size={16} color={colors.foreground} />
+        </Pressable>
         {onClose && (
           <Pressable onPress={onClose} style={iconBtn}>
             <X size={16} color={colors.foreground} />
@@ -861,17 +892,19 @@ export function AIAssistant({ onClose, shareIntake }: { onClose?: () => void; sh
           messagesLoading ? (
             <LoadingState paddingVertical={80} text="正在加载聊天记录..." />
           ) : (
-          <View style={{ alignItems: 'center', paddingTop: 48, paddingBottom: 24, gap: 8 }}>
-            <View style={{ width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.primary, 0.1) }}>
-              <Bot size={28} color={colors.primary} />
-            </View>
+          <View style={{ alignItems: 'center', paddingTop: 34, paddingBottom: 24, gap: 8 }}>
+            {/* 有形象（Live2D / PetX）时直接用它替代默认 Bot 头像 */}
+            {live2dPet.active ? (
+              <PetAvatar pet={live2dPet} size={PET_HERO_SIZE} active />
+            ) : (
+              <View style={{ width: 58, height: 58, borderRadius: 29, alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.primary, 0.1) }}>
+                <Bot size={28} color={colors.primary} />
+              </View>
+            )}
             <Text style={{ fontSize: 17, fontWeight: '700', marginTop: 4, textAlign: 'center', lineHeight: 24 }}>{greetingText}</Text>
-            <Text variant="muted" style={{ fontSize: 13, textAlign: 'center', lineHeight: 20 }}>
-              可以帮你记账、查流水、分析支出趋势
-            </Text>
-            {/* 快捷指令:点击直接发送 */}
+            {/* 快捷指令:可在 Web 端「助手个性化」里配置,点击直接发送 */}
             <View style={{ alignSelf: 'stretch', paddingHorizontal: 20, marginTop: 14, gap: 9 }}>
-              {QUICK_PROMPTS.map((p) => (
+              {quickPrompts.map((p) => (
                 <Pressable
                   key={p}
                   onPress={() => sendText(p)}
@@ -886,6 +919,13 @@ export function AIAssistant({ onClose, shareIntake }: { onClose?: () => void; sh
           )
         }
       />
+      {/* 形象:进入对话后贴消息区左上角（与 Web 端一致），不拦截触摸；
+          空状态时它已经在欢迎区替代了 Bot 头像，这里不再重复渲染 */}
+      {live2dPet.active && hasConversation && !hideChatPet && (
+        <View pointerEvents="none" style={{ position: 'absolute', top: 6, left: 6, zIndex: 15 }}>
+          <PetAvatar pet={live2dPet} size={PET_CHAT_SIZE} active />
+        </View>
+      )}
       {/* 右侧消息导航:每条「用户发送」的消息一个缩略标记(紧凑居中,不再按整条轨道均分),按住上下滑动定位 */}
       {navItems.length >= 2 && (
         <View
@@ -1221,7 +1261,17 @@ function MarkdownBody({ content, inverted = false }: { content: string; inverted
     code_inline: { fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace' }), backgroundColor: inverted ? 'rgba(255,255,255,0.2)' : alpha(colors.primary, 0.1), color: inverted ? fg : colors.primary, paddingHorizontal: 3, borderRadius: 3 },
     code_block: { backgroundColor: inverted ? 'rgba(255,255,255,0.12)' : alpha(colors.foreground, 0.06), padding: 10, borderRadius: 6 },
     fence: { backgroundColor: inverted ? 'rgba(255,255,255,0.12)' : alpha(colors.foreground, 0.06), padding: 10, borderRadius: 6 },
-    blockquote: { borderLeftWidth: 3, borderLeftColor: colors.hairline, paddingLeft: 10, opacity: 0.9 },
+    blockquote: {
+      backgroundColor: inverted ? 'rgba(255,255,255,0.12)' : alpha(colors.primary, 0.1),
+      borderColor: colors.border,
+      borderLeftWidth: 3,
+      borderLeftColor: colors.primary,
+      marginLeft: 0,
+      marginVertical: 4,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+      borderRadius: 4,
+    },
     bullet_list_icon: { color: fg },
     ordered_list_icon: { color: fg },
     hr: { backgroundColor: colors.hairline, height: 1, marginVertical: 8 },

@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
+import { useLocation } from 'react-router-dom'
 import {
   Accordion,
   AccordionContent,
@@ -15,7 +16,7 @@ import { MCPSettings } from '@/components/settings/MCPSettings'
 import { useAuthStore } from '@/stores/auth'
 import { AIAssistantSettings } from '@/components/ai/AISettings'
 import { AIMemorySettings } from '@/components/ai/AIMemorySettings'
-import { Live2DAvatarSettings } from '@/components/ai/Live2DAvatarSettings'
+import { AiAvatarSettingsCard } from '@/components/ai/AiAvatarSettingsCard'
 import { DataMigrationPanel } from '@/components/backup/DataMigrationPanel'
 import { BackupSystemPanel } from '@/components/backup/BackupSystemPanel'
 import { Bot, Brain, Info, ExternalLink, Database, ArchiveRestore, RefreshCw, Loader2, Sparkles } from 'lucide-react'
@@ -32,9 +33,49 @@ interface LatestRelease {
   error: string | null
 }
 
+/** 设置页的浏览状态：折叠面板与滚动位置（会话内有效） */
+interface SettingsViewState {
+  accordion: string[]
+  scrollTop: number
+}
+
+const VIEW_STATE_KEY = 'homibook-settings-view'
+
+function readViewState(): SettingsViewState | null {
+  try {
+    const raw = sessionStorage.getItem(VIEW_STATE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<SettingsViewState>
+    return {
+      accordion: Array.isArray(parsed.accordion)
+        ? parsed.accordion.filter((value): value is string => typeof value === 'string')
+        : ['about'],
+      scrollTop: typeof parsed.scrollTop === 'number' ? parsed.scrollTop : 0,
+    }
+  } catch {
+    return null
+  }
+}
+
+function writeViewState(state: SettingsViewState) {
+  try {
+    sessionStorage.setItem(VIEW_STATE_KEY, JSON.stringify(state))
+  } catch {
+    /* 隐私模式下忽略 */
+  }
+}
+
+/** 内容滚动容器在 MainLayout 里（页面本身不滚） */
+function mainScroller(): HTMLElement | null {
+  return document.getElementById('main-scroll')
+}
+
 export function SettingsPage() {
   const { user } = useAuthStore()
   const isAdmin = user?.role === 'ADMIN'
+  const location = useLocation()
+  /** 从聊天窗口等入口带分区跳转：展开对应折叠面板并滚动过去 */
+  const targetSection = (location.state as { section?: string } | null)?.section ?? null
 
   // 关于
   const [appVersion, setAppVersion] = useState('')
@@ -63,8 +104,77 @@ export function SettingsPage() {
     }
   }
 
-  // 折叠面板状态，about 默认展开
-  const [accordionValue, setAccordionValue] = useState<string[]>(['about'])
+  /** 进入页面时读到的浏览状态：保存副作用会覆盖 storage，先缓存住 */
+  const initialView = useRef(readViewState())
+  const initialSection = useRef(targetSection)
+
+  // 折叠面板状态：恢复上次的展开项（about 兜底），去形象工作室再返回不会丢
+  const [accordionValue, setAccordionValue] = useState<string[]>(() => {
+    const stored = readViewState()
+    const base = stored && stored.accordion.length > 0 ? stored.accordion : ['about']
+    return targetSection && !base.includes(targetSection) ? [...base, targetSection] : base
+  })
+
+  // 记住折叠状态与滚动位置：滚动时节流写入，卸载（离开设置页）时再补一次
+  useEffect(() => {
+    const container = mainScroller()
+    let frame = 0
+    const save = () => {
+      frame = 0
+      writeViewState({ accordion: accordionValue, scrollTop: container?.scrollTop ?? 0 })
+    }
+    const schedule = () => {
+      if (frame) return
+      frame = window.requestAnimationFrame(save)
+    }
+    save()
+    container?.addEventListener('scroll', schedule, { passive: true })
+    return () => {
+      if (frame) window.cancelAnimationFrame(frame)
+      container?.removeEventListener('scroll', schedule)
+      save()
+    }
+  }, [accordionValue])
+
+  // 指定分区跳转：展开分区并将容器滚动到该分区（覆盖 sessionStorage 的旧位置）
+  useEffect(() => {
+    if (!targetSection) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setAccordionValue((prev) => (prev.includes(targetSection) ? prev : [...prev, targetSection]))
+    const scrollToTarget = () => {
+      const el = document.getElementById(`settings-section-${targetSection}`)
+      const container = mainScroller()
+      if (!el || !container) return
+      const top = el.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop - 12
+      container.scrollTop = Math.max(0, top)
+    }
+    const timers = [0, 80, 260, 480].map((ms) => window.setTimeout(scrollToTarget, ms))
+    return () => timers.forEach((timer) => window.clearTimeout(timer))
+  }, [targetSection, location.key])
+
+  // 回到设置页时恢复滚动位置：折叠内容渲染完再滚，避免高度不足滚不到位
+  useEffect(() => {
+    const stored = initialView.current
+    const container = mainScroller()
+    if (initialSection.current || !stored?.scrollTop || !container) return
+    let cancelled = false
+    const apply = () => {
+      if (!cancelled) container.scrollTop = stored.scrollTop
+    }
+    const stop = () => {
+      cancelled = true
+    }
+    apply()
+    const timers = [window.setTimeout(apply, 60), window.setTimeout(apply, 400)]
+    // 用户自己开始滚动后就不再强行拉回
+    container.addEventListener('wheel', stop, { passive: true })
+    container.addEventListener('touchstart', stop, { passive: true })
+    return () => {
+      timers.forEach((timer) => window.clearTimeout(timer))
+      container.removeEventListener('wheel', stop)
+      container.removeEventListener('touchstart', stop)
+    }
+  }, [])
 
   return (
     <div>
@@ -89,7 +199,7 @@ export function SettingsPage() {
         </AccordionItem>
 
         {/* AI 助手(所有用户可见:每人独立配置自己的模型/Key 与启用开关;服务端级设置项仅管理员可见) */}
-        <AccordionItem value="ai-assistant" className="border rounded-xl px-5">
+        <AccordionItem value="ai-assistant" id="settings-section-ai-assistant" className="border rounded-xl px-5">
           <AccordionTrigger className="text-base font-semibold hover:no-underline">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
@@ -103,8 +213,8 @@ export function SettingsPage() {
           </AccordionContent>
         </AccordionItem>
 
-        {/* AI 形象（按账号隔离）：桌宠开关、模型上传与尺寸 */}
-        <AccordionItem value="ai-avatar" className="border rounded-xl px-5">
+        {/* AI 形象（按账号隔离）：总开关 + 类型切换，其余配置在形象工作室 */}
+        <AccordionItem value="ai-avatar" id="settings-section-ai-avatar" className="border rounded-xl px-5">
           <AccordionTrigger className="text-base font-semibold hover:no-underline">
             <div className="flex items-center gap-2.5">
               <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
@@ -114,7 +224,8 @@ export function SettingsPage() {
             </div>
           </AccordionTrigger>
           <AccordionContent className="pb-5">
-            <Live2DAvatarSettings />
+            {/* AI 形象：只保留总开关与类型切换，模型市场/参数/动作试播统一收进形象工作室 */}
+            <AiAvatarSettingsCard />
           </AccordionContent>
         </AccordionItem>
 

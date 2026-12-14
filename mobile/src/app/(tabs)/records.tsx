@@ -7,6 +7,7 @@ import { useUIShell, usePageRefresh } from '@/components/chrome/chrome';
 import { useRecords } from '@/stores/records';
 import { fetchRecordsPaged, fetchSummary, batchOffset } from '@/services/records';
 import { Screen } from '@/components/Screen';
+import { useTabBarInset } from '@/hooks/useTabBarInset';
 import { Card } from '@/components/ui/Card';
 import { Text } from '@/components/ui/Text';
 import { RecordRow } from '@/components/RecordRow';
@@ -92,6 +93,7 @@ const DayCard = memo(function DayCard({ date, records, index, onClone, onDelete,
 // 流水管理:单行汇总条 + 高级筛选抽屉(FilterSheet) + 活跃条件胶囊 + 左滑克隆/删除 + 下拉刷新
 // 列表走后端分页(20 条/页);记一笔/编辑保存后由 RecordModal 触发静默重拉第一页
 export default function RecordsScreen() {
+  const tabBarInset = useTabBarInset();
   const { colors, palette } = useTheme();
   const { openRecord, currentLedger, importSheetOpen, closeImportSheet } = useUIShell();
   const bookId = currentLedger.id;
@@ -539,7 +541,7 @@ export default function RecordsScreen() {
             }
             onEndReached={loadMore}
             onEndReachedThreshold={0.4}
-            contentContainerStyle={{ paddingBottom: 40, flexGrow: 1 }}
+            contentContainerStyle={{ paddingBottom: 40 + tabBarInset, flexGrow: 1 }}
             showsVerticalScrollIndicator={false}
             // 渲染预算:每批更小 + 批间隔更长,把一轮渲染切成小块,避免滚动时出现 >500ms 长任务
             initialNumToRender={5}

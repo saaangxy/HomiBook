@@ -234,7 +234,7 @@ export default function HomeScreen() {
   const heroScrim = heroFg === '#ffffff' ? alpha('#000000', 0.12) : 'transparent';
 
   return (
-    <Screen scroll refreshing={refreshing} onRefresh={onRefresh}>
+    <Screen scroll tabInset refreshing={refreshing} onRefresh={onRefresh}>
       <View className="px-5 pt-4">
         {/* 问候 + AI 助手融合:问候为主视觉,右上角 AI 入口、下方一行洞察。
             未启用 AI ⇒ 只剩问候;已启用未配置 ⇒ 洞察位提示去设置 */}
@@ -312,7 +312,7 @@ export default function HomeScreen() {
                     {d.key === '本月' ? '本月结余' : '本年结余'}
                   </Text>
                   <Text
-                    style={{ color: heroFg, fontSize: 26, fontWeight: '800', fontVariant: ['tabular-nums'], marginTop: 1 }}
+                    style={{ color: heroFg, fontSize: 32, fontWeight: '800', fontVariant: ['tabular-nums'], marginTop: 1 }}
                     numberOfLines={1}
                     adjustsFontSizeToFit
                   >
@@ -384,6 +384,58 @@ export default function HomeScreen() {
             </Pressable>
           ))}
         </View>
+
+        {/* 最近流水：横向卡片流（参考内容型 App 的「继续观看」），快速扫一眼最近发生的事 */}
+        {records.length > 0 && (
+          <FadeInView index={3}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+              <Text style={{ fontSize: 20, fontWeight: '800' }}>最近流水</Text>
+              <Pressable onPress={() => router.push('/(tabs)/records')} style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
+                <Text variant="muted" style={{ fontSize: 12 }}>全部</Text>
+                <ChevronRight size={13} color={colors.mutedForeground} />
+              </Pressable>
+            </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ marginBottom: 14 }}
+              contentContainerStyle={{ gap: 10, paddingRight: 4 }}
+            >
+              {records.slice(0, 8).map((r) => {
+                const isIncome = r.type === 'INCOME';
+                const isTransfer = r.type === 'TRANSFER';
+                const amountColor = isTransfer ? colors.primary : isIncome ? colors.income : colors.expense;
+                const sign = isTransfer ? '' : isIncome ? '+' : '-';
+                return (
+                  <View
+                    key={r.id}
+                    style={{
+                      width: 148,
+                      padding: 12,
+                      borderRadius: 16,
+                      backgroundColor: colors.card,
+                      borderWidth: palette.cardStyle.borderWidth,
+                      borderColor: palette.id === 'rococo' ? alpha(colors.accent, 0.42) : colors.border,
+                    }}
+                  >
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: amountColor }} />
+                      <Text style={{ fontSize: 12.5, fontWeight: '600', flex: 1 }} numberOfLines={1}>
+                        {r.categoryName || r.categoryCode || '未分类'}
+                      </Text>
+                    </View>
+                    <Text style={{ fontSize: 17, fontWeight: '700', marginTop: 8, color: amountColor, fontVariant: ['tabular-nums'] }} numberOfLines={1}>
+                      {sign}{formatMoneyShort(r.amount)}
+                    </Text>
+                    <Text variant="muted" style={{ fontSize: 10.5, marginTop: 4 }} numberOfLines={1}>
+                      {(r.date || '').slice(5, 10)}{r.remark ? ` · ${r.remark}` : ''}
+                    </Text>
+                  </View>
+                );
+              })}
+            </ScrollView>
+          </FadeInView>
+        )}
 
         {/* 预算(当月无预算数据时不展示) */}
         {monthlyBudgets.length > 0 && (

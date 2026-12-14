@@ -4,6 +4,7 @@ import { useIsFocused } from 'expo-router';
 import {
   RefreshControl, ScrollView, View, Pressable, ActivityIndicator, FlatList, } from 'react-native';
 import { Screen } from '@/components/Screen';
+import { useTabBarInset } from '@/hooks/useTabBarInset';
 import Animated from 'react-native-reanimated';
 import {
   TrendingUp, TrendingDown, Wallet, PieChart as PieIcon, Activity, Search, ChevronLeft, ChevronRight, ChevronDown, Users, X, } from 'lucide-react-native';
@@ -106,6 +107,7 @@ function SelectionBlock({ label, amount, color, onCancel, onDetail }: {
 // 主页面
 // ════════════════════════════════════════
 export default function StatsPage() {
+  const tabBarInset = useTabBarInset();
   const { colors, palette } = useTheme();
   const cc = useChartColors();
   const { summary, refresh, accounts } = useRecords();
@@ -799,7 +801,7 @@ export default function StatsPage() {
         </View>
       </View>
 
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 40 }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />}>
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 40 + tabBarInset }} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} colors={[colors.primary]} />}>
         {tab === 'overview' && renderOverview()}
         {tab === 'yearly' && renderTimeView('yearly')}
         {tab === 'monthly' && renderTimeView('monthly')}

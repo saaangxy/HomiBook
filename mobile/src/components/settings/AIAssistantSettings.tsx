@@ -1,11 +1,12 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, ScrollView, View } from 'react-native';
-import { Pencil, Plus, Trash2, Zap } from 'lucide-react-native';
+import { Pencil, Plus, Sparkles, Trash2, Zap } from 'lucide-react-native';
 import { useTheme, glassCardStyle } from '@/theme';
 import { Text } from '@/components/ui/Text';
 import {
   aiAdminApi, type ProviderInfo, type ToolInfo, type UserProviderConfig,
 } from '@/services/settings';
+import { fetchAssistantProfile, updateAssistantProfile } from '@/services/chat';
 import { Btn, Chips, ErrorText, Field, FieldRow, LabeledInput, OptionModal, Section } from './shared';
 import { useConfirm } from '@/components/chrome/ConfirmSheet';
 import { showToast } from '@/components/chrome/Toast';
@@ -30,6 +31,19 @@ const BOOL_OPTIONS = [
 const testStatusColor = (colors: ReturnType<typeof useTheme>['colors'], status: string) =>
   status === 'pass' ? colors.income : status === 'fail' ? colors.expense : colors.mutedForeground;
 
+const MAX_QUICK_PROMPTS = 6;
+const MAX_QUICK_PROMPT_LENGTH = 50;
+
+/** 快捷短语：一行一条，去掉空行并限制条数/单条长度（与 Web 端口径一致） */
+function parseQuickPrompts(text: string): string[] {
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .slice(0, MAX_QUICK_PROMPTS)
+    .map((line) => line.slice(0, MAX_QUICK_PROMPT_LENGTH));
+}
+
 // AI 助手设置(所有用户可见:助手开关/模型槽位/模型配置/工具管理均为用户级;
 // 搜索引擎是服务端级设置,仅管理员可改 → 见下方 isAdmin 判断)
 export function AIAssistantSettings() {
@@ -37,7 +51,7 @@ export function AIAssistantSettings() {
   const { user } = useAuth();
   const isAdmin = user?.role === 'ADMIN';
   const [loading, setLoading] = useState(true);
-  const [saving, setSaving] = useState(false);
+  const [autoSaving, setAutoSaving] = useState(false);
   const [error, setError] = useState('');
 
   const [cfg, setCfg] = useState({
@@ -54,6 +68,14 @@ export function AIAssistantSettings() {
   const [toolGroups, setToolGroups] = useState<{ label: string; tools: ToolInfo[] }[]>([]);
   const [disabledTools, setDisabledTools] = useState<string[]>([]);
   const [engine, setEngine] = useState('bing');
+  /** 助手个性化（与 Web 端同一份后端配置） */
+  const [profile, setProfile] = useState({
+    name: '',
+    userAddress: '',
+    promptInjection: '',
+    greeting: '',
+    quickPromptsText: '',
+  });
 
   // 模型配置编辑弹窗
   const [formOpen, setFormOpen] = useState(false);
@@ -68,13 +90,14 @@ export function AIAssistantSettings() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [prefs, providerList, configList, toolGroupList, eng] = await Promise.all([
+      const [prefs, providerList, configList, toolGroupList, eng, assistant] = await Promise.all([
         aiAdminApi.fetchAIConfig(),
         aiAdminApi.fetchProviders(),
         aiAdminApi.fetchProviderConfigs(),
         aiAdminApi.fetchTools(),
         // 搜索引擎是服务端级设置:非管理员不展示该项,也就不必拉取
         isAdmin ? aiAdminApi.fetchSearchEngine() : Promise.resolve('bing'),
+        fetchAssistantProfile(),
       ]);
       setCfg({
         enabled: prefs.enabled,
@@ -90,6 +113,13 @@ export function AIAssistantSettings() {
       setToolGroups(toolGroupList);
       setDisabledTools(prefs.disabledTools || []);
       setEngine(eng);
+      setProfile({
+        name: assistant.name || '',
+        userAddress: assistant.userAddress || '',
+        promptInjection: assistant.promptInjection || '',
+        greeting: assistant.greeting || '',
+        quickPromptsText: (assistant.quickPrompts ?? []).join('\n'),
+      });
     } catch (e: any) {
       setError(e?.message ?? '加载 AI 配置失败');
     } finally {
@@ -106,37 +136,72 @@ export function AIAssistantSettings() {
     return c ? (c.name || providerLabel(c.provider)) : '';
   };
 
-  const save = async () => {
-    setSaving(true);
-    setError('');
-    try {
-      await aiAdminApi.updateAIConfig({
-        enabled: cfg.enabled,
-        simpleProviderConfigId: cfg.simpleConfigId,
-        simpleModel: firstModel(cfg.simpleConfigId),
-        complexProviderConfigId: cfg.complexConfigId,
-        complexModel: firstModel(cfg.complexConfigId),
-        visionProviderConfigId: cfg.visionConfigId,
-        visionModel: firstModel(cfg.visionConfigId),
-        language: cfg.language,
-        autoConfirmCreate: cfg.autoConfirm,
-        maxSteps: parseInt(cfg.maxSteps) || 10,
-        disabledTools,
-      });
-      showToast('助手配置已保存');
-    } catch (e: any) {
-      showToast(`保存失败: ${e?.message ?? '未知错误'}`);
-    } finally {
-      setSaving(false);
-    }
-  };
+  // ── 自动保存：开关/选择类改动 500ms 内合并提交，文本输入防抖，无需点保存 ──
+  const aiHydratedRef = useRef(false);
+  const profileHydratedRef = useRef(false);
 
-  const firstModel = (configId: string | null): string => {
-    const c = configs.find((x) => x.id === configId);
-    if (!c) return '';
-    const list = (c.models || '').split(',').map((m) => m.trim()).filter(Boolean);
-    return list[0] || providers.find((p) => p.value === c.provider)?.defaultModels[0] || '';
-  };
+  useEffect(() => {
+    if (loading) return;
+    // 首次载入的数据不回写，避免刚打开就发一次保存
+    if (!aiHydratedRef.current) {
+      aiHydratedRef.current = true;
+      return;
+    }
+    const timer = setTimeout(async () => {
+      const modelFor = (configId: string | null) => {
+        const c = configs.find((x) => x.id === configId);
+        if (!c) return '';
+        const list = (c.models || '').split(',').map((m) => m.trim()).filter(Boolean);
+        return list[0] || providers.find((p) => p.value === c.provider)?.defaultModels[0] || '';
+      };
+      setAutoSaving(true);
+      try {
+        await aiAdminApi.updateAIConfig({
+          enabled: cfg.enabled,
+          simpleProviderConfigId: cfg.simpleConfigId,
+          simpleModel: modelFor(cfg.simpleConfigId),
+          complexProviderConfigId: cfg.complexConfigId,
+          complexModel: modelFor(cfg.complexConfigId),
+          visionProviderConfigId: cfg.visionConfigId,
+          visionModel: modelFor(cfg.visionConfigId),
+          language: cfg.language,
+          autoConfirmCreate: cfg.autoConfirm,
+          maxSteps: parseInt(cfg.maxSteps) || 10,
+          disabledTools,
+        });
+      } catch (e: any) {
+        showToast(`保存失败: ${e?.message ?? '未知错误'}`);
+      } finally {
+        setAutoSaving(false);
+      }
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [loading, cfg, disabledTools, configs, providers]);
+
+  useEffect(() => {
+    if (loading) return;
+    if (!profileHydratedRef.current) {
+      profileHydratedRef.current = true;
+      return;
+    }
+    const timer = setTimeout(async () => {
+      setAutoSaving(true);
+      try {
+        await updateAssistantProfile({
+          name: profile.name.trim(),
+          userAddress: profile.userAddress.trim(),
+          promptInjection: profile.promptInjection,
+          greeting: profile.greeting,
+          quickPrompts: parseQuickPrompts(profile.quickPromptsText),
+        });
+      } catch (e: any) {
+        showToast(`保存失败: ${e?.message ?? '未知错误'}`);
+      } finally {
+        setAutoSaving(false);
+      }
+    }, 600);
+    return () => clearTimeout(timer);
+  }, [loading, profile]);
 
   // ── 模型配置 CRUD ──
   const openAdd = () => {
@@ -365,6 +430,44 @@ export function AIAssistantSettings() {
         </FieldRow>
       )}
 
+      {/* 助手个性化(与 Web 端同一份后端配置,放在工具管理上方) */}
+      <Section icon={<Sparkles size={15} color={colors.primaryForeground} />} title="助手个性化">
+        <Text variant="muted" style={{ fontSize: 11.5 }}>名称会动态注入对话上下文（留空时用已选形象名称）；称呼、提示词注入写入系统提示词；打招呼与快捷短语只影响界面。</Text>
+        <LabeledInput
+          label="助手名称"
+          value={profile.name}
+          onChangeText={(v) => setProfile((p) => ({ ...p, name: v }))}
+          placeholder="留空使用默认名称"
+        />
+        <LabeledInput
+          label="模型对我的称呼"
+          value={profile.userAddress}
+          onChangeText={(v) => setProfile((p) => ({ ...p, userAddress: v }))}
+          placeholder="例如：主人、小明"
+        />
+        <LabeledInput
+          label="打招呼文本"
+          value={profile.greeting}
+          onChangeText={(v) => setProfile((p) => ({ ...p, greeting: v }))}
+          multiline
+          placeholder="新对话欢迎语，可用 {name} 代表助手名称；留空使用默认招呼语"
+        />
+        <LabeledInput
+          label={`快捷短语（一行一条，最多 ${MAX_QUICK_PROMPTS} 条）`}
+          value={profile.quickPromptsText}
+          onChangeText={(v) => setProfile((p) => ({ ...p, quickPromptsText: v }))}
+          multiline
+          placeholder={'本月花了多少？\n餐饮超预算了吗？'}
+        />
+        <LabeledInput
+          label="提示词注入"
+          value={profile.promptInjection}
+          onChangeText={(v) => setProfile((p) => ({ ...p, promptInjection: v }))}
+          multiline
+          placeholder="人设 / 规则 / 注意事项，会追加到系统提示词"
+        />
+      </Section>
+
       {/* 工具管理(默认折叠) */}
       <Section icon={<Zap size={15} color={colors.primaryForeground} />} title="工具管理">
         <Text variant="muted" style={{ fontSize: 11.5 }}>控制 AI 助手可使用的工具。点击工具右侧开关启用/禁用。</Text>
@@ -392,7 +495,9 @@ export function AIAssistantSettings() {
         ))}
       </Section>
 
-      <Btn title="保存配置" onPress={save} loading={saving} />
+      <Text variant="muted" style={{ fontSize: 11.5, textAlign: 'center' }}>
+        {autoSaving ? '保存中…' : '修改后自动保存，无需手动确认'}
+      </Text>
 
       {/* 模型槽位选择 */}
       <OptionModal

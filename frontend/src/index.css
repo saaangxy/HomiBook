@@ -277,7 +277,7 @@
 }
 
 /* ---- 按钮：手压橡胶章 + 错版油墨偏移 ---- */
-[data-theme="craft"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]) {
+[data-theme="craft"] :is(button, a):not([data-ui-raw]):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]) {
   border-radius: 3px !important;
   background-image: none !important;
   background-color: hsl(15 50% 44%) !important;
@@ -291,14 +291,14 @@
   transition: transform 0.16s ease, box-shadow 0.16s ease;
 }
 
-[data-theme="craft"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):hover {
+[data-theme="craft"] :is(button, a):not([data-ui-raw]):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):hover {
   transform: translate(-1px, -1px);
   box-shadow:
     3px 3px 0 hsl(15 45% 30% / 0.38),
     inset 0 1px 0 hsl(0 0% 100% / 0.18) !important;
 }
 
-[data-theme="craft"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):active {
+[data-theme="craft"] :is(button, a):not([data-ui-raw]):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):active {
   transform: translate(1px, 1px);
   box-shadow:
     1px 1px 0 hsl(15 45% 30% / 0.3),
@@ -306,20 +306,20 @@
 }
 
 /* 线框按钮：裁切纸条 */
-[data-theme="craft"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]) {
+[data-theme="craft"] button:not([data-ui-raw])[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]) {
   border-radius: 3px !important;
   border: 1.5px dashed hsl(215 12% 62% / 0.85) !important;
   background-color: hsl(42 32% 97% / 0.9) !important;
   transition: border-color 0.16s ease, color 0.16s ease;
 }
 
-[data-theme="craft"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]):hover {
+[data-theme="craft"] button:not([data-ui-raw])[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]):hover {
   border-style: solid !important;
   border-color: hsl(15 50% 44%) !important;
   color: hsl(15 50% 40%) !important;
 }
 
-[data-theme="craft"] button[class*="ghost"]:hover {
+[data-theme="craft"] button:not([data-ui-raw])[class*="ghost"]:hover {
   background-color: hsl(15 50% 44% / 0.1) !important;
   color: hsl(15 50% 40%) !important;
 }
@@ -426,7 +426,7 @@
 }
 
 /* 覆盖层按钮：手绘圆角 */
-[data-theme="craft"] .login-overlay-panel button {
+[data-theme="craft"] .login-overlay-panel button:not([data-ui-raw]) {
   font-family: "Amatic SC", "ZCOOL KuaiLe", "Noto Serif SC", serif !important;
   font-weight: 700;
   font-size: 16px !important;
@@ -435,7 +435,7 @@
   border: 2px dashed hsl(42 28% 85% / 0.5) !important;
 }
 
-[data-theme="craft"] .login-overlay-panel button:hover {
+[data-theme="craft"] .login-overlay-panel button:not([data-ui-raw]):hover {
   background-color: hsl(212 25% 35% / 0.5) !important;
   border-style: solid !important;
 }
@@ -471,7 +471,7 @@
 
 /* ===== 字体全局覆盖 ===== */
 [data-theme="telegram"] body,
-[data-theme="telegram"] button,
+[data-theme="telegram"] button:not([data-ui-raw]),
 [data-theme="telegram"] input,
 [data-theme="telegram"] textarea,
 [data-theme="telegram"] select {
@@ -672,7 +672,7 @@
 }
 
 /* ===== 按钮：方括号终端风格 ===== */
-[data-theme="telegram"] button:where(:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-toggle-btn])) {
+[data-theme="telegram"] button:not([data-ui-raw]):where(:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-toggle-btn])) {
   border-radius: 0 !important;
   border: 2px solid hsl(120 10% 60%) !important;
   background: hsl(120 8% 16%) !important;
@@ -683,7 +683,7 @@
   font-size: 13px;
 }
 
-[data-theme="telegram"] button:where(:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-toggle-btn])):hover {
+[data-theme="telegram"] button:not([data-ui-raw]):where(:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-toggle-btn])):hover {
   background: hsl(120 28% 16%) !important;
   border-color: hsl(120 45% 48%) !important;
   color: hsl(120 75% 85%) !important;
@@ -691,26 +691,26 @@
 }
 
 /* 按下：键位下沉 */
-[data-theme="telegram"] button:where(:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-toggle-btn])):active {
+[data-theme="telegram"] button:not([data-ui-raw]):where(:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-toggle-btn])):active {
   transform: translateY(1px);
   box-shadow: inset 0 0 10px hsl(120 45% 42% / 0.3);
 }
 
 /* Primary 按钮：绿屏强调 */
-[data-theme="telegram"] button[class*="primary"]:not([role="menuitem"]),
-[data-theme="telegram"] [class*="bg-primary"] button {
+[data-theme="telegram"] button:not([data-ui-raw])[class*="primary"]:not([role="menuitem"]),
+[data-theme="telegram"] [class*="bg-primary"] button:not([data-ui-raw]) {
   background: hsl(120 30% 18%) !important;
   border-color: hsl(120 45% 42%) !important;
   color: hsl(120 75% 85%) !important;
 }
 
-[data-theme="telegram"] button[class*="destructive"] {
+[data-theme="telegram"] button:not([data-ui-raw])[class*="destructive"] {
   border-color: hsl(6 70% 50%) !important;
   color: hsl(6 70% 75%) !important;
 }
 
 /* Ghost 按钮：虚线链接风格 */
-[data-theme="telegram"] button[class*="ghost"] {
+[data-theme="telegram"] button:not([data-ui-raw])[class*="ghost"] {
   text-decoration: underline;
   text-decoration-style: dashed;
   text-underline-offset: 4px;
@@ -719,7 +719,7 @@
 }
 
 /* ===== 输入框：下划线等宽风格 ===== */
-[data-theme="telegram"] input:not([type="checkbox"]):not([type="radio"]),
+[data-theme="telegram"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
 [data-theme="telegram"] textarea,
 [data-theme="telegram"] select {
   border-radius: 0 !important;
@@ -935,7 +935,7 @@
   letter-spacing: 0.08em;
 }
 
-[data-theme="telegram"] .login-overlay-panel button {
+[data-theme="telegram"] .login-overlay-panel button:not([data-ui-raw]) {
   font-family: "JetBrains Mono", monospace !important;
   border-radius: 0 !important;
   border: 2px solid hsl(120 35% 28%) !important;
@@ -945,7 +945,7 @@
   letter-spacing: 0.08em;
 }
 
-[data-theme="telegram"] .login-overlay-panel button:hover {
+[data-theme="telegram"] .login-overlay-panel button:not([data-ui-raw]):hover {
   border-color: hsl(120 45% 42%) !important;
   box-shadow: 0 0 16px hsl(120 45% 30% / 0.4);
 }
@@ -1083,8 +1083,8 @@
 }
 
 /* ===== 按钮：仅主操作按钮用嫩芽绿胶囊，避免列表行按钮被染成色块 ===== */
-[data-theme="botanical"] button[class*="bg-primary"]:not([role="menuitem"]),
-[data-theme="botanical"] [class*="bg-primary"] button {
+[data-theme="botanical"] button:not([data-ui-raw])[class*="bg-primary"]:not([role="menuitem"]),
+[data-theme="botanical"] [class*="bg-primary"] button:not([data-ui-raw]) {
   border-radius: 999px !important;
   border: none !important;
   background: hsl(var(--primary)) !important;
@@ -1097,21 +1097,21 @@
   transition: background-color 0.18s ease, box-shadow 0.18s ease, transform 0.12s ease;
 }
 
-[data-theme="botanical"] button[class*="bg-primary"]:not([role="menuitem"]):hover,
-[data-theme="botanical"] [class*="bg-primary"] button:hover {
+[data-theme="botanical"] button:not([data-ui-raw])[class*="bg-primary"]:not([role="menuitem"]):hover,
+[data-theme="botanical"] [class*="bg-primary"] button:not([data-ui-raw]):hover {
   background: hsl(146 48% 34%) !important;
   box-shadow: 0 4px 14px hsl(146 48% 30% / 0.28) !important;
   transform: translateY(-1px);
 }
 
-[data-theme="botanical"] button[class*="bg-primary"]:not([role="menuitem"]):active,
-[data-theme="botanical"] [class*="bg-primary"] button:active {
+[data-theme="botanical"] button:not([data-ui-raw])[class*="bg-primary"]:not([role="menuitem"]):active,
+[data-theme="botanical"] [class*="bg-primary"] button:not([data-ui-raw]):active {
   transform: translateY(1px);
   box-shadow: 0 1px 4px hsl(146 48% 30% / 0.2) !important;
 }
 
 /* Ghost 按钮 */
-[data-theme="botanical"] button[class*="ghost"] {
+[data-theme="botanical"] button:not([data-ui-raw])[class*="ghost"] {
   background: transparent !important;
   box-shadow: none !important;
   color: hsl(var(--primary)) !important;
@@ -1121,14 +1121,14 @@
   letter-spacing: 0;
 }
 
-[data-theme="botanical"] button[class*="ghost"]:hover {
+[data-theme="botanical"] button:not([data-ui-raw])[class*="ghost"]:hover {
   background: hsl(var(--primary) / 0.09) !important;
   border-bottom-color: transparent !important;
   transform: none !important;
 }
 
 /* ===== 输入框：白底 + 细边 + 绿色聚焦环 ===== */
-[data-theme="botanical"] input:not([type="checkbox"]):not([type="radio"]),
+[data-theme="botanical"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
 [data-theme="botanical"] textarea,
 [data-theme="botanical"] select {
   border-radius: 12px !important;
@@ -1269,7 +1269,7 @@
   font-style: normal;
 }
 
-[data-theme="botanical"] .login-overlay-panel button {
+[data-theme="botanical"] .login-overlay-panel button:not([data-ui-raw]) {
   font-family: inherit !important;
   font-style: normal;
   font-weight: 600;
@@ -1281,7 +1281,7 @@
   box-shadow: 0 2px 10px hsl(146 48% 30% / 0.35) !important;
 }
 
-[data-theme="botanical"] .login-overlay-panel button:hover {
+[data-theme="botanical"] .login-overlay-panel button:not([data-ui-raw]):hover {
   background: hsl(146 48% 38%) !important;
   box-shadow: 0 6px 18px hsl(146 48% 26% / 0.45) !important;
   transform: translateY(-1px);
@@ -1434,15 +1434,15 @@
 }
 
 /* 菜单按钮：黑底白字，蒙德里安风格 */
-[data-theme="mondrian"] [data-sidebar="sidebar"] [data-sidebar="menu-button"] {
+[data-theme="mondrian"] [data-sidebar="sidebar"] [data-sidebar="menu-button:not([data-ui-raw])"] {
   color: hsl(0 0% 100%) !important;
   background: hsl(0 0% 10%) !important;
   border-radius: 0 !important;
 }
-[data-theme="mondrian"] [data-sidebar="sidebar"] [data-sidebar="menu-button"][data-active="true"] {
+[data-theme="mondrian"] [data-sidebar="sidebar"] [data-sidebar="menu-button:not([data-ui-raw])"][data-active="true"] {
   background: hsl(355 78% 56%) !important;
 }
-[data-theme="mondrian"] [data-sidebar="sidebar"] [data-sidebar="menu-sub-button"] {
+[data-theme="mondrian"] [data-sidebar="sidebar"] [data-sidebar="menu-sub-button:not([data-ui-raw])"] {
   color: hsl(0 0% 100%) !important;
 }
 
@@ -1548,7 +1548,7 @@
 }
 
 /* ===== 按钮：黑底白字 + 偏移阴影 + hover 变红 ===== */
-[data-theme="mondrian"] button:where(:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-calendar-cell]):not([data-toggle-btn])) {
+[data-theme="mondrian"] button:not([data-ui-raw]):where(:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-calendar-cell]):not([data-toggle-btn])) {
   border-radius: 0 !important;
   border: 2px solid hsl(0 0% 10%) !important;
   background: hsl(0 0% 10%) !important;
@@ -1561,29 +1561,29 @@
   transition: all 0.2s ease;
 }
 
-[data-theme="mondrian"] button:where(:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-calendar-cell]):not([data-toggle-btn])):hover {
+[data-theme="mondrian"] button:not([data-ui-raw]):where(:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-calendar-cell]):not([data-toggle-btn])):hover {
   background: hsl(355 78% 56%) !important;
   border-color: hsl(355 78% 56%) !important;
   box-shadow: 6px 6px 0 hsla(355, 78%, 56%, 0.25) !important;
   transform: translate(-1px, -1px);
 }
 
-[data-theme="mondrian"] button:where(:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-calendar-cell]):not([data-toggle-btn])):active {
+[data-theme="mondrian"] button:not([data-ui-raw]):where(:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([data-calendar-cell]):not([data-toggle-btn])):active {
   box-shadow: 2px 2px 0 hsla(0, 0%, 10%, 0.2) !important;
   transform: translate(2px, 2px);
   transition: all 0.05s ease;
 }
 
 /* Primary 按钮：红色 */
-[data-theme="mondrian"] button[class*="primary"]:not([role="menuitem"]),
-[data-theme="mondrian"] [class*="bg-primary"] button {
+[data-theme="mondrian"] button:not([data-ui-raw])[class*="primary"]:not([role="menuitem"]),
+[data-theme="mondrian"] [class*="bg-primary"] button:not([data-ui-raw]) {
   background: hsl(355 78% 56%) !important;
   border-color: hsl(355 78% 56%) !important;
   box-shadow: 4px 4px 0 hsla(355, 78%, 40%, 0.3) !important;
 }
 
 /* Ghost 按钮 */
-[data-theme="mondrian"] button[class*="ghost"] {
+[data-theme="mondrian"] button:not([data-ui-raw])[class*="ghost"] {
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
@@ -1593,7 +1593,7 @@
   border-bottom: 2px solid hsl(0 0% 10%) !important;
 }
 
-[data-theme="mondrian"] button[class*="ghost"]:hover {
+[data-theme="mondrian"] button:not([data-ui-raw])[class*="ghost"]:hover {
   background: transparent !important;
   box-shadow: none !important;
   border-bottom-color: hsl(355 78% 56%) !important;
@@ -1602,7 +1602,7 @@
 }
 
 /* Outline 按钮 */
-[data-theme="mondrian"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]) {
+[data-theme="mondrian"] button:not([data-ui-raw])[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]) {
   background: hsl(0 0% 100%) !important;
   border: 2px solid hsl(0 0% 10%) !important;
   color: hsl(0 0% 10%) !important;
@@ -1610,7 +1610,7 @@
 }
 
 /* ===== 输入框：白底 + 黑边 + 聚焦蓝色 ===== */
-[data-theme="mondrian"] input:not([type="checkbox"]):not([type="radio"]),
+[data-theme="mondrian"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
 [data-theme="mondrian"] textarea,
 [data-theme="mondrian"] select {
   border-radius: 0 !important;
@@ -1782,7 +1782,7 @@
   text-transform: uppercase;
 }
 
-[data-theme="mondrian"] .login-overlay-panel button {
+[data-theme="mondrian"] .login-overlay-panel button:not([data-ui-raw]) {
   font-family: "Bebas Neue", "DM Sans", "Noto Sans SC", sans-serif !important;
   font-weight: 700;
   letter-spacing: 2px;
@@ -1794,7 +1794,7 @@
   box-shadow: 4px 4px 0 hsla(0, 0%, 10%, 0.2) !important;
 }
 
-[data-theme="mondrian"] .login-overlay-panel button:hover {
+[data-theme="mondrian"] .login-overlay-panel button:not([data-ui-raw]):hover {
   background: hsl(355 78% 56%) !important;
   border-color: hsl(355 78% 56%) !important;
   box-shadow: 6px 6px 0 hsla(355, 78%, 56%, 0.25) !important;
@@ -1866,6 +1866,52 @@
   opacity: 0.75;
 }
 
+/* ===== 彩虹色带：顶栏底边 / 侧栏底边 / 移动端底栏上沿（与 App 端一致的主题识别细节） ===== */
+/* 分段式硬色块：一段一个颜色，20px 一段循环（沿用改版前的色带写法） */
+[data-theme="candy"] {
+  --candy-ribbon: repeating-linear-gradient(
+    90deg,
+    hsl(0 77% 74%) 0px,
+    hsl(0 77% 74%) 20px,
+    hsl(45 86% 72%) 20px,
+    hsl(45 86% 72%) 40px,
+    hsl(160 38% 75%) 40px,
+    hsl(160 38% 75%) 60px,
+    hsl(280 50% 78%) 60px,
+    hsl(280 50% 78%) 80px,
+    hsl(30 80% 75%) 80px,
+    hsl(30 80% 75%) 100px
+  );
+}
+
+/* 顶栏/侧栏为 static，需提升为定位容器；底部导航本身是 fixed，无需改动 */
+[data-theme="candy"] main > header,
+[data-theme="candy"] [data-sidebar="sidebar"]:not([data-mobile="true"]) {
+  position: relative;
+}
+
+[data-theme="candy"] main > header::after,
+[data-theme="candy"] [data-sidebar="sidebar"]:not([data-mobile="true"])::after,
+[data-theme="candy"] nav.fixed.bottom-0::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 4px;
+  background: var(--candy-ribbon);
+  pointer-events: none;
+  z-index: 1;
+}
+
+[data-theme="candy"] main > header::after,
+[data-theme="candy"] [data-sidebar="sidebar"]:not([data-mobile="true"])::after {
+  bottom: 0;
+}
+
+[data-theme="candy"] nav.fixed.bottom-0::before {
+  top: 0;
+}
+
 /* ===== 卡片：双线描边 + 糖霜虚线 ===== */
 [data-theme="candy"] .card:not([role="dialog"]),
 [data-theme="candy"] [class*="rounded-xl"][class*="border"]:not([role="dialog"]) {
@@ -1917,7 +1963,7 @@
 }
 
 /* ===== 按钮：草莓糖按钮 ===== */
-[data-theme="candy"] button:not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([class*="outline"]) {
+[data-theme="candy"] button:not([data-ui-raw]):not([role="menuitem"]):not([role="checkbox"]):not([role="radio"]):not([class*="ghost"]):not([class*="outline"]) {
   border-radius: 50px !important;
   font-family: "Fredoka", "Nunito", "Noto Sans SC", sans-serif;
   font-weight: 600;
@@ -1925,8 +1971,8 @@
   transition: all 0.28s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-[data-theme="candy"] button.bg-primary,
-[data-theme="candy"] button[class*="bg-primary"] {
+[data-theme="candy"] button:not([data-ui-raw]).bg-primary,
+[data-theme="candy"] button:not([data-ui-raw])[class*="bg-primary"] {
   background-image:
     repeating-linear-gradient(
       -45deg,
@@ -1940,8 +1986,8 @@
     inset 0 1px 0 hsl(0 0% 100% / 0.45);
 }
 
-[data-theme="candy"] button.bg-primary:hover,
-[data-theme="candy"] button[class*="bg-primary"]:hover {
+[data-theme="candy"] button:not([data-ui-raw]).bg-primary:hover,
+[data-theme="candy"] button:not([data-ui-raw])[class*="bg-primary"]:hover {
   background-image:
     repeating-linear-gradient(
       -45deg,
@@ -1955,31 +2001,31 @@
   transform: translateY(-1px);
 }
 
-[data-theme="candy"] button.bg-primary:active,
-[data-theme="candy"] button[class*="bg-primary"]:active {
+[data-theme="candy"] button:not([data-ui-raw]).bg-primary:active,
+[data-theme="candy"] button:not([data-ui-raw])[class*="bg-primary"]:active {
   transform: translateY(0) scale(0.99);
   box-shadow: 0 2px 8px hsl(0 77% 70% / 0.22);
 }
 
 /* ghost 按钮 */
-[data-theme="candy"] button[class*="ghost"]:hover {
+[data-theme="candy"] button:not([data-ui-raw])[class*="ghost"]:hover {
   background: hsl(160 38% 75% / 0.2) !important;
   color: hsl(289 14% 22%);
 }
 
 /* outline 按钮 */
-[data-theme="candy"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]) {
+[data-theme="candy"] button:not([data-ui-raw])[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]) {
   border-radius: 50px !important;
   border-color: hsl(160 38% 75% / 0.5) !important;
 }
 
-[data-theme="candy"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]):hover {
+[data-theme="candy"] button:not([data-ui-raw])[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]):hover {
   background: hsl(160 38% 75% / 0.15) !important;
   border-color: hsl(160 38% 75%) !important;
 }
 
 /* ===== 输入框：柔和圆角 ===== */
-[data-theme="candy"] input:not([type="checkbox"]):not([type="radio"]):not([role="combobox"]) {
+[data-theme="candy"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([role="combobox"]) {
   border-radius: 14px !important;
   padding-left: 14px !important;
   padding-right: 14px !important;
@@ -1990,7 +2036,7 @@
   transition: border-color 0.2s ease, box-shadow 0.2s ease, background-color 0.2s ease;
 }
 
-[data-theme="candy"] input:not([type="checkbox"]):not([type="radio"]):focus {
+[data-theme="candy"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus {
   border-color: hsl(160 38% 75%) !important;
   background: hsl(0 0% 100%) !important;
   box-shadow: 0 0 0 3px hsl(160 38% 75% / 0.18);
@@ -2086,7 +2132,7 @@
   pointer-events: none;
 }
 
-[data-theme="candy"] .login-card button[type="submit"] {
+[data-theme="candy"] .login-card button:not([data-ui-raw])[type="submit"] {
   background-image:
     repeating-linear-gradient(
       -45deg,
@@ -2100,7 +2146,7 @@
     inset 0 1px 0 hsl(0 0% 100% / 0.45) !important;
 }
 
-[data-theme="candy"] .login-card button[type="submit"]:hover {
+[data-theme="candy"] .login-card button:not([data-ui-raw])[type="submit"]:hover {
   background-image:
     repeating-linear-gradient(
       -45deg,
@@ -2157,7 +2203,7 @@
 }
 
 /* ===== Select 触发器 ===== */
-[data-theme="candy"] button[role="combobox"] {
+[data-theme="candy"] button:not([data-ui-raw])[role="combobox"] {
   border-radius: 50px !important;
   border: 2px solid hsl(160 38% 75% / 0.25) !important;
 }
@@ -2208,11 +2254,11 @@
   [data-theme="botanical"] .card:hover,
   [data-theme="mondrian"] .card:hover,
   [data-theme="candy"] .card:hover,
-  [data-theme="craft"] button:hover,
-  [data-theme="telegram"] button:hover,
-  [data-theme="botanical"] button:hover,
-  [data-theme="mondrian"] button:hover,
-  [data-theme="candy"] button:hover {
+  [data-theme="craft"] button:not([data-ui-raw]):hover,
+  [data-theme="telegram"] button:not([data-ui-raw]):hover,
+  [data-theme="botanical"] button:not([data-ui-raw]):hover,
+  [data-theme="mondrian"] button:not([data-ui-raw]):hover,
+  [data-theme="candy"] button:not([data-ui-raw]):hover {
     transform: none !important;
   }
 }
@@ -2342,7 +2388,7 @@
 }
 
 /* ===== 按钮：藕粉缎带 + 悬停光泽扫过 ===== */
-[data-theme="rococo"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]) {
+[data-theme="rococo"] :is(button, a):not([data-ui-raw]):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]) {
   position: relative;
   overflow: hidden;
   background-image: linear-gradient(
@@ -2362,7 +2408,7 @@
   transition: box-shadow 0.25s ease, transform 0.25s ease;
 }
 
-[data-theme="rococo"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"])::after {
+[data-theme="rococo"] :is(button, a):not([data-ui-raw]):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"])::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -2376,7 +2422,7 @@
   pointer-events: none;
 }
 
-[data-theme="rococo"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):hover {
+[data-theme="rococo"] :is(button, a):not([data-ui-raw]):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):hover {
   box-shadow:
     inset 0 1px 0 hsl(0 0% 100% / 0.6),
     inset 0 -1px 0 hsl(342 40% 35% / 0.3),
@@ -2384,7 +2430,7 @@
   transform: translateY(-1px);
 }
 
-[data-theme="rococo"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):hover::after {
+[data-theme="rococo"] :is(button, a):not([data-ui-raw]):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):hover::after {
   animation: rococo-sheen 0.75s ease;
 }
 
@@ -2393,31 +2439,31 @@
   to { transform: translateX(130%); }
 }
 
-[data-theme="rococo"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):active {
+[data-theme="rococo"] :is(button, a):not([data-ui-raw]):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):active {
   transform: translateY(0) scale(0.98);
 }
 
 /* outline / ghost：细金线按钮 */
-[data-theme="rococo"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]) {
+[data-theme="rococo"] button:not([data-ui-raw])[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]) {
   border-radius: 999px !important;
   border-color: hsl(38 40% 76%) !important;
   background-color: hsl(40 54% 99% / 0.75) !important;
   box-shadow: inset 0 0 0 2px hsl(38 48% 88% / 0.7);
 }
 
-[data-theme="rococo"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]):hover {
+[data-theme="rococo"] button:not([data-ui-raw])[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]):hover {
   border-color: hsl(38 46% 64%) !important;
   background-color: hsl(38 50% 94%) !important;
   color: hsl(344 42% 44%) !important;
 }
 
-[data-theme="rococo"] button[class*="ghost"]:hover {
+[data-theme="rococo"] button:not([data-ui-raw])[class*="ghost"]:hover {
   background-color: hsl(344 45% 62% / 0.12) !important;
   color: hsl(344 42% 44%) !important;
 }
 
 /* ===== 输入框：奶油圆角 + 金线聚焦 ===== */
-[data-theme="rococo"] input:not([type="checkbox"]):not([type="radio"]),
+[data-theme="rococo"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
 [data-theme="rococo"] textarea,
 [data-theme="rococo"] select {
   border-radius: 10px !important;
@@ -2427,7 +2473,7 @@
   transition: border-color 0.25s ease, box-shadow 0.25s ease;
 }
 
-[data-theme="rococo"] input:not([type="checkbox"]):not([type="radio"]):focus,
+[data-theme="rococo"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
 [data-theme="rococo"] textarea:focus,
 [data-theme="rococo"] select:focus {
   border-color: hsl(38 46% 62%) !important;
@@ -2552,7 +2598,7 @@
   letter-spacing: 0.02em;
 }
 
-[data-theme="rococo"] .login-overlay-panel button {
+[data-theme="rococo"] .login-overlay-panel button:not([data-ui-raw]) {
   border-radius: 999px !important;
   font-family: "Cormorant Garamond", "Noto Serif SC", serif !important;
   font-size: 15px !important;
@@ -2644,7 +2690,7 @@
 }
 
 /* ===== 按钮：朱印红 + 墨边下沉 ===== */
-[data-theme="washi"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]) {
+[data-theme="washi"] :is(button, a):not([data-ui-raw]):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]) {
   background-image: linear-gradient(180deg, hsl(6 62% 54%) 0%, hsl(6 58% 46%) 100%) !important;
   color: hsl(40 40% 97%) !important;
   border: 1px solid hsl(6 45% 34%) !important;
@@ -2656,7 +2702,7 @@
   transition: transform 0.18s ease, box-shadow 0.18s ease;
 }
 
-[data-theme="washi"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):hover {
+[data-theme="washi"] :is(button, a):not([data-ui-raw]):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):hover {
   transform: translateY(-1px);
   box-shadow:
     inset 0 1px 0 hsl(0 0% 100% / 0.2),
@@ -2664,31 +2710,31 @@
     0 6px 14px hsl(6 45% 30% / 0.18) !important;
 }
 
-[data-theme="washi"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):active {
+[data-theme="washi"] :is(button, a):not([data-ui-raw]):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):active {
   transform: translateY(1px);
   box-shadow:
     inset 0 2px 4px hsl(6 45% 26% / 0.4),
     0 1px 0 hsl(6 45% 30% / 0.25) !important;
 }
 
-[data-theme="washi"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]) {
+[data-theme="washi"] button:not([data-ui-raw])[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]) {
   border-radius: 4px !important;
   border-color: hsl(30 20% 66%) !important;
   background-color: hsl(40 36% 97% / 0.8) !important;
 }
 
-[data-theme="washi"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]):hover {
+[data-theme="washi"] button:not([data-ui-raw])[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]):hover {
   border-color: hsl(6 50% 46%) !important;
   color: hsl(6 55% 42%) !important;
 }
 
-[data-theme="washi"] button[class*="ghost"]:hover {
+[data-theme="washi"] button:not([data-ui-raw])[class*="ghost"]:hover {
   background-color: hsl(6 50% 46% / 0.08) !important;
   color: hsl(6 55% 42%) !important;
 }
 
 /* ===== 输入框：宣纸底 + 墨色下框 ===== */
-[data-theme="washi"] input:not([type="checkbox"]):not([type="radio"]),
+[data-theme="washi"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
 [data-theme="washi"] textarea,
 [data-theme="washi"] select {
   border-radius: 4px !important;
@@ -2698,7 +2744,7 @@
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
 
-[data-theme="washi"] input:not([type="checkbox"]):not([type="radio"]):focus,
+[data-theme="washi"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
 [data-theme="washi"] textarea:focus,
 [data-theme="washi"] select:focus {
   border-bottom-color: hsl(6 58% 47%) !important;
@@ -2853,7 +2899,7 @@
   letter-spacing: 0.08em;
 }
 
-[data-theme="washi"] .login-overlay-panel button {
+[data-theme="washi"] .login-overlay-panel button:not([data-ui-raw]) {
   border-radius: 4px !important;
   letter-spacing: 0.08em;
 }
@@ -2983,7 +3029,7 @@
 }
 
 /* ===== 按钮：金箔渐变 + 悬停金光 ===== */
-[data-theme="noir"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]) {
+[data-theme="noir"] :is(button, a):not([data-ui-raw]):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]) {
   background-image: linear-gradient(
     180deg,
     hsl(40 58% 64%) 0%,
@@ -3001,7 +3047,7 @@
   transition: box-shadow 0.25s ease, transform 0.25s ease;
 }
 
-[data-theme="noir"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):hover {
+[data-theme="noir"] :is(button, a):not([data-ui-raw]):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):hover {
   box-shadow:
     inset 0 1px 0 hsl(45 70% 88% / 0.65),
     0 6px 18px hsl(0 0% 0% / 0.4),
@@ -3009,28 +3055,28 @@
   transform: translateY(-1px);
 }
 
-[data-theme="noir"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):active {
+[data-theme="noir"] :is(button, a):not([data-ui-raw]):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):active {
   transform: translateY(0) scale(0.98);
 }
 
-[data-theme="noir"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]) {
+[data-theme="noir"] button:not([data-ui-raw])[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]) {
   border-radius: 6px !important;
   border-color: hsl(38 25% 30%) !important;
   background-color: hsl(220 8% 11% / 0.6) !important;
 }
 
-[data-theme="noir"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]):hover {
+[data-theme="noir"] button:not([data-ui-raw])[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]):hover {
   border-color: hsl(38 40% 44%) !important;
   color: hsl(38 45% 70%) !important;
 }
 
-[data-theme="noir"] button[class*="ghost"]:hover {
+[data-theme="noir"] button:not([data-ui-raw])[class*="ghost"]:hover {
   background-color: hsl(38 40% 45% / 0.12) !important;
   color: hsl(38 45% 72%) !important;
 }
 
 /* ===== 输入框：暗槽 + 金色聚焦 ===== */
-[data-theme="noir"] input:not([type="checkbox"]):not([type="radio"]),
+[data-theme="noir"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
 [data-theme="noir"] textarea,
 [data-theme="noir"] select {
   border-radius: 6px !important;
@@ -3040,7 +3086,7 @@
   transition: border-color 0.25s ease, box-shadow 0.25s ease;
 }
 
-[data-theme="noir"] input:not([type="checkbox"]):not([type="radio"]):focus,
+[data-theme="noir"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
 [data-theme="noir"] textarea:focus,
 [data-theme="noir"] select:focus {
   border-color: hsl(38 40% 45%) !important;
@@ -3180,7 +3226,7 @@
   letter-spacing: 0.02em;
 }
 
-[data-theme="noir"] .login-overlay-panel button {
+[data-theme="noir"] .login-overlay-panel button:not([data-ui-raw]) {
   border-radius: 6px !important;
   letter-spacing: 0.04em;
 }
@@ -3290,7 +3336,7 @@
 }
 
 /* ===== 主按钮：系统蓝渐变 + 彩色投影，按下回弹 ===== */
-[data-theme="frost"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]) {
+[data-theme="frost"] :is(button, a):not([data-ui-raw]):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]) {
   border-radius: 980px !important;
   background-color: #0071e3 !important;
   background-image: linear-gradient(180deg, #0a84ff 0%, #0071e3 100%) !important;
@@ -3304,7 +3350,7 @@
   transition: filter 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
 }
 
-[data-theme="frost"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):hover {
+[data-theme="frost"] :is(button, a):not([data-ui-raw]):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):hover {
   filter: brightness(1.07);
   box-shadow:
     0 10px 24px -8px rgba(0, 122, 255, 0.6),
@@ -3312,17 +3358,17 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.38) !important;
 }
 
-[data-theme="frost"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):active {
+[data-theme="frost"] :is(button, a):not([data-ui-raw]):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):active {
   transform: scale(0.97);
   filter: brightness(0.94);
 }
 
-[data-theme="frost"] :is(button, a):is([class~="bg-[hsl(var(--destructive))]"]) {
+[data-theme="frost"] :is(button, a):not([data-ui-raw]):is([class~="bg-[hsl(var(--destructive))]"]) {
   border-radius: 980px !important;
 }
 
 /* 次级按钮：玻璃胶囊（半透明白 + 白色 hairline） */
-[data-theme="frost"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]) {
+[data-theme="frost"] button:not([data-ui-raw])[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]) {
   border-radius: 980px !important;
   border-color: rgba(255, 255, 255, 0.78) !important;
   background-color: rgba(255, 255, 255, 0.55) !important;
@@ -3333,17 +3379,17 @@
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
-[data-theme="frost"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]):hover {
+[data-theme="frost"] button:not([data-ui-raw])[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]):hover {
   background-color: rgba(255, 255, 255, 0.85) !important;
   border-color: #fff !important;
 }
 
-[data-theme="frost"] button[class*="ghost"]:hover {
+[data-theme="frost"] button:not([data-ui-raw])[class*="ghost"]:hover {
   background-color: rgba(15, 23, 42, 0.05) !important;
 }
 
 /* ===== 输入框：半透明白槽 + 蓝色聚焦环 ===== */
-[data-theme="frost"] input:not([type="checkbox"]):not([type="radio"]),
+[data-theme="frost"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
 [data-theme="frost"] textarea,
 [data-theme="frost"] select {
   border-radius: 12px !important;
@@ -3355,7 +3401,7 @@
   transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
 }
 
-[data-theme="frost"] input:not([type="checkbox"]):not([type="radio"]):focus,
+[data-theme="frost"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
 [data-theme="frost"] textarea:focus,
 [data-theme="frost"] select:focus {
   border-color: hsl(211 100% 50% / 0.5) !important;
@@ -3486,7 +3532,7 @@
   letter-spacing: -0.015em;
 }
 
-[data-theme="frost"] .login-overlay-panel button {
+[data-theme="frost"] .login-overlay-panel button:not([data-ui-raw]) {
   border-radius: 980px !important;
 }
 
@@ -3586,7 +3632,7 @@
   transform: translateY(-1px);
 }
 
-[data-theme="frost-dark"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]) {
+[data-theme="frost-dark"] :is(button, a):not([data-ui-raw]):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]) {
   border-radius: 980px !important;
   background-color: #0a84ff !important;
   background-image: linear-gradient(180deg, #3aa0ff 0%, #0a84ff 100%) !important;
@@ -3600,7 +3646,7 @@
   transition: filter 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
 }
 
-[data-theme="frost-dark"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):hover {
+[data-theme="frost-dark"] :is(button, a):not([data-ui-raw]):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):hover {
   filter: brightness(1.1);
   box-shadow:
     0 10px 26px -8px rgba(10, 132, 255, 0.65),
@@ -3608,16 +3654,16 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.32) !important;
 }
 
-[data-theme="frost-dark"] :is(button, a):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):active {
+[data-theme="frost-dark"] :is(button, a):not([data-ui-raw]):is([class~="bg-primary"], [class~="bg-[hsl(var(--primary))]"]):active {
   transform: scale(0.97);
   filter: brightness(0.94);
 }
 
-[data-theme="frost-dark"] :is(button, a):is([class~="bg-[hsl(var(--destructive))]"]) {
+[data-theme="frost-dark"] :is(button, a):not([data-ui-raw]):is([class~="bg-[hsl(var(--destructive))]"]) {
   border-radius: 980px !important;
 }
 
-[data-theme="frost-dark"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]) {
+[data-theme="frost-dark"] button:not([data-ui-raw])[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]) {
   border-radius: 980px !important;
   border-color: rgba(255, 255, 255, 0.14) !important;
   background-color: rgba(255, 255, 255, 0.08) !important;
@@ -3628,16 +3674,16 @@
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
-[data-theme="frost-dark"] button[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]):hover {
+[data-theme="frost-dark"] button:not([data-ui-raw])[class~="border"]:not([class~="bg-primary"]):not([class~="bg-[hsl(var(--primary))]"]):not([class~="bg-destructive"]):not([class~="bg-secondary"]):hover {
   background-color: rgba(255, 255, 255, 0.14) !important;
   border-color: rgba(255, 255, 255, 0.22) !important;
 }
 
-[data-theme="frost-dark"] button[class*="ghost"]:hover {
+[data-theme="frost-dark"] button:not([data-ui-raw])[class*="ghost"]:hover {
   background-color: rgba(255, 255, 255, 0.08) !important;
 }
 
-[data-theme="frost-dark"] input:not([type="checkbox"]):not([type="radio"]),
+[data-theme="frost-dark"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
 [data-theme="frost-dark"] textarea,
 [data-theme="frost-dark"] select {
   border-radius: 12px !important;
@@ -3647,7 +3693,7 @@
   transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
 }
 
-[data-theme="frost-dark"] input:not([type="checkbox"]):not([type="radio"]):focus,
+[data-theme="frost-dark"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
 [data-theme="frost-dark"] textarea:focus,
 [data-theme="frost-dark"] select:focus {
   border-color: hsl(211 100% 62% / 0.55) !important;
@@ -3765,7 +3811,7 @@
   letter-spacing: -0.015em;
 }
 
-[data-theme="frost-dark"] .login-overlay-panel button {
+[data-theme="frost-dark"] .login-overlay-panel button:not([data-ui-raw]) {
   border-radius: 980px !important;
 }
 
@@ -3807,17 +3853,17 @@
   [data-theme="rococo"] [class~="bg-card"][class~="border"]:not([role="dialog"]):hover,
   [data-theme="washi"] [class~="bg-card"][class~="border"]:not([role="dialog"]):hover,
   [data-theme="noir"] [class~="bg-card"][class~="border"]:not([role="dialog"]):hover,
-  [data-theme="rococo"] button:not([role="menuitem"]):hover,
-  [data-theme="washi"] button:not([role="menuitem"]):hover,
-  [data-theme="noir"] button:not([role="menuitem"]):hover,
-  [data-theme="frost"] button:hover,
-  [data-theme="frost-dark"] button:hover,
-  [data-theme="frost"] button:active,
-  [data-theme="frost-dark"] button:active {
+  [data-theme="rococo"] button:not([data-ui-raw]):not([role="menuitem"]):hover,
+  [data-theme="washi"] button:not([data-ui-raw]):not([role="menuitem"]):hover,
+  [data-theme="noir"] button:not([data-ui-raw]):not([role="menuitem"]):hover,
+  [data-theme="frost"] button:not([data-ui-raw]):hover,
+  [data-theme="frost-dark"] button:not([data-ui-raw]):hover,
+  [data-theme="frost"] button:not([data-ui-raw]):active,
+  [data-theme="frost-dark"] button:not([data-ui-raw]):active {
     transform: none !important;
   }
 
-  [data-theme="rococo"] button:hover::after {
+  [data-theme="rococo"] button:not([data-ui-raw]):hover::after {
     animation: none !important;
   }
 }
@@ -3942,4 +3988,14 @@ nav {
 }
 .stop-btn-streaming svg {
   animation: stop-icon-pulse 1.6s ease-in-out infinite;
+}
+
+/* 桌宠传送出场落地缓冲：压扁 → 回弹拉伸 → 轻微回弹 → 稳定（脚底为支点） */
+@keyframes pet-portal-land {
+  0% { scale: 1 1; translate: 0 0; }
+  30% { scale: 1.12 0.82; translate: 0 0; }
+  55% { scale: 0.94 1.08; translate: 0 -5px; }
+  75% { scale: 1.04 0.96; translate: 0 -1px; }
+  90% { scale: 0.985 1.015; translate: 0 0; }
+  100% { scale: 1 1; translate: 0 0; }
 }

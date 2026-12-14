@@ -123,7 +123,9 @@ async function request<T>(method: string, path: string, body?: unknown, opts?: R
     const res = await fetch(`${currentBaseUrl}${buildQuery(path, opts?.query)}`, {
       method,
       headers: {
-        'Content-Type': 'application/json',
+        // 有 body 时才设置 Content-Type：DELETE 等无 body 请求若带 JSON 头，
+        // Fastify 会以「Body cannot be empty」直接 400
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         ...(cred ? { Authorization: `Bearer ${cred.value}` } : {}),
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,

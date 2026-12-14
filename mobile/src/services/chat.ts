@@ -50,16 +50,25 @@ export async function fetchMessages(sessionId: string): Promise<ChatMessage[]> {
   return res.messages;
 }
 
-/** 助手个性化配置（名称 / 称呼 / 提示词注入 / 打招呼文本，按账号保存） */
+/** 助手个性化配置（名称 / 称呼 / 提示词注入 / 打招呼文本 / 快捷短语，按账号保存） */
 export interface AssistantProfile {
   name: string;
   userAddress: string;
   promptInjection: string;
   greeting: string;
+  /** 新对话页的快捷短语（Web 端配置，移动端只读） */
+  quickPrompts: string[];
 }
 
 export async function fetchAssistantProfile(): Promise<AssistantProfile> {
   return http.get<AssistantProfile>(`${BASE}/assistant-profile`);
+}
+
+/** 更新助手个性化配置（名称/称呼/提示词/招呼语/快捷短语），返回最新配置 */
+export async function updateAssistantProfile(
+  data: Partial<AssistantProfile>,
+): Promise<AssistantProfile & { success: boolean }> {
+  return http.put<AssistantProfile & { success: boolean }>(`${BASE}/assistant-profile`, data);
 }
 
 export async function createSession(data?: { title?: string; modelProvider?: string; modelName?: string; accountBookId?: string }): Promise<ChatSession> {

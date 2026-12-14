@@ -3,6 +3,7 @@ import {
   ActivityIndicator, ScrollView, View, Pressable, TextInput, Keyboard, Dimensions,
 } from 'react-native';
 import { Screen } from '@/components/Screen';
+import { useTabBarInset } from '@/hooks/useTabBarInset';
 import * as Clipboard from 'expo-clipboard';
 import { BookPlus, Pencil, Trash2, Users, Link, Copy, LogOut, Crown, UserCheck, Plus, RefreshCw, X } from 'lucide-react-native';
 import { useTheme, alpha, glassCardStyle } from '@/theme';
@@ -22,6 +23,7 @@ import type { Ledger, LedgerMember, ShareCodeItem } from '@/types';
 
 // 账本管理页:对齐网页端 CRUD(创建/编辑/删除/成员管理/分享码/加入/退出)
 export default function BooksPage() {
+  const tabBarInset = useTabBarInset();
   const { colors, palette } = useTheme();
   const { ledgers, ledgersLoading, createLedger, refreshLedgers } = useUIShell();
   const { user } = useAuth();
@@ -297,7 +299,7 @@ export default function BooksPage() {
 
   return (
     <Screen>
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 16 + tabBarInset }}>
         {/* 顶部操作 */}
         <View style={{ flexDirection: 'row', gap: 10 }}>
           <Pressable onPress={() => setCreating(true)} style={{
