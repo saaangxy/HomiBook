@@ -22,6 +22,29 @@ function detectEncoding(buffer: Buffer): string {
   }
 }
 
+/** 文件是否为 Excel:扩展名 .xls/.xlsx,或内容带 zip(xlsx)/OLE2(xls) 文件头(拖入的文件可能没扩展名) */
+export function isExcelFile(buffer: Buffer, filename = ''): boolean {
+  if (/\.xlsx?$/i.test(filename)) return true
+  if (buffer.length >= 4 && buffer[0] === 0x50 && buffer[1] === 0x4b && buffer[2] === 0x03 && buffer[3] === 0x04) return true
+  if (buffer.length >= 4 && buffer[0] === 0xd0 && buffer[1] === 0xcf && buffer[2] === 0x11 && buffer[3] === 0xe0) return true
+  return false
+}
+
+/**
+ * 读取 Excel 第一个工作表 → 二维字符串数组(全部按单元格显示格式转字符串)。
+ * `blankrows: true` 且按工作表起始行补齐前置空行,让数组下标与 Excel 行号一一对应(表头行号按原始行号计)。
+ */
+export function readExcelRows(buffer: Buffer): string[][] {
+  const workbook = XLSX.read(buffer, { type: 'buffer' })
+  const sheet = workbook.Sheets[workbook.SheetNames[0]]
+  if (!sheet || !sheet['!ref']) return []
+  const range = XLSX.utils.decode_range(sheet['!ref'])
+  const raw = XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, defval: '', raw: false, blankrows: true })
+  const rows = raw.map(r => (Array.isArray(r) ? r : []).map(c => String(c ?? '').trim()))
+  for (let i = 0; i < range.s.r; i++) rows.unshift([])
+  return rows
+}
+
 /**
  * 从**文件内容**识别账单来源(只认表头特征,不解析字段);认不出返回 null —— 调用方按普通附件处理。
  *
@@ -507,28 +530,27 @@ export function parseJdCSV(buffer: Buffer): { rows: ParsedRow[]; errors: string[
 
 // ---- 通用 CSV ----
 
-export function detectHeaderIndex(lines: string[], maxScan = 60): number {
-  const headerPatterns: { pattern: RegExp; score: number }[] = [
-    { pattern: /日期|时间|date|time/i, score: 3 },
-    { pattern: /金额|amount/i, score: 3 },
-    { pattern: /收支|方向|类型|type/i, score: 2 },
-    { pattern: /账户|账号|支付方式|付款方式|收款方式|account/i, score: 2 },
-    { pattern: /分类|category/i, score: 1 },
-    { pattern: /说明|备注|remark|note|desc|附言/i, score: 1 },
-    { pattern: /交易方|商户|对方|payer|merchant|counterparty/i, score: 1 },
-    { pattern: /商品|描述|description/i, score: 1 },
-    { pattern: /状态|status/i, score: 1 },
-    { pattern: /订单|order|单号/i, score: 1 },
-  ]
+const HEADER_PATTERNS: { pattern: RegExp; score: number }[] = [
+  { pattern: /日期|时间|date|time/i, score: 3 },
+  { pattern: /金额|amount/i, score: 3 },
+  { pattern: /收支|方向|类型|type/i, score: 2 },
+  { pattern: /账户|账号|支付方式|付款方式|收款方式|account/i, score: 2 },
+  { pattern: /分类|category/i, score: 1 },
+  { pattern: /说明|备注|remark|note|desc|附言/i, score: 1 },
+  { pattern: /交易方|商户|对方|payer|merchant|counterparty/i, score: 1 },
+  { pattern: /商品|描述|description/i, score: 1 },
+  { pattern: /状态|status/i, score: 1 },
+  { pattern: /订单|order|单号/i, score: 1 },
+]
 
+/** 按表头特征评分从二维表(CSV 拆列 / Excel 行)里挑最像表头的一行 */
+export function detectHeaderIndexFromRows(rows: string[][], maxScan = 60): number {
   let bestIndex = 0
   let bestScore = -Infinity
 
-  for (let i = 0; i < Math.min(lines.length, maxScan); i++) {
-    const line = lines[i]
-    if (!line.trim()) continue
-
-    const cols = line.split(',')
+  for (let i = 0; i < Math.min(rows.length, maxScan); i++) {
+    const cols = rows[i]
+    if (!cols || !cols.some((c) => c.trim())) continue
     if (cols.length < 3) continue
 
     let score = 0
@@ -543,7 +565,7 @@ export function detectHeaderIndex(lines: string[], maxScan = 60): number {
       if (/^\d{4}[-\/]\d{1,2}[-\/]\d{1,2}/.test(c)) numericCols++
       if (/^\d{4}年\d{1,2}月\d{1,2}日/.test(c)) numericCols++
 
-      for (const { pattern, score: s } of headerPatterns) {
+      for (const { pattern, score: s } of HEADER_PATTERNS) {
         if (pattern.test(c)) {
           score += s
           break
@@ -569,61 +591,30 @@ export function detectHeaderIndex(lines: string[], maxScan = 60): number {
   return bestScore >= 2 ? bestIndex : 0
 }
 
-export function parseCsvWithMapping(
-  buffer: Buffer,
-  columnMapping: Record<string, string>,
+export function detectHeaderIndex(lines: string[], maxScan = 60): number {
+  return detectHeaderIndexFromRows(lines.map((l) => l.split(',')), maxScan)
+}
+
+interface MappedSourceRow {
+  rowIndex: number
+  empty: boolean
+  getField: (field: string) => string
+}
+
+/** CSV / Excel 共用的「按列映射 → ParsedRow」转换 */
+function buildRowsFromMapping(
+  items: MappedSourceRow[],
   typeMapping: Record<string, string>,
-  headerRow?: number,
+  tags: string[],
 ): { rows: ParsedRow[]; errors: string[] } {
-  const encoding = detectEncoding(buffer)
-  const text = encoding === 'utf8' ? buffer.toString('utf8') : iconv.decode(buffer, 'gbk')
-
-  const lines = text.split(/\r?\n/)
-  let headerIndex = -1
-  if (headerRow !== undefined && headerRow > 0) {
-    headerIndex = headerRow - 1
-    if (headerIndex >= lines.length) {
-      return { rows: [], errors: [`表头行号 ${headerRow} 超出文件总行数 ${lines.length}`] }
-    }
-  } else {
-    const colNames = Object.values(columnMapping)
-    for (let i = 0; i < lines.length; i++) {
-      const matchCount = colNames.filter(c => lines[i].includes(c)).length
-      if (matchCount >= 2) {
-        headerIndex = i
-        break
-      }
-    }
-    if (headerIndex === -1) {
-      return { rows: [], errors: ['无法定位CSV表头行，请检查列名是否正确或手动指定表头行号'] }
-    }
-  }
-
-  const csvContent = lines.slice(headerIndex).join('\n')
-  let records: string[][]
-  try {
-    records = parse(csvContent, { columns: true, skip_empty_lines: true, trim: true, relax_column_count: true })
-  } catch (e: any) {
-    return { rows: [], errors: [`CSV解析失败: ${e.message}`] }
-  }
-
   const rows: ParsedRow[] = []
   const errors: string[] = []
 
-  for (let i = 0; i < records.length; i++) {
-    const r = records[i] as unknown as Record<string, string>
-    const rowIndex = headerIndex + i + 2
-
-    const values = Object.values(r).filter(v => v)
-    if (values.length === 0) continue
+  for (const item of items) {
+    if (item.empty) continue
+    const { rowIndex, getField } = item
 
     try {
-      const getField = (field: string): string => {
-        const col = columnMapping[field]
-        if (!col) return ''
-        return (r[col] || '').trim()
-      }
-
       const dateStr = getField('date')
       const amountStr = getField('amount')
       const typeStr = getField('type')
@@ -661,7 +652,7 @@ export function parseCsvWithMapping(
         categoryCode: category || null, mappedCategoryCode: null,
         payer: payer || null,
         remark: remark || '',
-        tags: ['导入', 'CSV'], rowIndex,
+        tags, rowIndex,
       })
     } catch (e: any) {
       errors.push(`第${rowIndex}行: ${e.message}`)
@@ -669,6 +660,115 @@ export function parseCsvWithMapping(
   }
 
   return { rows, errors }
+}
+
+function parseExcelWithMapping(
+  buffer: Buffer,
+  columnMapping: Record<string, string>,
+  typeMapping: Record<string, string>,
+  headerRow?: number,
+): { rows: ParsedRow[]; errors: string[] } {
+  let sheetRows: string[][]
+  try {
+    sheetRows = readExcelRows(buffer)
+  } catch (e: any) {
+    return { rows: [], errors: [`Excel解析失败: ${e?.message || e}`] }
+  }
+
+  let headerIndex = -1
+  if (headerRow !== undefined && headerRow > 0) {
+    headerIndex = headerRow - 1
+    if (headerIndex >= sheetRows.length) {
+      return { rows: [], errors: [`表头行号 ${headerRow} 超出文件总行数 ${sheetRows.length}`] }
+    }
+  } else {
+    const colNames = Object.values(columnMapping)
+    for (let i = 0; i < sheetRows.length; i++) {
+      const matchCount = colNames.filter(c => sheetRows[i].some(cell => cell.includes(c))).length
+      if (matchCount >= 2) {
+        headerIndex = i
+        break
+      }
+    }
+    if (headerIndex === -1) {
+      return { rows: [], errors: ['无法定位CSV表头行，请检查列名是否正确或手动指定表头行号'] }
+    }
+  }
+
+  const headerCells = (sheetRows[headerIndex] || []).map(c => c.trim())
+  const items: MappedSourceRow[] = sheetRows.slice(headerIndex + 1).map((cells, i) => {
+    const rowIndex = headerIndex + i + 2
+    return {
+      rowIndex,
+      empty: !cells.some(c => c.trim() !== ''),
+      getField: (field: string): string => {
+        const col = columnMapping[field]
+        if (!col) return ''
+        const idx = headerCells.indexOf(col.trim())
+        if (idx < 0) return ''
+        return (cells[idx] || '').trim()
+      },
+    }
+  })
+
+  return buildRowsFromMapping(items, typeMapping, ['导入', 'Excel'])
+}
+
+export function parseCsvWithMapping(
+  buffer: Buffer,
+  columnMapping: Record<string, string>,
+  typeMapping: Record<string, string>,
+  headerRow?: number,
+): { rows: ParsedRow[]; errors: string[] } {
+  // 「其他文件」来源同时支持 CSV 与 Excel —— 按文件内容(魔数)分流
+  if (isExcelFile(buffer)) return parseExcelWithMapping(buffer, columnMapping, typeMapping, headerRow)
+
+  const encoding = detectEncoding(buffer)
+  const text = encoding === 'utf8' ? buffer.toString('utf8') : iconv.decode(buffer, 'gbk')
+
+  const lines = text.split(/\r?\n/)
+  let headerIndex = -1
+  if (headerRow !== undefined && headerRow > 0) {
+    headerIndex = headerRow - 1
+    if (headerIndex >= lines.length) {
+      return { rows: [], errors: [`表头行号 ${headerRow} 超出文件总行数 ${lines.length}`] }
+    }
+  } else {
+    const colNames = Object.values(columnMapping)
+    for (let i = 0; i < lines.length; i++) {
+      const matchCount = colNames.filter(c => lines[i].includes(c)).length
+      if (matchCount >= 2) {
+        headerIndex = i
+        break
+      }
+    }
+    if (headerIndex === -1) {
+      return { rows: [], errors: ['无法定位CSV表头行，请检查列名是否正确或手动指定表头行号'] }
+    }
+  }
+
+  const csvContent = lines.slice(headerIndex).join('\n')
+  let records: string[][]
+  try {
+    records = parse(csvContent, { columns: true, skip_empty_lines: true, trim: true, relax_column_count: true })
+  } catch (e: any) {
+    return { rows: [], errors: [`CSV解析失败: ${e.message}`] }
+  }
+
+  const items: MappedSourceRow[] = records.map((r, i) => {
+    const rec = r as unknown as Record<string, string>
+    return {
+      rowIndex: headerIndex + i + 2,
+      empty: Object.values(rec).filter(v => v).length === 0,
+      getField: (field: string): string => {
+        const col = columnMapping[field]
+        if (!col) return ''
+        return (rec[col] || '').trim()
+      },
+    }
+  })
+
+  return buildRowsFromMapping(items, typeMapping, ['导入', 'CSV'])
 }
 
 // 兼容：导出 detectEncoding 供 CSV analyze 路由使用

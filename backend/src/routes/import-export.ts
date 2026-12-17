@@ -30,8 +30,11 @@ import {
   parseJdCSV,
   parseCsvWithMapping,
   detectHeaderIndex,
+  detectHeaderIndexFromRows,
   detectEncoding,
   detectBillSource,
+  isExcelFile,
+  readExcelRows,
 } from '../services/import/parsers.js'
 
 // ======================== 路由 ========================
@@ -158,10 +161,10 @@ export async function importExportRoutes(app: FastifyInstance) {
     }
   })
 
-  // ===== CSV 文件分析 =====
+  // ===== CSV / Excel 文件分析 =====
   app.post('/import/csv/analyze', {
     schema: {
-      description: '分析CSV文件，返回表头列名和样本数据',
+      description: '分析CSV/Excel文件，返回表头列名和样本数据',
       tags: ['导入导出'],
       consumes: ['multipart/form-data'],
     },
@@ -171,11 +174,43 @@ export async function importExportRoutes(app: FastifyInstance) {
     const buffer = await data.toBuffer()
     if (buffer.length === 0) return reply.status(400).send({ message: '文件为空' })
 
-    const encoding = detectEncoding(buffer)
-    const text = encoding === 'utf8' ? buffer.toString('utf8') : iconv.decode(buffer, 'gbk')
-
     const fields = data.fields as unknown as Record<string, { value: string }>
     const headerRowRaw = (fields.headerRow?.value || '').trim()
+
+    // 「其他文件」来源:CSV 与 Excel 都支持
+    if (isExcelFile(buffer, data.filename)) {
+      let sheetRows: string[][]
+      try {
+        sheetRows = readExcelRows(buffer)
+      } catch (e: any) {
+        return reply.status(400).send({ message: `Excel解析失败: ${e?.message || e}` })
+      }
+      if (sheetRows.length === 0) return reply.status(400).send({ message: '文件无数据' })
+
+      let headerIndex = 0
+      if (headerRowRaw) {
+        const hr = parseInt(headerRowRaw, 10)
+        if (isNaN(hr) || hr < 1) return reply.status(400).send({ message: '表头行号必须为正整数' })
+        if (hr > sheetRows.length) return reply.status(400).send({ message: `表头行号 ${hr} 超出文件总行数 ${sheetRows.length}` })
+        headerIndex = hr - 1
+      } else {
+        headerIndex = detectHeaderIndexFromRows(sheetRows)
+      }
+
+      const headerCells = (sheetRows[headerIndex] || []).map(h => h.trim())
+      const cols = headerCells.map((name, idx) => ({ name, idx })).filter(c => c.name !== '')
+      const dataRows = sheetRows.slice(headerIndex + 1).filter(r => r.some(c => c.trim() !== ''))
+      if (dataRows.length === 0) return reply.status(400).send({ message: '文件无数据' })
+
+      const headers = cols.map(c => c.name)
+      const sampleRows = dataRows.slice(0, 5).map(r =>
+        Object.fromEntries(cols.map(c => [c.name, r[c.idx] ?? '']))
+      )
+      return { encoding: 'utf-8', headers, sampleRows, totalRows: dataRows.length }
+    }
+
+    const encoding = detectEncoding(buffer)
+    const text = encoding === 'utf8' ? buffer.toString('utf8') : iconv.decode(buffer, 'gbk')
 
     const rawLines = text.split(/\r?\n/)
     let headerIndex = 0

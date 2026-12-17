@@ -48,7 +48,7 @@ const SOURCE_LABELS: Record<string, string> = {
   alipay: '支付宝',
   wechat: '微信',
   jd: '京东',
-  csv: '其他CSV',
+  csv: '其他文件',
 }
 
 
@@ -252,9 +252,9 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
   /** 选择 / 拖拽共用:先按来源校验扩展名,再落到同一个 file 状态 */
   const acceptFile = (f: File | undefined) => {
     if (!f) return
-    const okExt = source === 'wechat' ? /\.xlsx?$/i : /\.csv$/i
+    const okExt = source === 'wechat' ? /\.xlsx?$/i : source === 'csv' ? /\.(csv|xlsx?)$/i : /\.csv$/i
     if (!okExt.test(f.name)) {
-      setError(`请选择 ${source === 'wechat' ? '.xlsx' : '.csv'} 文件`)
+      setError(`请选择 ${source === 'wechat' ? '.xlsx' : source === 'csv' ? '.csv / .xls / .xlsx' : '.csv'} 文件`)
       return
     }
     setError('')
@@ -736,7 +736,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                 { key: 'alipay', label: '支付宝', desc: '支持支付宝交易明细导出CSV (.csv)', disabled: false },
                 { key: 'wechat', label: '微信', desc: '支持微信支付账单导出Excel (.xlsx)', disabled: false },
                 { key: 'jd', label: '京东', desc: '支持京东交易流水导出CSV (.csv)', disabled: false },
-                { key: 'csv', label: '其他CSV', desc: '支持任意CSV文件，需手动配置列映射', disabled: false },
+                { key: 'csv', label: '其他文件', desc: '支持 CSV / Excel 文件，需手动配置列映射', disabled: false },
               ].map(item => (
                 <button
                   key={item.key}
@@ -790,7 +790,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
               <input
                 ref={fileInputRef}
                 type="file"
-                accept={source === 'wechat' ? '.xlsx' : '.csv'}
+                accept={source === 'wechat' ? '.xlsx' : source === 'csv' ? '.csv,.xls,.xlsx' : '.csv'}
                 onChange={handleFileChange}
                 className="hidden"
               />
@@ -828,8 +828,8 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                 ) : (
                   <div className="flex flex-col items-center gap-2">
                     <Upload size={32} className="text-muted-foreground" />
-                    <p className="text-sm font-medium">点击选择或拖拽 {source === 'wechat' ? 'Excel' : 'CSV'} 文件到此处</p>
-                    <p className="text-xs text-muted-foreground">支持 {source === 'wechat' ? '.xlsx' : '.csv'} 格式，最大 10MB</p>
+                    <p className="text-sm font-medium">点击选择或拖拽 {source === 'wechat' ? 'Excel' : source === 'csv' ? 'CSV / Excel' : 'CSV'} 文件到此处</p>
+                    <p className="text-xs text-muted-foreground">支持 {source === 'wechat' ? '.xlsx' : source === 'csv' ? '.csv / .xls / .xlsx' : '.csv'} 格式，最大 10MB</p>
                   </div>
                 )}
               </div>
@@ -853,7 +853,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
         {step === 'columnMapping' && (
           <>
             <DialogHeader>
-              <DialogTitle>配置列映射 - 其他CSV</DialogTitle>
+              <DialogTitle>配置列映射 - 其他文件</DialogTitle>
             </DialogHeader>
             <div className="flex flex-col gap-4 py-4 flex-1 overflow-y-auto">
               {error && (

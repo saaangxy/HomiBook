@@ -717,6 +717,47 @@ describe('parseCsvWithMapping', () => {
   });
 });
 
+describe('parseCsvWithMapping (Excel)', () => {
+  const mapping = {
+    date: '日期', amount: '金额', type: '类型', account: '账户', toAccount: '目标账户', payer: '交易对方', category: '分类', remark: '备注',
+  };
+  const toXlsx = (rows: unknown[][]): Buffer => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), 'Sheet1');
+    return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+  };
+  const HEADER = ['日期', '金额', '类型', '账户', '目标账户', '交易对方', '分类', '备注'];
+
+  it('按列名自动定位表头并解析 xlsx', () => {
+    const r = parseCsvWithMapping(
+      toXlsx([['导出说明'], HEADER, ['2024-01-15 10:30:00', 25.5, '支出', '现金', '', '美团', '餐饮', '午餐']]),
+      mapping,
+      {},
+    );
+    expect(r.errors).toHaveLength(0);
+    expect(r.rows).toHaveLength(1);
+    expect(r.rows[0].amount).toBe(25.5);
+    expect(r.rows[0].type).toBe('EXPENSE');
+    expect(r.rows[0].accountName).toBe('现金');
+    expect(r.rows[0].tags).toEqual(['导入', 'Excel']);
+  });
+
+  it('手动指定表头行号 / 超界报错', () => {
+    const buf = toXlsx([['说明一'], ['说明二'], HEADER, ['2024-01-15', 10, '收入', '现金']]);
+    const ok = parseCsvWithMapping(buf, mapping, {}, 3);
+    expect(ok.rows).toHaveLength(1);
+    const bad = parseCsvWithMapping(buf, mapping, {}, 99);
+    expect(bad.rows).toHaveLength(0);
+    expect(bad.errors[0]).toContain('超出文件总行数');
+  });
+
+  it('找不到表头 → 报错', () => {
+    const r = parseCsvWithMapping(toXlsx([['a', 'b', 'c']]), mapping, {});
+    expect(r.rows).toHaveLength(0);
+    expect(r.errors[0]).toContain('无法定位CSV表头行');
+  });
+});
+
 // ============ 账单来源识别(聊天窗口拖文件时用) ============
 
 describe('detectBillSource', () => {

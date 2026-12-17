@@ -955,8 +955,8 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
                   </>
                 ) : (
                   <>
-                    <Text style={{ fontSize: 13, fontWeight: '600' }}>点击选择{source === 'wechat' ? ' Excel' : ' CSV'} 文件</Text>
-                    <Text variant="muted" style={{ fontSize: 11, marginTop: 4 }}>支持 {source === 'wechat' ? '.xlsx' : '.csv'} 格式,最大 10MB</Text>
+                    <Text style={{ fontSize: 13, fontWeight: '600' }}>点击选择{source === 'wechat' ? ' Excel' : source === 'csv' ? ' CSV / Excel' : ' CSV'} 文件</Text>
+                    <Text variant="muted" style={{ fontSize: 11, marginTop: 4 }}>支持 {source === 'wechat' ? '.xlsx' : source === 'csv' ? '.csv / .xls / .xlsx' : '.csv'} 格式,最大 10MB</Text>
                   </>
                 )}
               </Pressable>
