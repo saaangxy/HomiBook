@@ -13,7 +13,10 @@ import { getBaseUrl, http, uploadFileNative } from './http';
 export type Live2DVersion = 'cubism2' | 'cubism4';
 
 /** 角色台词语气预设（与 Web 端一致） */
-export const AI_PET_VOICE_TONES = ['元气', '温柔', '沉稳', '俏皮', '冷淡', '傲娇'] as const;
+export const AI_PET_VOICE_TONES = [
+  '元气', '温柔', '沉稳', '俏皮', '冷淡', '傲娇',
+  '慵懒', '毒舌', '治愈', '中二',
+] as const;
 
 /** 未配置角色台词时的默认兜底短句（与 Web 端一致） */
 export const AI_PET_INTERACTION_DEFAULTS = [

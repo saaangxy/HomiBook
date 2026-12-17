@@ -9,7 +9,10 @@ import { createModel, DEFAULT_BASE_URLS, type ProviderType } from './providers.j
 import { loadAIConfig } from './chat/session.js'
 import { loadUserProviderConfig } from './security.js'
 
-const TONES = ['元气', '温柔', '沉稳', '俏皮', '冷淡', '傲娇'] as const
+const TONES = [
+  '元气', '温柔', '沉稳', '俏皮', '冷淡', '傲娇',
+  '慵懒', '毒舌', '治愈', '中二',
+] as const
 const TONE_DEFAULT = ''
 const MAX_LINE_LENGTH = 50
 const MAX_LINES = 10

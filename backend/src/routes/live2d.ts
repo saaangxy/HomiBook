@@ -291,7 +291,7 @@ interface Live2DUserConfig {
   activityStepOffChance: number
   // ── 角色台词（话量 = 说话频率，不涉及语音播报） ──
   voiceVolume: 'off' | 'low' | 'medium' | 'high'
-  /** 语气（提供给 LLM 生成台词）：元气/温柔/沉稳/俏皮/冷淡/傲娇 */
+  /** 语气（提供给 LLM 生成台词）：元气/温柔/沉稳/俏皮/冷淡/傲娇/慵懒/毒舌/治愈/中二 */
   voiceTone: string
   /** 是否允许站在页面元素上时调用 AI 生成语境台词（关闭后只用本地兜底） */
   aiContextLines: boolean
@@ -388,7 +388,10 @@ function clampFloat(value: unknown, min: number, max: number, fallback: number):
 }
 
 /** 角色台词语气预设（与前端 AI_PET_VOICE_TONES 一致） */
-const VOICE_TONES = ['元气', '温柔', '沉稳', '俏皮', '冷淡', '傲娇'] as const
+const VOICE_TONES = [
+  '元气', '温柔', '沉稳', '俏皮', '冷淡', '傲娇',
+  '慵懒', '毒舌', '治愈', '中二',
+] as const
 const VOICE_TONE_DEFAULT = ''
 
 /** 语气归一化：允许为空（不指定语气），只接受预设值，其他值按空处理 */

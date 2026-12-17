@@ -1,7 +1,10 @@
 import { prisma } from '../../app.js'
 
 /** 与前端/台词语气预设保持一致 */
-const TONES = ['元气', '温柔', '沉稳', '俏皮', '冷淡', '傲娇'] as const
+const TONES = [
+  '元气', '温柔', '沉稳', '俏皮', '冷淡', '傲娇',
+  '慵懒', '毒舌', '治愈', '中二',
+] as const
 const CONFIG_KEY_PREFIX = 'ai_live2d_config:'
 
 export interface PetInjectionInfo {

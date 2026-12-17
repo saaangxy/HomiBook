@@ -155,7 +155,10 @@ export const AI_PET_INTERACTION_DEFAULTS: string[] = [
 ]
 
 /** 角色台词语气预设（提供给 LLM 生成台词，也用于气泡措辞） */
-export const AI_PET_VOICE_TONES = ['元气', '温柔', '沉稳', '俏皮', '冷淡', '傲娇'] as const
+export const AI_PET_VOICE_TONES = [
+  '元气', '温柔', '沉稳', '俏皮', '冷淡', '傲娇',
+  '慵懒', '毒舌', '治愈', '中二',
+] as const
 /** 默认为空：不指定语气，不向助手提示词追加语气设定 */
 export const AI_PET_VOICE_TONE_DEFAULT: string = ''
 
