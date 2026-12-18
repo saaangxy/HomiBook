@@ -16,7 +16,7 @@ import {
 import { fetchBuiltinPacks, fetchPetxPacks, toPack, type PetxPack } from '@/services/petx';
 import { refreshLive2DAvatar } from '@/hooks/useLive2DAvatar';
 import { PET_FRAME_RATIO } from '@/lib/pet-animations';
-import { renameAvatarPatch, selectAvatar } from '@/lib/avatar-profiles';
+import { EMPTY_AVATAR_CONFIG, renameAvatarPatch, selectAvatar } from '@/lib/avatar-profiles';
 
 /** 精灵图首帧缩略图：容器裁剪 + 图片放大到 8 列 × 行数 */
 function SpriteThumb({ pack, size = 56 }: { pack: PetxPack; size?: number }) {
@@ -82,7 +82,7 @@ export function AiAvatarSettingsCard() {
         fetchLive2DModels().then((res) => res.models).catch(() => [] as Live2DModelInfo[]),
       ]).then(([configRes, builtin, uploaded, builtinModels, uploadedModels]) => {
         if (!alive) return;
-        setCfg(configRes.config);
+        setCfg(configRes.config ?? EMPTY_AVATAR_CONFIG);
         setPacks([...builtin, ...uploaded.map((row) => toPack(row, userId))]);
         setModels([...builtinModels, ...uploadedModels]);
       });

@@ -42,6 +42,19 @@ const CORE_FILE_NAMES: Record<Live2DVersion, string> = {
 }
 const CORE_MAX_SIZE = 8 * 1024 * 1024
 
+/** 内置默认形象（随前端发布包放在 public/pets、public/live2d/models 下） */
+const BUILTIN_DEFAULT_MODEL = {
+  id: 'builtin:hijiki',
+  name: 'Hijiki（ひじき）',
+  version: 'cubism2' as Live2DVersion,
+  entry: 'hijiki/hijiki.model.json',
+}
+const BUILTIN_DEFAULT_PACK = {
+  id: 'builtin:homi-cat',
+  name: '记账猫',
+  entry: 'homi-cat/spritesheet.png',
+}
+
 const ALLOWED_EXT = new Set([
   '.json', '.moc3', '.moc', '.mtn', '.png', '.jpg', '.jpeg', '.webp', '.wav', '.mp3', '.ogg', '.txt',
 ])
@@ -498,8 +511,25 @@ function sanitizeUserConfig(userId: string, raw: unknown): Live2DUserConfig {
     packEntry = ''
   }
 
-  // 启用状态按当前类型判定：被选中的那套形象必须有效
-  enabled = enabled && (kind === 'petx' ? !!packId : !!modelId)
+  let spriteVersionNumber: 1 | 2 = source.spriteVersionNumber === 2 ? 2 : 1
+
+  // 启用时如果当前类型还没有有效形象（从未选择过、或已选模型/形象包已被删除），
+  // 回退到随前端发布的内置默认形象，而不是把 enabled 置回 false 让开关闪回关闭。
+  if (enabled) {
+    if (kind === 'petx') {
+      if (!packId) {
+        packId = BUILTIN_DEFAULT_PACK.id
+        packName = avatarNames[packId] || BUILTIN_DEFAULT_PACK.name
+        packEntry = BUILTIN_DEFAULT_PACK.entry
+        spriteVersionNumber = 1
+      }
+    } else if (!modelId) {
+      modelId = BUILTIN_DEFAULT_MODEL.id
+      modelName = avatarNames[modelId] || BUILTIN_DEFAULT_MODEL.name
+      version = BUILTIN_DEFAULT_MODEL.version
+      entry = BUILTIN_DEFAULT_MODEL.entry
+    }
+  }
 
   const rawTexts = Array.isArray(source.interactionTexts) ? source.interactionTexts : []
   const interactionTexts = sanitizeInteractionTexts(rawTexts)
@@ -520,7 +550,7 @@ function sanitizeUserConfig(userId: string, raw: unknown): Live2DUserConfig {
     packId,
     packName,
     packEntry,
-    spriteVersionNumber: source.spriteVersionNumber === 2 ? 2 : 1,
+    spriteVersionNumber,
     frameInterval: clampInt(source.frameInterval, 60, 400, 140),
     lookDirection: source.lookDirection !== false,
     activityMode: sanitizeActivityMode(source.activityMode),

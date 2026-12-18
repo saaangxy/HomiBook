@@ -229,34 +229,51 @@ export function generateAvatarLines(payload: AvatarLinesPayload) {
   return http.post<{ lines: string[] }>('/api/live2d/avatar-lines', payload);
 }
 
-/** 内置模型清单：随前端发布，直接从部署站点读取并补上 `builtin:` 前缀 */
+/** 内置默认模型兜底（服务端静态清单不可用或为空时使用，与前端发布包保持一致） */
+const BUILTIN_MODELS_FALLBACK: Live2DModelInfo[] = [
+  {
+    id: 'builtin:hijiki',
+    name: 'Hijiki（ひじき）',
+    version: 'cubism2',
+    entry: 'hijiki/hijiki.model.json',
+    variants: [{ name: '默认', entry: 'hijiki/hijiki.model.json' }],
+    size: 0,
+    createdAt: '',
+  },
+];
+
+/** 内置模型清单：随前端发布，直接从部署站点读取并补上 `builtin:` 前缀；读取失败时回退内置默认清单 */
 export async function fetchBuiltinModels(): Promise<Live2DModelInfo[]> {
-  if (!getBaseUrl()) return [];
-  const raw = await http.get<unknown>('/live2d/models/models.json');
-  if (!Array.isArray(raw)) return [];
-  const models: Live2DModelInfo[] = [];
-  for (const item of raw as Record<string, unknown>[]) {
-    if (!item || typeof item !== 'object') continue;
-    const id = typeof item.id === 'string' ? item.id : '';
-    const entry = typeof item.entry === 'string' ? item.entry : '';
-    const version = item.version === 'cubism2' || item.version === 'cubism4' ? item.version : null;
-    if (!id || !entry || !version) continue;
-    const variants = Array.isArray(item.variants)
-      ? (item.variants as { name?: unknown; entry?: unknown }[])
-          .filter((v) => v && typeof v.entry === 'string')
-          .map((v) => ({ name: String(v.name || v.entry), entry: String(v.entry) }))
-      : [];
-    models.push({
-      id: `${BUILTIN_MODEL_PREFIX}${id}`,
-      name: typeof item.name === 'string' && item.name ? item.name : id,
-      version,
-      entry,
-      variants: variants.length > 0 ? variants : [{ name: '默认', entry }],
-      size: 0,
-      createdAt: '',
-    });
+  if (!getBaseUrl()) return BUILTIN_MODELS_FALLBACK;
+  try {
+    const raw = await http.get<unknown>('/live2d/models/models.json');
+    if (!Array.isArray(raw)) return BUILTIN_MODELS_FALLBACK;
+    const models: Live2DModelInfo[] = [];
+    for (const item of raw as Record<string, unknown>[]) {
+      if (!item || typeof item !== 'object') continue;
+      const id = typeof item.id === 'string' ? item.id : '';
+      const entry = typeof item.entry === 'string' ? item.entry : '';
+      const version = item.version === 'cubism2' || item.version === 'cubism4' ? item.version : null;
+      if (!id || !entry || !version) continue;
+      const variants = Array.isArray(item.variants)
+        ? (item.variants as { name?: unknown; entry?: unknown }[])
+            .filter((v) => v && typeof v.entry === 'string')
+            .map((v) => ({ name: String(v.name || v.entry), entry: String(v.entry) }))
+        : [];
+      models.push({
+        id: `${BUILTIN_MODEL_PREFIX}${id}`,
+        name: typeof item.name === 'string' && item.name ? item.name : id,
+        version,
+        entry,
+        variants: variants.length > 0 ? variants : [{ name: '默认', entry }],
+        size: 0,
+        createdAt: '',
+      });
+    }
+    return models.length > 0 ? models : BUILTIN_MODELS_FALLBACK;
+  } catch {
+    return BUILTIN_MODELS_FALLBACK;
   }
-  return models;
 }
 
 /** 模型/形象展示名：优先使用账号自定义名称，否则用原名 */

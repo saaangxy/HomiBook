@@ -25,7 +25,9 @@ import {
 import { loadModelMotions, type ModelMotion } from '@/lib/live2d-motions';
 import {
   fetchBuiltinPacks, fetchPetxPacks, deletePetxPack, importPetxPack,
-  toPack, uploadPetxPack, type PetxPack,
+  fetchPetxMarket, importPetxMarketPack,
+  toPack, uploadPetxPack,
+  type PetxPack, type PetxMarketPet, type PetxMarketSourceId,
 } from '@/services/petx';
 import {
   AI_PET_INTERACTION_DEFAULTS, AI_PET_INTERACTION_MAX_COUNT, AI_PET_VOICE_TONES,
@@ -50,18 +52,29 @@ const ACTION_STATE: Record<PetAction, PetState> = {
 /** Live2D 常见动作组名：模型动作列表读取失败时兜底 */
 const MOTION_PRESETS = ['Idle', 'idle', 'TapBody', 'tap_body', 'TapHead', 'tap_head', 'FlickHead', 'flick_head', 'Talk', 'talk', 'Speak', 'speak'];
 
-type StudioTab = 'activity' | 'calib' | 'map' | 'appearance';
+type StudioTab = 'activity' | 'map' | 'appearance' | 'market';
 
 const PETX_TABS: { key: StudioTab; label: string }[] = [
   { key: 'appearance', label: '外观' },
   { key: 'activity', label: '活动' },
-  { key: 'calib', label: '校准' },
-  { key: 'map', label: '动作映射' },
+  { key: 'map', label: '映射' },
+  { key: 'market', label: '形象市场' },
+];
+
+/** 在线市场每页数量（与 Web 端一致） */
+const MARKET_PAGE_SIZE = 24;
+
+/** 在线市场来源（与后端 lib/petx-market.ts 一致） */
+const MARKET_SOURCES: { id: PetxMarketSourceId; label: string }[] = [
+  { id: 'openpets', label: 'OpenPets' },
+  { id: 'codex', label: 'Codex Pets' },
+  { id: 'codex-origin', label: 'Codex Pets（原站）' },
+  { id: 'petdex', label: 'Petdex' },
 ];
 
 const LIVE2D_TABS: { key: StudioTab; label: string }[] = [
   { key: 'appearance', label: '外观' },
-  { key: 'map', label: '动作映射' },
+  { key: 'map', label: '映射' },
 ];
 
 /** 预览区边长（dp）：取模型大小上限，尺寸再大也不会被裁 */
@@ -125,6 +138,13 @@ const CALIB_FIELDS = [
 
 type CalibKey = (typeof CALIB_FIELDS)[number]['key'];
 
+/** PetX 模型大小/帧间隔（与 Web 端 stores/ai-avatar.ts 一致） */
+const PET_SIZE_MIN = 40;
+const PET_SIZE_MAX = 600;
+const PET_SIZE_DEFAULT = 160;
+const PET_FRAME_INTERVAL_MIN = 60;
+const PET_FRAME_INTERVAL_MAX = 400;
+
 function clampNumber(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
 }
@@ -144,6 +164,37 @@ function PackThumb({ pack, size = 44 }: { pack: PetxPack; size?: number }) {
         />
       </View>
     </View>
+  );
+}
+
+/** 在线市场卡片缩略图：有精灵图版本时按 8 列网格裁出第一帧 */
+function MarketThumb({ pet }: { pet: PetxMarketPet }) {
+  const [failed, setFailed] = useState(false);
+  if (!pet.thumbnail || failed) {
+    return <Text variant="muted" style={{ fontSize: 10 }}>无预览</Text>;
+  }
+  if (pet.spriteVersionNumber) {
+    const rows = pet.spriteVersionNumber === 2 ? 11 : 9;
+    const w = 52;
+    const h = w * PET_FRAME_RATIO;
+    return (
+      <View style={{ width: w, height: h, overflow: 'hidden', borderRadius: 6 }}>
+        <Image
+          source={{ uri: pet.thumbnail }}
+          style={{ width: w * 8, height: h * rows }}
+          resizeMode="stretch"
+          onError={() => setFailed(true)}
+        />
+      </View>
+    );
+  }
+  return (
+    <Image
+      source={{ uri: pet.thumbnail }}
+      style={{ width: 64, height: 72 }}
+      resizeMode="contain"
+      onError={() => setFailed(true)}
+    />
   );
 }
 
@@ -185,8 +236,19 @@ function AvatarStudioContent() {
   const [saving, setSaving] = useState(false);
   /** 预览区放大 / 收起：默认收起（300dp），放大为模型大小上限 */
   const [previewExpanded, setPreviewExpanded] = useState(false);
+  /** 预览是否显示校准光圈（与 Web 端一致，默认开启） */
+  const [showGuides, setShowGuides] = useState(true);
   const [error, setError] = useState('');
   const [importUrl, setImportUrl] = useState('');
+  /** 在线市场：来源 / 关键词 / 列表 / 分页 / 导入中 */
+  const [marketSource, setMarketSource] = useState<PetxMarketSourceId>('openpets');
+  const [marketQuery, setMarketQuery] = useState('');
+  const [marketPets, setMarketPets] = useState<PetxMarketPet[]>([]);
+  const [marketTotal, setMarketTotal] = useState(0);
+  const [marketPage, setMarketPage] = useState(1);
+  const [marketLoading, setMarketLoading] = useState(false);
+  const [marketError, setMarketError] = useState('');
+  const [marketImporting, setMarketImporting] = useState('');
   /** 角色台词编辑：原始文本、AI 提示词与生成状态 */
   const [linesText, setLinesText] = useState('');
   const [linePrompt, setLinePrompt] = useState('');
@@ -221,8 +283,53 @@ function AvatarStudioContent() {
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void load(); }, [load]);
 
+  /** 只刷新形象包列表，不重载草稿（上传/导入/删除后调用） */
+  const reloadPacks = useCallback(async (): Promise<PetxPack[]> => {
+    const [builtin, uploaded] = await Promise.all([
+      fetchBuiltinPacks(),
+      fetchPetxPacks().then((r) => r.packs).catch(() => []),
+    ]);
+    const merged = [...builtin, ...uploaded.map((row) => toPack(row, userId))];
+    setPacks(merged);
+    return merged;
+  }, [userId]);
+
   const isPetx = draft?.kind === 'petx';
   const tabs = isPetx ? PETX_TABS : LIVE2D_TABS;
+
+  /** 在线市场请求序号：快速切换来源/搜索时丢弃过期响应 */
+  const marketReqRef = useRef(0);
+
+  /** 在线市场：按页拉列表 */
+  const loadMarket = async (source: PetxMarketSourceId, query: string, page = 1) => {
+    const reqId = ++marketReqRef.current;
+    setMarketLoading(true);
+    setMarketError('');
+    try {
+      const res = await fetchPetxMarket(source, query.trim(), page, MARKET_PAGE_SIZE);
+      if (reqId !== marketReqRef.current) return;
+      setMarketPets(res.pets);
+      setMarketTotal(res.total);
+      setMarketPage(res.page || page);
+    } catch (e) {
+      if (reqId !== marketReqRef.current) return;
+      setMarketPets([]);
+      setMarketTotal(0);
+      const msg = e instanceof Error ? e.message : '市场加载失败';
+      setMarketError(msg);
+      showToast(msg);
+    } finally {
+      if (reqId === marketReqRef.current) setMarketLoading(false);
+    }
+  };
+
+  // 打开「形象市场」页签或切换来源时加载列表
+  useEffect(() => {
+    if (!isPetx || tab !== 'market') return;
+    const timer = setTimeout(() => { void loadMarket(marketSource, ''); }, 0);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPetx, tab, marketSource]);
 
   // 读取当前 Live2D 模型定义的动作组：换模型后映射页自动换成该角色的动作
   useEffect(() => {
@@ -568,8 +675,8 @@ function AvatarStudioContent() {
     setBusy('upload');
     try {
       const uploaded = await uploadPetxPack(res.assets[0].uri);
-      await load();
-      const created = packs.find((p) => p.id === uploaded.pack.id);
+      const merged = await reloadPacks();
+      const created = merged.find((p) => p.id === uploaded.pack.id);
       if (created) applyPack(created);
       showToast('形象包已上传');
     } catch (e) {
@@ -585,12 +692,32 @@ function AvatarStudioContent() {
     try {
       await importPetxPack(importUrl.trim());
       setImportUrl('');
-      await load();
+      await reloadPacks();
       showToast('形象包已导入');
     } catch (e) {
       showToast(`导入失败：${e instanceof Error ? e.message : '未知错误'}`);
     } finally {
       setBusy('');
+    }
+  };
+
+  /** 从在线市场导入：后端下载并归一化，成功后刷新列表并直接套用 */
+  const handleMarketImport = async (pet: PetxMarketPet) => {
+    const key = `${pet.source}:${pet.id}`;
+    setMarketImporting(key);
+    setMarketError('');
+    try {
+      const res = await importPetxMarketPack(pet.source, pet.id);
+      const merged = await reloadPacks();
+      const created = merged.find((p) => p.id === res.pack.id);
+      if (created) applyPack(created);
+      showToast('形象已导入');
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : '导入失败';
+      setMarketError(msg);
+      showToast(msg);
+    } finally {
+      setMarketImporting('');
     }
   };
 
@@ -603,7 +730,7 @@ function AvatarStudioContent() {
         try {
           await deletePetxPack(pack.id);
           if (draft?.packId === pack.id) patch({ packId: null, packName: '', packEntry: '' });
-          await load();
+          await reloadPacks();
         } catch (e) {
           showToast(`删除失败：${e instanceof Error ? e.message : '未知错误'}`);
         }
@@ -612,7 +739,7 @@ function AvatarStudioContent() {
   };
 
   const previewSize = Math.min(
-    Math.max(draft?.size || previewBox, sizeBounds.min),
+    Math.max(draft?.size || PET_SIZE_DEFAULT, PET_SIZE_MIN),
     previewBox,
   );
 
@@ -640,14 +767,14 @@ function AvatarStudioContent() {
               options={[
                 { value: 'fixed', label: '固定在角落' },
                 { value: 'free', label: '自主活动' },
-                { value: 'action', label: '走向操作位置' },
-                ...(draft.activityMode === 'mouse' ? [{ value: 'mouse', label: '跟随鼠标（Web）' }] : []),
+                { value: 'mouse', label: '跟随鼠标' },
+                { value: 'action', label: '向最后操作位置移动' },
               ]}
               value={draft.activityMode}
               onChange={(v) => patch({ activityMode: v as Live2DAvatarConfig['activityMode'] })}
             />
             <Text variant="muted" style={{ fontSize: 11 }}>
-              自主活动会按活动范围散步，撞到边缘自动折返；走向操作位置会在点击/触摸屏幕后走到该处
+              自主活动会在卡片之间走动、跳跃，走到边缘会掉到下一层；跟随鼠标会在鼠标停下后朝鼠标位置移动；向最后操作位置移动会在每次点击/触摸后走向该位置
             </Text>
           </View>
 
@@ -663,20 +790,11 @@ function AvatarStudioContent() {
                 onChange={(v) => patch({ activityTravel: v as Live2DAvatarConfig['activityTravel'] })}
               />
               <Text variant="muted" style={{ fontSize: 11 }}>
-                逐个跳跃会跳向目标位置；传送会直接出现在目标位置
+                逐个跳跃会沿页面卡片逐层跳动到目标位置；传送会直接出现在目标所在平台
               </Text>
             </View>
           )}
 
-          <Slider
-            label="角色大小"
-            value={draft.activityScale}
-            min={0.5}
-            max={2}
-            step={0.05}
-            onChange={(v) => patch({ activityScale: v })}
-            format={(v) => `${v.toFixed(2)}×`}
-          />
           <Slider
             label="移动速度"
             value={draft.activitySpeed}
@@ -705,7 +823,7 @@ function AvatarStudioContent() {
             format={(v) => `${Math.round(v)}%`}
           />
           <Text variant="muted" style={{ fontSize: 11 }}>
-            跳跃会在附近卡片/组件之间横向或向上跳过去，播放跳跃动作
+            每次发呆结束后，决定走动/跳跃/走出边缘的概率，越低越爱原地不动
           </Text>
           <Slider
             label="跳跃概率"
@@ -716,6 +834,9 @@ function AvatarStudioContent() {
             onChange={(v) => patch({ activityHopChance: Math.round(v) })}
             format={(v) => `${Math.round(v)}%`}
           />
+          <Text variant="muted" style={{ fontSize: 11 }}>
+            行动时选择跳到附近其他卡片/组件的概率（含同层横向跳跃与向上跳）
+          </Text>
           <Slider
             label="走出边缘概率"
             value={draft.activityStepOffChance}
@@ -725,6 +846,9 @@ function AvatarStudioContent() {
             onChange={(v) => patch({ activityStepOffChance: Math.round(v) })}
             format={(v) => `${Math.round(v)}%`}
           />
+          <Text variant="muted" style={{ fontSize: 11 }}>
+            站在卡片等平台上时，走到边缘并迈出去掉到下一层的概率
+          </Text>
 
           <View style={{ gap: 6 }}>
             <Text variant="muted" style={{ fontSize: 11.5 }}>活动范围</Text>
@@ -742,7 +866,7 @@ function AvatarStudioContent() {
             <Text variant="muted" style={{ fontSize: 11.5 }}>角色台词 · 话量</Text>
             <Chips
               options={[
-                { value: 'off', label: '静默' },
+                { value: 'off', label: '静默（不主动说话）' },
                 { value: 'low', label: '偶尔开口' },
                 { value: 'medium', label: '正常' },
                 { value: 'high', label: '话痨' },
@@ -753,7 +877,7 @@ function AvatarStudioContent() {
             <Text variant="muted" style={{ fontSize: 11.5, marginTop: 4 }}>语气</Text>
             <Chips
               options={[
-                { value: '', label: '无' },
+                { value: '', label: '默认' },
                 ...AI_PET_VOICE_TONES.map((tone) => ({ value: tone, label: tone })),
               ]}
               value={draft.voiceTone}
@@ -821,34 +945,6 @@ function AvatarStudioContent() {
               </Text>
             </View>
           </View>
-        </Card>
-      );
-    }
-
-    if (tab === 'calib' && isPetx) {
-      return (
-        <Card style={{ padding: 14, gap: 12 }}>
-          <Field label="校准" desc="裁掉桌宠形象四周的空白与修正站位；单位是帧内的百分比（0~100）" />
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-            {CALIB_FIELDS.map((item) => (
-              <View key={item.key} style={{ width: '47%' }}>
-                <LabeledInput
-                  label={`${item.label}（%）`}
-                  value={String(draft[item.key as CalibKey])}
-                  onChangeText={(v) => {
-                    const raw = Number(v.replace(/[^\d-]/g, ''));
-                    patch({ [item.key]: clampNumber(Number.isFinite(raw) ? raw : 0, item.min, item.max) } as Partial<Live2DAvatarConfig>);
-                  }}
-                  keyboardType="numeric"
-                />
-              </View>
-            ))}
-          </View>
-          <Btn
-            title="恢复默认"
-            variant="secondary"
-            onPress={() => patch({ calibLeft: 0, calibRight: 100, calibTop: 0, calibBottom: 100, calibFoot: 100, calibOffsetX: 0, calibOffsetY: 0 })}
-          />
         </Card>
       );
     }
@@ -1037,7 +1133,7 @@ function AvatarStudioContent() {
     <Screen keyboard>
       <View style={{ flex: 1 }}>
         <ScrollView
-          contentContainerStyle={{ padding: 14, paddingBottom: 120, gap: 14 }}
+          contentContainerStyle={{ paddingHorizontal: 14, paddingTop: insets.top + 14, paddingBottom: 120, gap: 14 }}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
@@ -1101,11 +1197,11 @@ function AvatarStudioContent() {
                         <PetXPet
                           key={`petx:${previewState.cacheKey}:${previewMotion ?? ''}:${playTick}`}
                           pet={previewState}
-                          size={previewSize}
+                          size={Math.round(Math.min(previewBox, previewSize * (draft.activityScale || 1)))}
                           active={playing}
                           state={ACTION_STATE[action]}
                           animation={previewMotion ?? undefined}
-                          showGuides={isPetx}
+                          showGuides={showGuides}
                         />
                       ) : (
                         <Text variant="muted" style={{ fontSize: 12 }}>在「外观」里选择一个桌宠形象</Text>
@@ -1163,8 +1259,108 @@ function AvatarStudioContent() {
 
               {renderTab()}
 
-              {/* 精灵图市场 + 外观（外观页签） */}
+              {/* 外观（桌宠外观页签，字段/范围/步长与 Web 端一致） */}
               {isPetx && tab === 'appearance' && (
+                <Card style={{ padding: 14, gap: 12 }}>
+                  <View>
+                    <Text style={{ fontSize: 14, fontWeight: '600' }}>外观</Text>
+                    <Text variant="muted" style={{ fontSize: 11.5, marginTop: 2 }}>
+                      模型大小、播放节奏与裁切站位都在这里调整
+                    </Text>
+                  </View>
+                  <Slider
+                    label="模型大小"
+                    value={draft.size}
+                    min={PET_SIZE_MIN}
+                    max={PET_SIZE_MAX}
+                    step={4}
+                    onChange={(v) => patch({ size: v })}
+                    format={(v) => `${v}px`}
+                  />
+                  <Slider
+                    label="帧间隔"
+                    value={draft.frameInterval}
+                    min={PET_FRAME_INTERVAL_MIN}
+                    max={PET_FRAME_INTERVAL_MAX}
+                    step={10}
+                    onChange={(v) => patch({ frameInterval: v })}
+                    format={(v) => `${v}ms`}
+                  />
+                  <Slider
+                    label="角色大小"
+                    value={draft.activityScale}
+                    min={0.5}
+                    max={2}
+                    step={0.05}
+                    onChange={(v) => patch({ activityScale: v })}
+                    format={(v) => `${v.toFixed(2)}×`}
+                  />
+                  <Slider
+                    label="贴边隐藏比例"
+                    value={draft.tuckRatio}
+                    min={0}
+                    max={100}
+                    step={1}
+                    onChange={(v) => patch({ tuckRatio: Math.round(v) })}
+                    format={(v) => `${Math.round(v)}%`}
+                  />
+                  <Slider
+                    label="贴边倾斜角度"
+                    value={draft.tuckAngle}
+                    min={-90}
+                    max={90}
+                    step={1}
+                    onChange={(v) => patch({ tuckAngle: Math.round(v) })}
+                    format={(v) => `${Math.round(v)}°`}
+                  />
+                  <FieldRowLocal label="视线跟随（V2 桌宠）">
+                    <Chips
+                      options={[{ value: 'true', label: '开启' }, { value: 'false', label: '关闭' }]}
+                      value={String(draft.lookDirection)}
+                      onChange={(v) => patch({ lookDirection: v === 'true' })}
+                    />
+                  </FieldRowLocal>
+
+                  <View style={{ gap: 10, borderTopWidth: 1, borderTopColor: colors.hairline, paddingTop: 10 }}>
+                    <View>
+                      <Text style={{ fontSize: 13, fontWeight: '600' }}>校准</Text>
+                      <Text variant="muted" style={{ fontSize: 11, marginTop: 2 }}>
+                        裁掉桌宠形象四周的空白与修正站位；单位是帧内的百分比（0~100），保存后同样生效
+                      </Text>
+                    </View>
+                    <FieldRowLocal label="校准光圈">
+                      <Chips
+                        options={[{ value: 'true', label: '开启' }, { value: 'false', label: '关闭' }]}
+                        value={String(showGuides)}
+                        onChange={(v) => setShowGuides(v === 'true')}
+                      />
+                    </FieldRowLocal>
+                    {CALIB_FIELDS.map((item) => (
+                      <Slider
+                        key={item.key}
+                        label={item.label}
+                        value={draft[item.key as CalibKey]}
+                        min={item.min}
+                        max={item.max}
+                        step={1}
+                        onChange={(v) => patch({ [item.key]: v } as Partial<Live2DAvatarConfig>)}
+                        format={(v) => `${v > 0 ? '+' : ''}${v}%`}
+                      />
+                    ))}
+                    <Btn
+                      title="恢复默认"
+                      variant="secondary"
+                      onPress={() => patch({ calibLeft: 0, calibRight: 100, calibTop: 0, calibBottom: 100, calibFoot: 100, calibOffsetX: 0, calibOffsetY: 0 })}
+                    />
+                  </View>
+                  <Text variant="muted" style={{ fontSize: 11 }}>
+                    占比 / 长宽比 / 位置是 Live2D 形象的参数；桌宠形象用上面的校准调整
+                  </Text>
+                </Card>
+              )}
+
+              {/* 形象市场（独立页签：已安装形象 + 上传/导入 + 在线市场，与 Web 端一致） */}
+              {isPetx && tab === 'market' && (
                 <>
                   <Card style={{ padding: 14, gap: 10 }}>
                     <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
@@ -1224,7 +1420,7 @@ function AvatarStudioContent() {
                         <TextInput
                           value={importUrl}
                           onChangeText={setImportUrl}
-                          placeholder="https://example.com/pet.zip"
+                          placeholder="zip 直链，或市场页面链接 / npx 命令"
                           placeholderTextColor={colors.mutedForeground}
                           style={{ height: 38, color: colors.foreground, fontSize: 12.5 }}
                           autoCapitalize="none"
@@ -1241,62 +1437,108 @@ function AvatarStudioContent() {
                     </View>
                   </Card>
 
+                  {/* 在线市场：OpenPets / Codex Pets / Petdex，导入后统一成 8×9 / 8×11 包 */}
                   <Card style={{ padding: 14, gap: 10 }}>
-                    <Text style={{ fontSize: 14, fontWeight: '600' }}>外观</Text>
-                    <View style={{ flexDirection: 'row', gap: 10 }}>
-                      <View style={{ flex: 1 }}>
-                        <LabeledInput
-                          label={`模型大小（${sizeBounds.min}~${sizeBounds.max}dp）`}
-                          value={String(draft.size)}
-                          onChangeText={(v) => {
-                            const n = Number(v.replace(/[^\d]/g, '')) || 0;
-                            patch({ size: clampNumber(n, sizeBounds.min, sizeBounds.max) });
-                          }}
-                          keyboardType="numeric"
-                          placeholder="160"
+                    <Text style={{ fontSize: 14, fontWeight: '600' }}>在线市场</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                      {MARKET_SOURCES.map((item) => {
+                        const active = marketSource === item.id;
+                        return (
+                          <Pressable
+                            key={item.id}
+                            onPress={() => { setMarketQuery(''); setMarketSource(item.id); }}
+                            style={{
+                              paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, borderWidth: 1,
+                              borderColor: active ? colors.primary : colors.border,
+                              backgroundColor: active ? alpha(colors.primary, 0.1) : 'transparent',
+                            }}
+                          >
+                            <Text style={{ fontSize: 11.5, color: active ? colors.primary : colors.mutedForeground, fontWeight: active ? '600' : '400' }}>
+                              {item.label}
+                            </Text>
+                          </Pressable>
+                        );
+                      })}
+                    </ScrollView>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <View style={{ flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 10 }}>
+                        <TextInput
+                          value={marketQuery}
+                          onChangeText={setMarketQuery}
+                          placeholder="搜索形象名称"
+                          placeholderTextColor={colors.mutedForeground}
+                          style={{ height: 38, color: colors.foreground, fontSize: 12.5 }}
+                          autoCapitalize="none"
+                          returnKeyType="search"
+                          onSubmitEditing={() => void loadMarket(marketSource, marketQuery)}
                         />
                       </View>
-                      <View style={{ flex: 1 }}>
-                        <LabeledInput
-                          label="帧间隔（ms）"
-                          value={String(draft.frameInterval)}
-                          onChangeText={(v) => {
-                            const n = Number(v.replace(/[^\d]/g, '')) || 0;
-                            patch({ frameInterval: clampNumber(n, 40, 400) });
-                          }}
-                          keyboardType="numeric"
-                          placeholder="140"
-                        />
+                      <Btn
+                        title={marketLoading ? '加载中…' : '搜索'}
+                        variant="secondary"
+                        onPress={() => void loadMarket(marketSource, marketQuery)}
+                        loading={marketLoading}
+                      />
+                    </View>
+                    <ErrorText msg={marketError} />
+                    {!marketLoading && marketPets.length === 0 && !marketError && (
+                      <Text variant="muted" style={{ fontSize: 11.5, textAlign: 'center', paddingVertical: 12 }}>
+                        这个来源暂无可用形象，换个来源或关键词试试
+                      </Text>
+                    )}
+                    {marketPets.length > 0 && (
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                        {marketPets.map((pet) => {
+                          const key = `${pet.source}:${pet.id}`;
+                          return (
+                            <View key={key} style={{ width: '31%', borderRadius: 12, borderWidth: 1, borderColor: colors.border, overflow: 'hidden' }}>
+                              <View style={{ height: 86, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.muted }}>
+                                <MarketThumb pet={pet} />
+                              </View>
+                              <View style={{ padding: 6, gap: 4 }}>
+                                <Text style={{ fontSize: 11, fontWeight: '500' }} numberOfLines={1}>{pet.displayName}</Text>
+                                {pet.author ? (
+                                  <Text variant="muted" style={{ fontSize: 9.5 }} numberOfLines={1}>{pet.author}</Text>
+                                ) : null}
+                                <Pressable
+                                  onPress={() => void handleMarketImport(pet)}
+                                  disabled={!!marketImporting}
+                                  style={{ paddingVertical: 5, borderRadius: 8, alignItems: 'center', borderWidth: 1, borderColor: colors.border, backgroundColor: colors.elevated }}
+                                >
+                                  {marketImporting === key ? (
+                                    <ActivityIndicator size="small" color={colors.primary} />
+                                  ) : (
+                                    <Text style={{ fontSize: 11 }}>导入</Text>
+                                  )}
+                                </Pressable>
+                              </View>
+                            </View>
+                          );
+                        })}
+                      </View>
+                    )}
+                    <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <Text variant="muted" style={{ fontSize: 11 }}>共 {marketTotal} 个形象</Text>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                        <Pressable
+                          disabled={marketLoading || marketPage <= 1}
+                          onPress={() => void loadMarket(marketSource, marketQuery, marketPage - 1)}
+                          style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: colors.border, opacity: marketPage <= 1 ? 0.4 : 1 }}
+                        >
+                          <Text style={{ fontSize: 11 }}>上一页</Text>
+                        </Pressable>
+                        <Text variant="muted" style={{ fontSize: 11 }}>
+                          {marketPage} / {Math.max(1, Math.ceil(marketTotal / MARKET_PAGE_SIZE))}
+                        </Text>
+                        <Pressable
+                          disabled={marketLoading || marketPage >= Math.max(1, Math.ceil(marketTotal / MARKET_PAGE_SIZE))}
+                          onPress={() => void loadMarket(marketSource, marketQuery, marketPage + 1)}
+                          style={{ paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, borderWidth: 1, borderColor: colors.border, opacity: marketPage >= Math.max(1, Math.ceil(marketTotal / MARKET_PAGE_SIZE)) ? 0.4 : 1 }}
+                        >
+                          <Text style={{ fontSize: 11 }}>下一页</Text>
+                        </Pressable>
                       </View>
                     </View>
-                    <FieldRowLocal label="视线跟随（V2 桌宠）">
-                      <Chips
-                        options={[{ value: 'true', label: '开启' }, { value: 'false', label: '关闭' }]}
-                        value={String(draft.lookDirection)}
-                        onChange={(v) => patch({ lookDirection: v === 'true' })}
-                      />
-                    </FieldRowLocal>
-                    <Slider
-                      label="贴边隐藏比例"
-                      value={draft.tuckRatio}
-                      min={0}
-                      max={100}
-                      step={1}
-                      onChange={(v) => patch({ tuckRatio: Math.round(v) })}
-                      format={(v) => `${Math.round(v)}%`}
-                    />
-                    <Slider
-                      label="贴边倾斜角度"
-                      value={draft.tuckAngle}
-                      min={-90}
-                      max={90}
-                      step={1}
-                      onChange={(v) => patch({ tuckAngle: Math.round(v) })}
-                      format={(v) => `${Math.round(v)}°`}
-                    />
-                    <Text variant="muted" style={{ fontSize: 11 }}>
-                      Live2D 的占比 / 长宽比 / 位置在「外观」页签的 Live2D 形象里调整
-                    </Text>
                   </Card>
                 </>
               )}

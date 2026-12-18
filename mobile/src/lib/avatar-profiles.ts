@@ -6,6 +6,52 @@ import type { AvatarProfile, Live2DAvatarConfig } from '@/services/live2d';
  * 顶层字段始终等于「当前形象」的配置，渲染端（桌宠）不用感知 profiles。
  */
 
+/** 未保存过配置时的默认值（与 Web 端一致） */
+export const EMPTY_AVATAR_CONFIG: Live2DAvatarConfig = {
+  kind: 'live2d',
+  enabled: false,
+  modelId: null,
+  modelName: '',
+  version: '',
+  entry: '',
+  size: 160,
+  modelScale: 100,
+  aspect: 100,
+  offsetY: 0,
+  offsetX: 0,
+  interactionTexts: [],
+  packId: null,
+  packName: '',
+  packEntry: '',
+  spriteVersionNumber: 1,
+  frameInterval: 140,
+  lookDirection: true,
+  activityMode: 'fixed',
+  activityTravel: 'step',
+  activitySpeed: 1,
+  activityScope: 'bottom',
+  activityScale: 1,
+  tuckRatio: 66,
+  tuckAngle: 24,
+  activityFrequency: 1,
+  activityMoveChance: 90,
+  activityHopChance: 45,
+  activityStepOffChance: 25,
+  voiceVolume: 'medium',
+  voiceTone: '',
+  aiContextLines: false,
+  calibLeft: 0,
+  calibRight: 100,
+  calibTop: 0,
+  calibBottom: 100,
+  calibFoot: 100,
+  calibOffsetX: 0,
+  calibOffsetY: 0,
+  avatarNames: {},
+  actionMap: {},
+  profiles: {},
+};
+
 /** 新形象第一次被选中时的默认配置 */
 export const DEFAULT_AVATAR_PROFILE: AvatarProfile = {
   size: 160,

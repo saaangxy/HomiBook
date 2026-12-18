@@ -120,6 +120,13 @@ export async function buildApp() {
       }
       return reply.sendFile('index.html')
     })
+  } else {
+    // 本地开发：backend 目录下没有 public/ 时，用前端 public 目录兜底，
+    // 让移动端直接连后端地址时也能访问内置形象清单/资源（/pets、/live2d/models 等）
+    const devPublicDir = path.join(process.cwd(), '..', 'frontend', 'public')
+    if (fs.existsSync(devPublicDir)) {
+      await app.register(fastifyStatic, { root: devPublicDir, prefix: '/' })
+    }
   }
 
   return app

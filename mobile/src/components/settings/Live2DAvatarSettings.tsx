@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 import { Package, Trash2, Upload } from 'lucide-react-native';
 import { alpha, useTheme } from '@/theme';
 import { Text } from '@/components/ui/Text';
@@ -7,7 +7,7 @@ import { Btn, Chips, ErrorText, Field, LabeledInput, Slider } from './shared';
 import { useConfirm } from '@/components/chrome/ConfirmSheet';
 import { showToast } from '@/components/chrome/Toast';
 import { useAuth } from '@/stores/auth';
-import { petSizeBounds, refreshLive2DAvatar } from '@/hooks/useLive2DAvatar';
+import { refreshLive2DAvatar } from '@/hooks/useLive2DAvatar';
 import {
   AI_PET_INTERACTION_DEFAULTS, AI_PET_INTERACTION_MAX_COUNT, AI_PET_VOICE_TONES,
   avatarDisplayName, deleteLive2DCore, deleteLive2DModel, fetchBuiltinModels, fetchLive2DAvatarConfig,
@@ -142,10 +142,6 @@ export function Live2DAvatarSettings({
       setGeneratingLines(false);
     }
   };
-  /** 尺寸上限随屏幕宽度变化，与 useLive2DAvatar 里的显示限制保持一致 */
-  const { width: viewportWidth } = useWindowDimensions();
-  const sizeBounds = petSizeBounds(viewportWidth);
-
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -372,18 +368,18 @@ export function Live2DAvatarSettings({
 
       {/* 外观 */}
       <View style={{ gap: 10 }}>
-        <Field label="外观" desc={`尺寸按屏幕宽度可调（${sizeBounds.min}~${sizeBounds.max}dp），占比/长宽比按百分比，上下左右位置 ±120%`} />
+        <Field label="外观" desc="模型大小 40~600px，缩放/长宽比按百分比，上下左右位置 ±120%" />
         <Slider
-          label="尺寸"
+          label="模型大小"
           value={avatar.size}
-          min={sizeBounds.min}
-          max={sizeBounds.max}
+          min={40}
+          max={600}
           step={4}
           onChange={(v) => applyChange({ size: v })}
-          format={(v) => `${v}dp`}
+          format={(v) => `${v}px`}
         />
         <Slider
-          label="模型占比"
+          label="模型缩放"
           value={avatar.modelScale}
           min={20}
           max={300}
@@ -392,7 +388,7 @@ export function Live2DAvatarSettings({
           format={(v) => `${v}%`}
         />
         <Slider
-          label="长宽比"
+          label="模型长宽比"
           value={avatar.aspect}
           min={25}
           max={300}
@@ -436,6 +432,9 @@ export function Live2DAvatarSettings({
           onChange={(v) => applyChange({ tuckAngle: Math.round(v) })}
           format={(v) => `${Math.round(v)}°`}
         />
+        <Text variant="muted" style={{ fontSize: 11.5 }}>
+          缩放与长宽比只影响角色本身；上下左右用于校正模型在区域内的位置；固定在角落并贴到屏幕边缘时按「贴边隐藏比例 / 角度」收起
+        </Text>
         <Text variant="muted" style={{ fontSize: 11.5 }}>角色台词语气</Text>
         <Chips
           options={[

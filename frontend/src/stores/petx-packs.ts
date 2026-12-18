@@ -8,7 +8,9 @@ import { petxApi, type PetxPackRow } from '@/api/petx'
  */
 
 export const BUILTIN_PACK_PREFIX = 'builtin:'
-const MANIFEST_URL = '/pets/pets.json'
+/** 内置形象资源版本号：更换内置形象图片后递增，规避浏览器/客户端图片缓存 */
+export const BUILTIN_PET_ASSET_VERSION = '2'
+const MANIFEST_URL = `/pets/pets.json?v=${BUILTIN_PET_ASSET_VERSION}`
 
 export interface PetxPack {
   /** builtin:xxx 或上传包的 uuid */
@@ -73,8 +75,8 @@ async function fetchBuiltinPacks(): Promise<PetxPack[]> {
         description: typeof item.description === 'string' ? item.description.slice(0, 200) : '',
         spriteVersionNumber: Number(item.spriteVersionNumber) === 2 ? 2 : 1,
         entry: spritesheet,
-        url: `/pets/${spritesheet}`,
-        previewUrl: preview ? `/pets/${preview}` : undefined,
+        url: `/pets/${spritesheet}?v=${BUILTIN_PET_ASSET_VERSION}`,
+        previewUrl: preview ? `/pets/${preview}?v=${BUILTIN_PET_ASSET_VERSION}` : undefined,
         author: typeof item.author === 'string' ? item.author.slice(0, 40) : '',
         tags: Array.isArray(item.tags) ? item.tags.filter((t): t is string => typeof t === 'string').slice(0, 8) : undefined,
         source: 'builtin',

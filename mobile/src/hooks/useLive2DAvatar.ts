@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AppState, useWindowDimensions } from 'react-native';
 import { useAuth } from '@/stores/auth';
 import { getBaseUrl } from '@/services/http';
-import { isBuiltinPackId } from '@/services/petx';
+import { BUILTIN_PET_ASSET_VERSION, isBuiltinPackId } from '@/services/petx';
 import {
   avatarDisplayName,
   buildBuiltinPreviewUrl,
@@ -160,7 +160,7 @@ export function buildAiPetState(
 
   const sizeBounds = petSizeBounds(viewportWidth);
   const size = Math.round(
-    Math.max(sizeBounds.min, Math.min(sizeBounds.max, config.size || sizeBounds.max)),
+    Math.max(sizeBounds.min, Math.min(sizeBounds.max, config.size || 160)),
   );
   const avatarId = (config.kind === 'petx' ? config.packId : config.modelId) ?? '';
   const avatarName = avatarDisplayName(
@@ -193,7 +193,7 @@ export function buildAiPetState(
   if (config.kind === 'petx') {
     if (!config.packId || !config.packEntry) return INACTIVE;
     const spriteUrl = isBuiltinPackId(config.packId)
-      ? `${base}/pets/${encodePath(config.packEntry)}`
+      ? `${base}/pets/${encodePath(config.packEntry)}?v=${BUILTIN_PET_ASSET_VERSION}`
       : `${base}/api/petx/assets/${encodeURIComponent(userId)}/${encodeURIComponent(
           config.packId,
         )}/${encodePath(config.packEntry)}`;
