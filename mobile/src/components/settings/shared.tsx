@@ -53,8 +53,8 @@ export function FieldRow({ label, desc, children }: { label: string; desc?: stri
   );
 }
 
-export function Chips({ options, value, onChange }: {
-  options: { value: string; label: string }[]; value: string; onChange: (v: string) => void;
+export function Chips({ options, value, onChange, disabled = false }: {
+  options: { value: string; label: string }[]; value: string; onChange: (v: string) => void; disabled?: boolean;
 }) {
   const { colors } = useTheme();
   return (
@@ -64,11 +64,13 @@ export function Chips({ options, value, onChange }: {
         return (
           <Pressable
             key={o.value}
+            disabled={disabled}
             onPress={() => onChange(o.value)}
             style={{
               paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, borderWidth: 1,
               borderColor: active ? colors.primary : colors.border,
               backgroundColor: active ? alpha(colors.primary, 0.12) : colors.elevated,
+              opacity: disabled ? 0.5 : 1,
             }}
           >
             <Text style={{ fontSize: 12.5, color: active ? colors.primary : colors.foreground, fontWeight: active ? '600' : '400' }}>{o.label}</Text>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Dimensions, Keyboard, Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native';
+import { ActivityIndicator, Dimensions, Keyboard, Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Plus, Trash2, KeyRound, UserCheck, Power, PowerOff } from 'lucide-react-native';
 import { useTheme, alpha } from '@/theme';
@@ -31,6 +31,19 @@ export default function UsersScreen() {
   const [loading, setLoading] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [pwdTarget, setPwdTarget] = useState<AdminUser | null>(null); // 改密弹层
+  /** 当前进行中的管理操作（只允许单飞，避免快速连点造成重复/乱序请求） */
+  const [busy, setBusy] = useState<string | null>(null);
+  const busyRef = useRef(false);
+  const beginBusy = (key: string) => {
+    if (busyRef.current) return false;
+    busyRef.current = true;
+    setBusy(key);
+    return true;
+  };
+  const endBusy = () => {
+    busyRef.current = false;
+    setBusy(null);
+  };
 
   // 创建字段
   const [nUsername, setNUsername] = useState('');
@@ -62,7 +75,7 @@ export default function UsersScreen() {
   const [refreshing, setRefreshing] = useState(false);
   // 下拉刷新:重拉用户列表
   const onRefresh = useCallback(async () => {
-    if (!isAdmin) return;
+    if (!isAdmin || busyRef.current) return;
     setRefreshing(true);
     try {
       await fetchUsers().then(setUsers);
@@ -88,6 +101,7 @@ export default function UsersScreen() {
       showToast('密码至少6位');
       return;
     }
+    if (!beginBusy('create')) return;
     try {
       await createUser({
         username: nUsername,
@@ -102,10 +116,13 @@ export default function UsersScreen() {
       showToast('用户已创建');
     } catch (e: any) {
       showToast(`创建失败: ${e?.message ?? '未知错误'}`);
+    } finally {
+      endBusy();
     }
   };
 
   const toggleRole = async (u: AdminUser) => {
+    if (!beginBusy(`role:${u.id}`)) return;
     const nextRole = u.role === 'ADMIN' ? 'USER' : 'ADMIN';
     try {
       await updateUser(u.id, { role: nextRole });
@@ -113,10 +130,13 @@ export default function UsersScreen() {
       showToast(nextRole === 'ADMIN' ? '已设为管理员' : '已设为成员');
     } catch (e: any) {
       showToast(`操作失败: ${e?.message ?? '未知错误'}`);
+    } finally {
+      endBusy();
     }
   };
 
   const toggleStatus = async (u: AdminUser) => {
+    if (!beginBusy(`status:${u.id}`)) return;
     const nextStatus = u.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE';
     try {
       await updateUser(u.id, { status: nextStatus });
@@ -124,6 +144,8 @@ export default function UsersScreen() {
       showToast(nextStatus === 'ACTIVE' ? '已启用用户' : '已停用用户');
     } catch (e: any) {
       showToast(`操作失败: ${e?.message ?? '未知错误'}`);
+    } finally {
+      endBusy();
     }
   };
 
@@ -134,6 +156,7 @@ export default function UsersScreen() {
       showToast('密码至少6位');
       return;
     }
+    if (!beginBusy('pwd')) return;
     try {
       await changeUserPassword(u.id, newPwd);
       setNewPwd('');
@@ -141,6 +164,8 @@ export default function UsersScreen() {
       showToast('密码已重置');
     } catch (e: any) {
       showToast(`修改失败: ${e?.message ?? '未知错误'}`);
+    } finally {
+      endBusy();
     }
   };
 
@@ -151,12 +176,15 @@ export default function UsersScreen() {
     const u = removing;
     if (!u) return;
     setRemoving(null);
+    if (!beginBusy(`delete:${u.id}`)) return;
     try {
       await deleteUser(u.id);
       await fetchUsers().then(setUsers);
       showToast('用户已删除');
     } catch (e: any) {
       showToast(`删除失败: ${e?.message ?? '未知错误'}`);
+    } finally {
+      endBusy();
     }
   };
 
@@ -204,11 +232,12 @@ export default function UsersScreen() {
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
           <Text style={{ fontSize: 20, fontWeight: '700' }}>用户管理</Text>
           <Pressable
+            disabled={!!busy}
             onPress={() => {
               resetCreate();
               setCreateOpen(true);
             }}
-            style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.primary, 0.12) }}
+            style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.primary, 0.12), opacity: busy ? 0.5 : 1 }}
           >
             <Plus size={18} color={colors.primary} />
           </Pressable>
@@ -246,21 +275,21 @@ export default function UsersScreen() {
                   </View>
                   {/* 操作按钮(直接置于列表卡片,对齐账本/账户管理页) */}
                   <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 12, borderTopWidth: 1, borderTopColor: colors.hairline, paddingTop: 10 }}>
-                    <Pressable onPress={() => toggleRole(u)} style={opBtn}>
-                      <UserCheck size={13} color={colors.foreground} />
+                    <Pressable disabled={!!busy} onPress={() => toggleRole(u)} style={[opBtn, { opacity: busy ? 0.5 : 1 }]}>
+                      {busy === `role:${u.id}` ? <ActivityIndicator size="small" color={colors.foreground} /> : <UserCheck size={13} color={colors.foreground} />}
                       <Text style={{ fontSize: 12, color: colors.foreground }}>{u.role === 'ADMIN' ? '设为成员' : '设为管理员'}</Text>
                     </Pressable>
-                    <Pressable onPress={() => toggleStatus(u)} style={opBtn}>
-                      {active ? <Power size={13} color={colors.foreground} /> : <PowerOff size={13} color={colors.foreground} />}
+                    <Pressable disabled={!!busy} onPress={() => toggleStatus(u)} style={[opBtn, { opacity: busy ? 0.5 : 1 }]}>
+                      {busy === `status:${u.id}` ? <ActivityIndicator size="small" color={colors.foreground} /> : active ? <Power size={13} color={colors.foreground} /> : <PowerOff size={13} color={colors.foreground} />}
                       <Text style={{ fontSize: 12, color: colors.foreground }}>{active ? '停用' : '启用'}</Text>
                     </Pressable>
-                    <Pressable onPress={() => { setNewPwd(''); setPwdTarget(u); }} style={opBtn}>
+                    <Pressable disabled={!!busy} onPress={() => { setNewPwd(''); setPwdTarget(u); }} style={[opBtn, { opacity: busy ? 0.5 : 1 }]}>
                       <KeyRound size={13} color={colors.foreground} />
                       <Text style={{ fontSize: 12, color: colors.foreground }}>改密</Text>
                     </Pressable>
                     {!isMe && (
-                      <Pressable onPress={() => remove(u)} style={[opBtn, { backgroundColor: alpha(colors.expense, 0.1) }]}>
-                        <Trash2 size={13} color={colors.expense} />
+                      <Pressable disabled={!!busy} onPress={() => remove(u)} style={[opBtn, { backgroundColor: alpha(colors.expense, 0.1), opacity: busy ? 0.5 : 1 }]}>
+                        {busy === `delete:${u.id}` ? <ActivityIndicator size="small" color={colors.expense} /> : <Trash2 size={13} color={colors.expense} />}
                         <Text style={{ fontSize: 12, color: colors.expense }}>删除</Text>
                       </Pressable>
                     )}
@@ -273,7 +302,7 @@ export default function UsersScreen() {
       </View>
 
       {/* 创建用户 */}
-      <FormSheet visible={createOpen} title="创建用户" onClose={() => setCreateOpen(false)} onSave={create} saveLabel="创建">
+      <FormSheet visible={createOpen} title="创建用户" onClose={() => { if (busy !== 'create') setCreateOpen(false); }} onSave={create} saveLabel="创建" saveLoading={busy === 'create'}>
         <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
           <Text style={labelStyle}>账号</Text>
           <TextInput value={nUsername} onChangeText={setNUsername} placeholder="username" placeholderTextColor={colors.mutedForeground} autoCapitalize="none" style={inputStyle} />
@@ -299,7 +328,7 @@ export default function UsersScreen() {
       </FormSheet>
 
       {/* 重置密码 */}
-      <FormSheet visible={!!pwdTarget} title={`重置密码 · ${pwdTarget?.nickname ?? ''}`} onClose={() => { setPwdTarget(null); setNewPwd(''); }} onSave={confirmPwd} saveLabel="保存新密码">
+      <FormSheet visible={!!pwdTarget} title={`重置密码 · ${pwdTarget?.nickname ?? ''}`} onClose={() => { if (busy !== 'pwd') { setPwdTarget(null); setNewPwd(''); } }} onSave={confirmPwd} saveLabel="保存新密码" saveLoading={busy === 'pwd'}>
         <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ maxHeight: Math.min(420, winH - 180 - kbH) }}>
           <Text style={labelStyle}>新密码</Text>
           <TextInput value={newPwd} onChangeText={setNewPwd} placeholder="输入新密码(≥6位)" placeholderTextColor={colors.mutedForeground} secureTextEntry autoCapitalize="none" style={inputStyle} />

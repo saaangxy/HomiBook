@@ -145,10 +145,6 @@ const PET_SIZE_DEFAULT = 160;
 const PET_FRAME_INTERVAL_MIN = 60;
 const PET_FRAME_INTERVAL_MAX = 400;
 
-function clampNumber(value: number, min: number, max: number) {
-  return Math.min(max, Math.max(min, value));
-}
-
 /** 用精灵图首帧做缩略图：容器裁剪 + 图片放大到 8 列 × 行数 */
 function PackThumb({ pack, size = 44 }: { pack: PetxPack; size?: number }) {
   const rows = pack.spriteVersionNumber === 2 ? 11 : 9;
@@ -328,7 +324,6 @@ function AvatarStudioContent() {
     if (!isPetx || tab !== 'market') return;
     const timer = setTimeout(() => { void loadMarket(marketSource, ''); }, 0);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isPetx, tab, marketSource]);
 
   // 读取当前 Live2D 模型定义的动作组：换模型后映射页自动换成该角色的动作

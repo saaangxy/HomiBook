@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Image, Pressable, ScrollView, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Check, ChevronRight, Package, Pencil, Sparkles } from 'lucide-react-native';
@@ -69,6 +69,9 @@ export function AiAvatarSettingsCard() {
     current: string;
   } | null>(null);
   const [renameText, setRenameText] = useState('');
+  /** 保存中：保存期间禁用所有切换操作，避免并发请求写出错误配置 */
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   // 从工作室返回时重新读取配置与形象清单，保持列表最新
   useFocusEffect(
@@ -92,19 +95,30 @@ export function AiAvatarSettingsCard() {
     }, [userId]),
   );
 
+  /** 保存请求序号：连续快速操作时丢弃过期响应，避免旧配置覆盖新状态 */
+  const saveSeqRef = useRef(0);
   const update = async (next: Live2DAvatarConfig): Promise<boolean> => {
+    if (savingRef.current) return false;
+    savingRef.current = true;
+    setSaving(true);
+    const seq = ++saveSeqRef.current;
     const prev = cfg;
     setCfg(next);
     try {
       const res = await saveLive2DAvatarConfig(next);
+      if (seq !== saveSeqRef.current) return false;
       setCfg(res.config);
       refreshLive2DAvatar();
       return true;
     } catch (e: any) {
+      if (seq !== saveSeqRef.current) return false;
       // 保存失败时回退本地状态，避免界面显示与服务端不一致
       setCfg(prev);
       showToast(`保存失败: ${e?.message ?? '未知错误'}`);
       return false;
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
   };
 
@@ -195,6 +209,7 @@ export function AiAvatarSettingsCard() {
     backgroundColor: active ? alpha(colors.primary, 0.06) : 'transparent',
     padding: 6,
     gap: 4,
+    opacity: saving ? 0.5 : 1,
   });
 
   return (
@@ -211,8 +226,10 @@ export function AiAvatarSettingsCard() {
           options={[{ value: 'true', label: '开启' }, { value: 'false', label: '关闭' }]}
           value={String(cfg.enabled)}
           onChange={(v) => void update({ ...cfg, enabled: v === 'true' })}
+          disabled={saving}
         />
       </View>
+      {saving ? <Text variant="muted" style={{ fontSize: 11, textAlign: 'right' }}>保存中…</Text> : null}
 
       {cfg.enabled && (
         <>
@@ -228,6 +245,7 @@ export function AiAvatarSettingsCard() {
               options={[{ value: 'live2d', label: 'Live2D' }, { value: 'petx', label: '桌宠' }]}
               value={cfg.kind}
               onChange={(v) => switchKind(v as 'live2d' | 'petx')}
+              disabled={saving}
             />
           </View>
 
@@ -245,7 +263,7 @@ export function AiAvatarSettingsCard() {
                   {packs.map((pack) => {
                     const active = cfg.packId === pack.id;
                     return (
-                      <Pressable key={pack.id} onPress={() => choosePack(pack)} style={cardStyle(active)}>
+                      <Pressable key={pack.id} disabled={saving} onPress={() => choosePack(pack)} style={cardStyle(active)}>
                         <View style={{ height: 68, alignItems: 'center', justifyContent: 'center' }}>
                           <SpriteThumb pack={pack} />
                         </View>
@@ -260,6 +278,7 @@ export function AiAvatarSettingsCard() {
                         </Text>
                         <Pressable
                           hitSlop={8}
+                          disabled={saving}
                           onPress={() => openRename('petx', pack.id, pack.displayName)}
                           style={{ position: 'absolute', right: 2, top: 2, padding: 4 }}
                         >
@@ -277,7 +296,7 @@ export function AiAvatarSettingsCard() {
                 {models.map((model) => {
                   const active = cfg.modelId === model.id;
                   return (
-                    <Pressable key={model.id} onPress={() => chooseModel(model)} style={cardStyle(active)}>
+                    <Pressable key={model.id} disabled={saving} onPress={() => chooseModel(model)} style={cardStyle(active)}>
                       <View style={{ height: 68, alignItems: 'center', justifyContent: 'center' }}>
                         <ModelThumb model={model} />
                       </View>
@@ -293,6 +312,7 @@ export function AiAvatarSettingsCard() {
                       </Text>
                       <Pressable
                         hitSlop={8}
+                        disabled={saving}
                         onPress={() => openRename('live2d', model.id, model.name)}
                         style={{ position: 'absolute', right: 2, top: 2, padding: 4 }}
                       >
@@ -307,11 +327,13 @@ export function AiAvatarSettingsCard() {
 
           {/* 具体配置都在工作室 */}
           <Pressable
+            disabled={saving}
             onPress={() => router.push('/avatar-studio')}
             style={{
               flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: 12,
               borderWidth: 1, borderColor: colors.border,
               backgroundColor: alpha(colors.primary, 0.04),
+              opacity: saving ? 0.5 : 1,
             }}
           >
             <Sparkles size={15} color={colors.primary} />
@@ -329,6 +351,7 @@ export function AiAvatarSettingsCard() {
         title={`编辑${renameTarget?.kind === 'petx' ? '形象' : '模型'}名称`}
         onClose={() => setRenameTarget(null)}
         onSave={saveRename}
+        saveLoading={saving}
       >
         <LabeledInput
           label="名称"
