@@ -192,7 +192,7 @@ export function MessageBubble({ message, onRetry, onEditSubmit, versions, onSwit
                 <Textarea
                   value={editText}
                   onChange={(e) => setEditText(e.target.value)}
-                  className="bg-white border rounded-2xl rounded-tr-md px-4 py-2.5 text-sm w-full resize-none min-h-[60px] leading-relaxed text-foreground placeholder:text-muted-foreground focus-visible:ring-1"
+                  className="bg-background border rounded-2xl rounded-tr-md px-4 py-2.5 text-sm w-full resize-none min-h-[60px] leading-relaxed text-foreground placeholder:text-muted-foreground focus-visible:ring-1"
                   placeholder="输入消息..."
                   rows={3}
                   onKeyDown={(e) => {

@@ -500,7 +500,7 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
                   {[...grouped.entries()].map(([type, items]) => (
                     <div key={type}>
                       <div className="flex items-center gap-2 mb-1">
-                        <Badge className={cn('text-[10px]', type === 'EXPENSE' ? 'bg-[#fef2f2] text-[#ef4444]' : type === 'INCOME' ? 'bg-[#f0fdf4] text-[#22c55e]' : 'bg-[#eff6ff] text-[#3b82f6]')}>
+                        <Badge className={cn('text-[10px]', type === 'EXPENSE' ? 'bg-[#ef4444]/15 text-[#ef4444]' : type === 'INCOME' ? 'bg-[#22c55e]/15 text-[#22c55e]' : 'bg-[#3b82f6]/15 text-[#3b82f6]')}>
                           {TYPE_LABELS[type]}
                         </Badge>
                         <span className="text-[10px] text-muted-foreground">{items.length} 项</span>
@@ -639,7 +639,7 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
               return (
                 <div key={r.rowIndex} className={cn(
                   'flex flex-wrap items-center gap-1.5 p-1.5 rounded border text-[10px]',
-                  isResolved ? 'border-[#22c55e]/30 bg-[#22c55e]/5' : 'border-orange-300 bg-orange-50',
+                  isResolved ? 'border-[#22c55e]/30 bg-[#22c55e]/5' : 'border-orange-400/40 bg-orange-500/10',
                 )}>
                   <span className="min-w-[70px]">{formatLocalMinute(r.date)}</span>
                   <span className="min-w-[60px] text-right font-mono">{r.amount.toFixed(2)}</span>
@@ -706,7 +706,7 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
       {/* 操作栏 */}
       <div className="border-t pt-2 space-y-1.5">
         {confirmError && (
-          <div className="text-xs text-[#ef4444] bg-red-50 border border-red-200 rounded p-2">
+          <div className="text-xs text-[#ef4444] bg-red-500/10 border border-red-500/30 rounded p-2">
             {confirmError}
           </div>
         )}

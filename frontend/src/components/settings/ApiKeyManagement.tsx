@@ -121,9 +121,9 @@ export function ApiKeyManagement() {
         <AccordionContent className="pt-2 pb-5">
           {/* 创建成功后展示密钥 */}
           {createdKey && (
-            <div className="mb-4 p-4 rounded-lg border border-yellow-300 bg-yellow-50 dark:bg-yellow-950/20 space-y-3">
+            <div className="mb-4 p-4 rounded-lg border border-yellow-500/30 bg-yellow-500/10 space-y-3">
               <div className="flex items-center gap-2">
-                <EyeOff size={16} className="text-yellow-600" />
+                <EyeOff size={16} className="text-yellow-600 dark:text-yellow-400" />
                 <span className="text-sm font-semibold text-yellow-700 dark:text-yellow-400">
                   密钥已生成，请立即复制！关闭后将无法再次查看。
                 </span>

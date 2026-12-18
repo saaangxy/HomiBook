@@ -1110,7 +1110,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                       const overridden = accountResolutions[csvName]
                       const matchedId = ownerPool.find(a => a.name === targetName)?.id ?? ''
                       return (
-                        <div key={csvName} className="flex items-center gap-2 p-2 rounded-lg bg-green-50 dark:bg-green-950/20 text-xs">
+                        <div key={csvName} className="flex items-center gap-2 p-2 rounded-lg bg-green-500/10 border border-green-500/20 text-xs">
                           <span className="font-medium min-w-[100px]">{csvName}</span>
                           <span className="text-muted-foreground">→</span>
                           <Select
@@ -1432,7 +1432,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                         ? allDictItems.filter(d => d.group === allowedGroup)
                         : allDictItems
                       return (
-                        <div key={r.rowIndex} className={`flex flex-wrap items-center gap-2 p-3 rounded-lg border text-xs ${isResolved ? 'border-[#22c55e]/30 bg-[#22c55e]/5' : 'border-orange-300 bg-orange-50 dark:bg-orange-950/20'}`}>
+                        <div key={r.rowIndex} className={`flex flex-wrap items-center gap-2 p-3 rounded-lg border text-xs ${isResolved ? 'border-[#22c55e]/30 bg-[#22c55e]/5' : 'border-orange-400/40 bg-orange-500/10'}`}>
                           <span className="font-mono whitespace-nowrap text-muted-foreground">{new Date(r.date).toLocaleDateString('zh-CN')}</span>
                           <span className="font-mono whitespace-nowrap">{r.amount.toFixed(2)}</span>
                           <TrucCell text={r.accountName} maxW="max-w-[60px]" />

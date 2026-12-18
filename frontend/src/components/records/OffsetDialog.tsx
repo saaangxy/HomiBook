@@ -106,7 +106,7 @@ function OffsetGroupCard({
                 <TableCell className="text-xs py-1.5 whitespace-nowrap text-muted-foreground">
                   {new Date(r.date).toLocaleDateString('zh-CN')}
                 </TableCell>
-                <TableCell className={`text-xs py-1.5 ${dir === 'INCOME' ? 'text-emerald-600' : 'text-red-600'}`}>
+                <TableCell className={`text-xs py-1.5 ${dir === 'INCOME' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
                   {dir === 'INCOME' ? '收入' : '支出'}
                 </TableCell>
                 <TableCell className="text-xs py-1.5">
@@ -115,7 +115,7 @@ function OffsetGroupCard({
                 <TableCell className="text-xs py-1.5">
                   <div className="max-w-[140px]"><EllipsisText text={r.payer} /></div>
                 </TableCell>
-                <TableCell className={`text-xs py-1.5 font-mono ${dir === 'INCOME' ? 'text-emerald-600' : 'text-red-600'}`}>
+                <TableCell className={`text-xs py-1.5 font-mono ${dir === 'INCOME' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
                   {dir === 'INCOME' ? '+' : '-'}{fmt(r.amount)}
                 </TableCell>
                 <TableCell className="text-xs py-1.5">
@@ -694,7 +694,7 @@ export function OffsetDialog({ open, onOpenChange, bookId, accounts, categories,
                                 <TableCell className="text-xs py-1.5 whitespace-nowrap text-muted-foreground">
                                   {new Date(r.date).toLocaleDateString('zh-CN')}
                                 </TableCell>
-                                <TableCell className={`text-xs py-1.5 ${r.type === 'INCOME' ? 'text-emerald-600' : 'text-red-600'}`}>
+                                <TableCell className={`text-xs py-1.5 ${r.type === 'INCOME' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
                                   {r.type === 'INCOME' ? '收入' : '支出'}
                                 </TableCell>
                                 <TableCell className="text-xs py-1.5">
@@ -703,7 +703,7 @@ export function OffsetDialog({ open, onOpenChange, bookId, accounts, categories,
                                 <TableCell className="text-xs py-1.5">
                                   <div className="max-w-[100px]"><EllipsisText text={r.payer} /></div>
                                 </TableCell>
-                                <TableCell className={`text-xs py-1.5 font-mono ${r.type === 'INCOME' ? 'text-emerald-600' : 'text-red-600'}`}>
+                                <TableCell className={`text-xs py-1.5 font-mono ${r.type === 'INCOME' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
                                   {r.type === 'INCOME' ? '+' : '-'}{fmt(r.amount)}
                                 </TableCell>
                                 <TableCell className="text-xs py-1.5">

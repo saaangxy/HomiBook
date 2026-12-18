@@ -136,7 +136,7 @@ export function TransactionCalendar({
           <Button
             variant="ghost"
             size="sm"
-            className="text-sm text-amber-600 h-8 px-2.5 hover:bg-amber-50 font-medium"
+            className="text-sm text-amber-600 dark:text-amber-400 h-8 px-2.5 hover:bg-amber-500/10 font-medium"
             onClick={goToday}
           >
             今天
@@ -178,15 +178,15 @@ export function TransactionCalendar({
               // 背景色：仅今天和超出阈值高亮
               let bgClass = ''
               if (isToday) {
-                bgClass = 'bg-amber-50/20 ring-2 ring-amber-500'
+                bgClass = 'bg-amber-500/10 ring-2 ring-amber-500'
               } else if (expenseOverThreshold) {
-                bgClass = 'bg-rose-50/20'
+                bgClass = 'bg-rose-500/10'
               }
 
               // 日期颜色：仅今天和假日特殊
               let dateColor = 'text-foreground/75'
               if (isToday) {
-                dateColor = 'text-amber-600'
+                dateColor = 'text-amber-600 dark:text-amber-400'
               } else if (holiday && !holiday.isWorkday) {
                 dateColor = 'text-rose-500'
               }
@@ -226,7 +226,7 @@ export function TransactionCalendar({
                       <span
                         className={`text-sm leading-tight font-semibold truncate max-w-full ${
                           expenseOverThreshold
-                            ? 'text-rose-600 bg-rose-100 px-1.5 py-0.5 rounded-md'
+                            ? 'text-rose-600 dark:text-rose-400 bg-rose-500/15 px-1.5 py-0.5 rounded-md'
                             : 'text-rose-500'
                         }`}
                       >

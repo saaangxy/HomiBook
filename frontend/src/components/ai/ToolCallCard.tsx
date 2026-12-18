@@ -128,7 +128,7 @@ function RecordSummary({ record, actionLabel, labels }: { record: ToolRecord; ac
   return (
     <div className="mt-1.5 space-y-1 text-xs">
       <div className="flex items-center gap-2">
-        <span className="inline-flex items-center gap-1 text-green-600 font-medium"><CheckCircle2 size={12} />{actionLabel}</span>
+        <span className="inline-flex items-center gap-1 text-green-600 dark:text-green-400 font-medium"><CheckCircle2 size={12} />{actionLabel}</span>
         <RecordTypeBadge type={record.type} />
         <RecordAmount type={record.type} amount={record.amount} />
       </div>
@@ -196,8 +196,8 @@ function BudgetTable({ budgets, labels }: { budgets: any[]; labels: Map<string, 
             <TableCell className="text-xs whitespace-nowrap">{b.year}年{b.month ? `${b.month}月` : '全年'}</TableCell>
             <TableCell className="text-xs text-right">{(b.amount ?? 0).toFixed(2)}</TableCell>
             <TableCell className="text-xs text-right">{(b.used ?? 0).toFixed(2)}</TableCell>
-            <TableCell className={cn('text-xs text-right', (b.remaining ?? 0) < 0 && 'text-red-600')}>{(b.remaining ?? 0).toFixed(2)}</TableCell>
-            <TableCell className={cn('text-xs text-right', (b.percentage ?? 0) > 100 && 'text-red-600')}>{b.percentage ?? 0}%</TableCell>
+            <TableCell className={cn('text-xs text-right', (b.remaining ?? 0) < 0 && 'text-red-600 dark:text-red-400')}>{(b.remaining ?? 0).toFixed(2)}</TableCell>
+            <TableCell className={cn('text-xs text-right', (b.percentage ?? 0) > 100 && 'text-red-600 dark:text-red-400')}>{b.percentage ?? 0}%</TableCell>
           </TableRow>
         ))}
       </TableBody>
@@ -231,7 +231,7 @@ function AccountTable({ accounts, totalBalance }: { accounts: any[]; totalBalanc
             <TableRow key={i} className="hover:bg-accent/50">
               <TableCell className="text-xs whitespace-nowrap">{accountLabel(a, multiOwner)}</TableCell>
               <TableCell className="text-xs text-muted-foreground">{accountTypeLabel(a.type)}</TableCell>
-              <TableCell className={cn('text-xs text-right font-medium', (a.balance ?? 0) < 0 && 'text-red-600')}>{(a.balance ?? 0).toFixed(2)}</TableCell>
+              <TableCell className={cn('text-xs text-right font-medium', (a.balance ?? 0) < 0 && 'text-red-600 dark:text-red-400')}>{(a.balance ?? 0).toFixed(2)}</TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -245,7 +245,7 @@ function BudgetSummary({ budget, labels }: { budget: any; labels: Map<string, st
   return (
     <div className="mt-1.5 space-y-1 text-xs">
       <div className="flex items-center gap-2">
-        <span className="inline-flex items-center gap-1 text-green-600 font-medium"><CheckCircle2 size={12} />已设置</span>
+        <span className="inline-flex items-center gap-1 text-green-600 dark:text-green-400 font-medium"><CheckCircle2 size={12} />已设置</span>
         <span className="font-medium">{budget.name || categoryText(labels, budget.categoryCode)}</span>
         <span className="text-muted-foreground">{budgetTypeLabel(budget.type)} · {budget.year}年{budget.month ? `${budget.month}月` : '全年'}</span>
       </div>
@@ -255,8 +255,8 @@ function BudgetSummary({ budget, labels }: { budget: any; labels: Map<string, st
 }
 
 function cellColorClass(color?: 'green' | 'red') {
-  if (color === 'green') return 'text-green-600'
-  if (color === 'red') return 'text-red-600'
+  if (color === 'green') return 'text-green-600 dark:text-green-400'
+  if (color === 'red') return 'text-red-600 dark:text-red-400'
   return ''
 }
 
@@ -327,7 +327,7 @@ export function ToolCallCard({ toolCall, stale }: Props) {
       case 'update_record':
         return rd?.type ? { summary: <RecordSummary record={rd} actionLabel="已更新" labels={labels} /> } : null
       case 'delete_record':
-        return rd?.deleted ? { summary: <div className="mt-1.5 flex items-center gap-1 text-xs text-green-600"><CheckCircle2 size={12} />已删除该记录</div> } : null
+        return rd?.deleted ? { summary: <div className="mt-1.5 flex items-center gap-1 text-xs text-green-600 dark:text-green-400"><CheckCircle2 size={12} />已删除该记录</div> } : null
       case 'query_records':
         return Array.isArray(rd?.records) ? {
           table: (
@@ -386,13 +386,13 @@ export function ToolCallCard({ toolCall, stale }: Props) {
   return (
     <div className={cn(
       'rounded-xl border px-3 py-2 text-xs',
-      effectiveStatus === 'pending' && 'border-blue-200 bg-blue-50/50',
-      effectiveStatus === 'error' && 'border-red-200 bg-red-50/50',
-      effectiveStatus === 'confirming' && 'border-amber-200 bg-amber-50/50',
-      isImportPending && 'border-amber-200 bg-amber-50/50',
-      effectiveStatus === 'success' && !isImportPending && 'border-green-200 bg-green-50/50',
-      effectiveStatus === 'suggesting' && 'border-violet-200 bg-violet-50/50',
-      effectiveStatus === 'switching' && 'border-emerald-200 bg-emerald-50/50',
+      effectiveStatus === 'pending' && 'border-blue-500/30 bg-blue-500/10',
+      effectiveStatus === 'error' && 'border-red-500/30 bg-red-500/10',
+      effectiveStatus === 'confirming' && 'border-amber-500/30 bg-amber-500/10',
+      isImportPending && 'border-amber-500/30 bg-amber-500/10',
+      effectiveStatus === 'success' && !isImportPending && 'border-green-500/30 bg-green-500/10',
+      effectiveStatus === 'suggesting' && 'border-violet-500/30 bg-violet-500/10',
+      effectiveStatus === 'switching' && 'border-emerald-500/30 bg-emerald-500/10',
     )}>
       {/* 可点击头部 */}
       <button
@@ -430,7 +430,7 @@ export function ToolCallCard({ toolCall, stale }: Props) {
 
       {/* 错误信息 —— 始终可见 */}
       {showError && (
-        <div className="mt-1.5 text-red-600">
+        <div className="mt-1.5 text-red-600 dark:text-red-400">
           {typeof toolCall.result === 'object' && (toolCall.result as any)?.error
             ? (toolCall.result as any).error
             : '执行失败'}
@@ -467,7 +467,7 @@ export function ToolCallCard({ toolCall, stale }: Props) {
             if (!data?.results?.length) return <span className="text-muted-foreground">无搜索结果</span>
             return data.results.map((r: any, i: number) => (
               <div key={i} className="border rounded-lg p-2 bg-background">
-                <a href={r.url} target="_blank" rel="noopener noreferrer" className="flex items-start gap-1 text-xs font-medium text-blue-600 hover:underline">
+                <a href={r.url} target="_blank" rel="noopener noreferrer" className="flex items-start gap-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline">
                   <ExternalLink size={11} className="mt-0.5 shrink-0" />
                   <span>{r.title}</span>
                 </a>
@@ -486,7 +486,7 @@ export function ToolCallCard({ toolCall, stale }: Props) {
             if (!data) return <span className="text-muted-foreground">无内容</span>
             return (
               <>
-                <a href={data.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-xs font-medium text-blue-600 hover:underline">
+                <a href={data.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline">
                   <ExternalLink size={11} className="shrink-0" />
                   <span className="truncate">{data.title || data.url}</span>
                 </a>
@@ -519,7 +519,7 @@ export function ToolCallCard({ toolCall, stale }: Props) {
       {isExpired && (
         <div className={cn(
           'mt-2 flex items-center gap-1.5 text-[11px]',
-          effectiveStatus === 'error' ? 'text-red-600' : 'text-amber-600',
+          effectiveStatus === 'error' ? 'text-red-600 dark:text-red-400' : 'text-amber-600',
         )}>
           <AlertTriangle size={12} />
           <span>{expiredMessage || '此操作在重新加载后已过期，请重新发起请求'}</span>
@@ -544,7 +544,7 @@ export function ToolCallCard({ toolCall, stale }: Props) {
             />
           </div>
           {confirmError && (
-            <div className="flex items-center gap-1.5 text-red-600 text-xs mt-1">
+            <div className="flex items-center gap-1.5 text-red-600 dark:text-red-400 text-xs mt-1">
               <XCircle size={12} />
               <span>此操作已过期，请重新发起请求</span>
             </div>
@@ -640,7 +640,7 @@ function ConfirmPreviewView({
                       <td className="px-2 py-1 text-muted-foreground w-16">{f.label}</td>
                       <td className="px-2 py-1 text-red-500 line-through">{f.before}</td>
                       <td className="px-1 py-1 text-muted-foreground">→</td>
-                      <td className="px-2 py-1 text-green-600 font-medium">{f.after}</td>
+                      <td className="px-2 py-1 text-green-600 dark:text-green-400 font-medium">{f.after}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -876,10 +876,10 @@ function SwitchBookView({
             key={book.id}
             className={`px-3 py-2 rounded-lg border text-sm text-left transition-colors ${
               bookId === book.id
-                ? 'border-emerald-500 bg-emerald-50 ring-1 ring-emerald-500'
+                ? 'border-emerald-500 bg-emerald-500/15 ring-1 ring-emerald-500'
                 : book.isCurrent
-                  ? 'border-emerald-200 bg-emerald-50/30'
-                  : 'border-gray-200 hover:border-emerald-300 bg-white'
+                  ? 'border-emerald-500/40 bg-emerald-500/10'
+                  : 'border-border hover:border-emerald-400/60 bg-card'
             }`}
             onClick={() => setBookId(book.id)}
             disabled={expired || locked}
@@ -887,14 +887,14 @@ function SwitchBookView({
             <div className="font-medium">{book.name}</div>
             <div className="text-xs text-muted-foreground">
               {book.role === 'owner' ? '归属人' : book.role === 'admin' ? '管理员' : '成员'}
-              {book.isCurrent && <span className="text-emerald-600 ml-1">· 当前</span>}
+              {book.isCurrent && <span className="text-emerald-600 dark:text-emerald-400 ml-1">· 当前</span>}
             </div>
             <div className="text-xs text-muted-foreground">{book.memberCount} 位成员</div>
           </button>
         ))}
       </div>
       {locked && !expired && (
-        <div className="flex items-center gap-1.5 text-emerald-600 text-xs">
+        <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 text-xs">
           <CheckCircle2 size={12} />
           <span>已选择目标账本，等待提交处理</span>
         </div>

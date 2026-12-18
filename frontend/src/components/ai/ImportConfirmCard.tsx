@@ -98,7 +98,7 @@ export function ImportConfirmCard({ data, toolCallId }: Props) {
   if (!isPreviewData(data)) {
     return (
       <div className="space-y-3 mt-2">
-        <div className="rounded-lg p-3 text-xs bg-green-50 border border-green-200">
+        <div className="rounded-lg p-3 text-xs bg-green-500/10 border border-green-500/30">
           <div className="flex items-center gap-2">
             <CheckCircle2 size={14} className="text-green-500" />
             <span>
@@ -134,10 +134,10 @@ export function ImportConfirmCard({ data, toolCallId }: Props) {
       <div className="flex flex-wrap gap-2 text-xs">
         <Badge variant="secondary">{SOURCE_LABELS[data.source] || data.source}</Badge>
         <Badge variant="outline">{data.stats.totalRecords} 条记录</Badge>
-        <Badge variant="outline" className="text-green-600">收入 {data.stats.incomeCount}</Badge>
-        <Badge variant="outline" className="text-red-600">支出 {data.stats.expenseCount}</Badge>
+        <Badge variant="outline" className="text-green-600 dark:text-green-400">收入 {data.stats.incomeCount}</Badge>
+        <Badge variant="outline" className="text-red-600 dark:text-red-400">支出 {data.stats.expenseCount}</Badge>
         {data.stats.transferCount > 0 && (
-          <Badge variant="outline" className="text-blue-600">转账 {data.stats.transferCount}</Badge>
+          <Badge variant="outline" className="text-blue-600 dark:text-blue-400">转账 {data.stats.transferCount}</Badge>
         )}
         {data.stats.accountsToCreate > 0 && (
           <Badge variant="outline" className="text-amber-600">新增 {data.stats.accountsToCreate} 个账户</Badge>
@@ -224,7 +224,7 @@ export function ImportConfirmCard({ data, toolCallId }: Props) {
 
       {/* 服务端裁决不可继续:展示原因并禁用确认(与手动向导「下一步」同一道门禁) */}
       {blocked && (
-        <div className="rounded border border-red-200 bg-red-50 p-2 text-xs text-red-600 space-y-0.5">
+        <div className="rounded border border-red-500/30 bg-red-500/10 p-2 text-xs text-red-600 dark:text-red-400 space-y-0.5">
           <div className="font-medium">暂时无法导入，请先处理以下问题：</div>
           {(data.blockReasons?.length ? data.blockReasons : ['存在未处理的导入问题']).map((r, i) => (
             <div key={i}>· {r}</div>

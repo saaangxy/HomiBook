@@ -20,16 +20,16 @@ import { AUDIT_ACTION_LABELS, errorMessage } from '@homibook/core';
 
 // 操作类型映射：中文单一来源 @homibook/core，此处只负责 Badge 颜色
 const ACTION_CONFIG: Record<string, { label: string; className: string }> = {
-  tool_call: { label: AUDIT_ACTION_LABELS.tool_call, className: 'bg-blue-100 text-blue-700' },
-  confirm: { label: AUDIT_ACTION_LABELS.confirm, className: 'bg-green-100 text-green-700' },
-  reject: { label: AUDIT_ACTION_LABELS.reject, className: 'bg-orange-100 text-orange-700' },
-  model_call: { label: AUDIT_ACTION_LABELS.model_call, className: 'bg-purple-100 text-purple-700' },
+  tool_call: { label: AUDIT_ACTION_LABELS.tool_call, className: 'bg-blue-500/15 text-blue-700 dark:text-blue-300' },
+  confirm: { label: AUDIT_ACTION_LABELS.confirm, className: 'bg-green-500/15 text-green-700 dark:text-green-300' },
+  reject: { label: AUDIT_ACTION_LABELS.reject, className: 'bg-orange-500/15 text-orange-700 dark:text-orange-300' },
+  model_call: { label: AUDIT_ACTION_LABELS.model_call, className: 'bg-purple-500/15 text-purple-700 dark:text-purple-300' },
 }
 
 // 状态映射
 const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
-  success: { label: '成功', className: 'bg-green-100 text-green-700' },
-  error: { label: '失败', className: 'bg-red-100 text-red-700' },
+  success: { label: '成功', className: 'bg-green-500/15 text-green-700 dark:text-green-300' },
+  error: { label: '失败', className: 'bg-red-500/15 text-red-700 dark:text-red-300' },
 }
 
 // 工具名中文映射（38 个工具，未知工具回退原始名）
@@ -473,9 +473,9 @@ export function AIAuditPage() {
 
               {/* 错误信息 */}
               {detailTarget.errorMessage && (
-                <div className="bg-red-50 border border-red-200 rounded-md p-3">
-                  <span className="text-xs text-red-700 font-medium">错误信息</span>
-                  <div className="text-xs text-red-600 mt-1">{detailTarget.errorMessage}</div>
+                <div className="bg-red-500/10 border border-red-500/30 rounded-md p-3">
+                  <span className="text-xs text-red-700 dark:text-red-400 font-medium">错误信息</span>
+                  <div className="text-xs text-red-600 dark:text-red-400 mt-1">{detailTarget.errorMessage}</div>
                 </div>
               )}
 

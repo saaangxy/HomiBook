@@ -753,7 +753,7 @@ export function RecordsPage() {
                 取消平账
               </Button>
             )}
-            <Button size="sm" variant="outline" onClick={() => setBatchDeleteOpen(true)} className="text-xs h-7 text-red-600 hover:text-red-700 border-red-200 hover:border-red-300">
+            <Button size="sm" variant="outline" onClick={() => setBatchDeleteOpen(true)} className="text-xs h-7 text-red-600 dark:text-red-400 hover:text-red-700 border-red-500/40 hover:border-red-500/60">
               批量删除
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setSelectedIds(new Set())} className="text-xs h-7">

@@ -63,6 +63,11 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     if (!t) return
     applyThemeVars(t.vars)
     document.documentElement.setAttribute('data-theme', actual)
+    // Tailwind 的 dark: 变体依赖 html.dark；按主题明暗同步切换，保证深色主题下 dark: 样式生效。
+    // telegram 虽是暗色终端风，但卡片/弹窗是浅色纸张，启用 dark: 变体会让浅底上的浅色文字不可读，故排除。
+    const useDarkVariants = t.mode === 'dark' && t.id !== 'telegram'
+    document.documentElement.classList.toggle('dark', useDarkVariants)
+    document.documentElement.style.colorScheme = t.mode
     savePreference(pref)
   }, [])
 

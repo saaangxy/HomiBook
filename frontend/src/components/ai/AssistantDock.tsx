@@ -256,12 +256,12 @@ function readFinalReplyPreview(): string {
 
 /** 气泡各状态的外观:图标 + 文案 + 配色(标签栏用) */
 const KIND_META = {
-  confirming: { icon: Bell, label: '等待确认', cls: 'text-amber-600', bg: 'bg-amber-50' },
+  confirming: { icon: Bell, label: '等待确认', cls: 'text-amber-600 dark:text-amber-400', bg: 'bg-amber-500/10' },
   tool: { icon: Wrench, label: '正在执行', cls: 'text-primary', bg: 'bg-primary/5' },
-  thinking: { icon: Brain, label: '思考中', cls: 'text-violet-500', bg: 'bg-violet-50' },
-  text: { icon: Sparkles, label: '回复中', cls: 'text-emerald-600', bg: 'bg-emerald-50' },
-  done: { icon: Check, label: '回复完成', cls: 'text-emerald-600', bg: 'bg-emerald-50' },
-  interact: { icon: MessageCircle, label: '互动', cls: 'text-sky-600', bg: 'bg-sky-50' },
+  thinking: { icon: Brain, label: '思考中', cls: 'text-violet-500 dark:text-violet-400', bg: 'bg-violet-500/10' },
+  text: { icon: Sparkles, label: '回复中', cls: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-500/10' },
+  done: { icon: Check, label: '回复完成', cls: 'text-emerald-600 dark:text-emerald-400', bg: 'bg-emerald-500/10' },
+  interact: { icon: MessageCircle, label: '互动', cls: 'text-sky-600 dark:text-sky-400', bg: 'bg-sky-500/10' },
   idle: { icon: Bot, label: '处理中', cls: 'text-muted-foreground', bg: 'bg-muted/40' },
 } as const
 

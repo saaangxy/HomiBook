@@ -389,7 +389,7 @@ export function DataMigrationPanel() {
                   </AlertDescription>
                 </Alert>
               ) : (
-                <Alert className="border-green-600/40 bg-green-50 dark:bg-green-950/20">
+                <Alert className="border-green-600/40 bg-green-500/10">
                   <AlertDescription className="text-xs">
                     检测到<strong> 附件包</strong>（导出于 {inspectResult.exportedAt ? new Date(inspectResult.exportedAt).toLocaleString('zh-CN') : '未知时间'}
                     {inspectResult.appVersion ? `，版本 ${inspectResult.appVersion}` : ''}）。
@@ -411,7 +411,7 @@ export function DataMigrationPanel() {
           )}
 
           {importResult && (
-            <div className="rounded-lg p-3 text-xs bg-green-50 border border-green-200">
+            <div className="rounded-lg p-3 text-xs bg-green-500/10 border border-green-500/30">
               <p className="font-medium mb-1">导入完成</p>
               {importResult.scope === 'full' && (
                 <p className="mb-1 text-muted-foreground">已导入数据，当前账号已失效，请重新登录!!!</p>
