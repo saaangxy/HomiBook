@@ -182,26 +182,24 @@ export default function SettingsScreen() {
           </FadeInView>
         </View>
 
-        {/* ══ 服务器(仅管理员:入口跳转独立管理页) ══ */}
-        {isAdmin && (
-          <>
-            <GroupTitle title="服务器" />
-            <FadeInView index={5}>
-              <Card style={{ padding: 16, marginBottom: 12 }} onPress={() => { haptics.tap(); router.push('/server-settings'); }}>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                  <View style={{ width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.primary, 0.14) }}>
-                    <ServerCog size={18} color={colors.primary} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 15, fontWeight: '600' }}>服务器管理</Text>
-                    <Text variant="muted" style={{ fontSize: 11.5 }} numberOfLines={1}>通用 · AI · 字典 · 记忆 · 密钥</Text>
-                  </View>
-                  <ChevronRight size={17} color={colors.mutedForeground} />
-                </View>
-              </Card>
-            </FadeInView>
-          </>
-        )}
+        {/* ══ 服务器(独立管理页:非管理员进入时按权限过滤下方手风琴项) ══ */}
+        <GroupTitle title="服务器" />
+        <FadeInView index={5}>
+          <Card style={{ padding: 16, marginBottom: 12 }} onPress={() => { haptics.tap(); router.push('/server-settings'); }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <View style={{ width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.primary, 0.14) }}>
+                <ServerCog size={18} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 15, fontWeight: '600' }}>服务器管理</Text>
+                <Text variant="muted" style={{ fontSize: 11.5 }} numberOfLines={1}>
+                  {isAdmin ? '通用 · AI · 字典 · 记忆 · 密钥' : 'AI 形象 · AI 记忆 · MCP · 密钥'}
+                </Text>
+              </View>
+              <ChevronRight size={17} color={colors.mutedForeground} />
+            </View>
+          </Card>
+        </FadeInView>
 
         {/* ══ 关于 ══ */}
         <GroupTitle title="关于" />

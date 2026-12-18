@@ -92,14 +92,19 @@ export function AiAvatarSettingsCard() {
     }, [userId]),
   );
 
-  const update = async (next: Live2DAvatarConfig) => {
+  const update = async (next: Live2DAvatarConfig): Promise<boolean> => {
+    const prev = cfg;
     setCfg(next);
     try {
       const res = await saveLive2DAvatarConfig(next);
       setCfg(res.config);
       refreshLive2DAvatar();
-    } catch {
-      /* 保存失败保留本地值，下次进入会重新拉取 */
+      return true;
+    } catch (e: any) {
+      // 保存失败时回退本地状态，避免界面显示与服务端不一致
+      setCfg(prev);
+      showToast(`保存失败: ${e?.message ?? '未知错误'}`);
+      return false;
     }
   };
 
@@ -143,7 +148,7 @@ export function AiAvatarSettingsCard() {
       ...renameAvatarPatch(cfg, renameTarget.kind, renameTarget.id, renameText, renameTarget.original),
     };
     setRenameTarget(null);
-    void update(next).then(() => showToast('名称已保存'));
+    void update(next).then((ok) => { if (ok) showToast('名称已保存'); });
   };
 
   const chooseModel = (model: Live2DModelInfo) => {

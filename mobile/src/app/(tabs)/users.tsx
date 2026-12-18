@@ -12,7 +12,8 @@ import { FadeInView } from '@/components/FadeInView';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { FormSheet } from '@/components/chrome/FormSheet';
 import { ConfirmSheet } from '@/components/chrome/ConfirmSheet';
-import { fetchUsers } from '@/services/admin';
+import { showToast } from '@/components/chrome/Toast';
+import { fetchUsers, createUser, updateUser, changeUserPassword, deleteUser } from '@/services/admin';
 import type { AdminUser, UserRole } from '@/types';
 
 const ROLE_LABEL: Record<UserRole, string> = { ADMIN: '管理员', USER: '成员' };
@@ -78,45 +79,85 @@ export default function UsersScreen() {
     setNRole('USER');
   };
 
-  const create = () => {
-    if (!nUsername || !nPassword) return;
-    const u: AdminUser = {
-      id: `u${Date.now()}`,
-      email: nEmail || `${nUsername}@homibook.com`,
-      username: nUsername,
-      nickname: nNickname || nUsername,
-      role: nRole,
-      status: 'ACTIVE',
-      createdAt: '2026-08-19',
-    };
-    setUsers((prev) => [u, ...prev]);
-    setCreateOpen(false);
-    resetCreate();
+  const create = async () => {
+    if (!nUsername || !nEmail || !nPassword) {
+      showToast('请填写账号、邮箱和密码');
+      return;
+    }
+    if (nPassword.length < 6) {
+      showToast('密码至少6位');
+      return;
+    }
+    try {
+      await createUser({
+        username: nUsername,
+        email: nEmail,
+        password: nPassword,
+        nickname: nNickname || undefined,
+        role: nRole,
+      });
+      setCreateOpen(false);
+      resetCreate();
+      await fetchUsers().then(setUsers);
+      showToast('用户已创建');
+    } catch (e: any) {
+      showToast(`创建失败: ${e?.message ?? '未知错误'}`);
+    }
   };
 
-  const toggleRole = (u: AdminUser) => {
-    setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, role: x.role === 'ADMIN' ? 'USER' : 'ADMIN' } : x)));
+  const toggleRole = async (u: AdminUser) => {
+    const nextRole = u.role === 'ADMIN' ? 'USER' : 'ADMIN';
+    try {
+      await updateUser(u.id, { role: nextRole });
+      await fetchUsers().then(setUsers);
+      showToast(nextRole === 'ADMIN' ? '已设为管理员' : '已设为成员');
+    } catch (e: any) {
+      showToast(`操作失败: ${e?.message ?? '未知错误'}`);
+    }
   };
 
-  const toggleStatus = (u: AdminUser) => {
-    setUsers((prev) => prev.map((x) => (x.id === u.id ? { ...x, status: x.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE' } : x)));
+  const toggleStatus = async (u: AdminUser) => {
+    const nextStatus = u.status === 'ACTIVE' ? 'DISABLED' : 'ACTIVE';
+    try {
+      await updateUser(u.id, { status: nextStatus });
+      await fetchUsers().then(setUsers);
+      showToast(nextStatus === 'ACTIVE' ? '已启用用户' : '已停用用户');
+    } catch (e: any) {
+      showToast(`操作失败: ${e?.message ?? '未知错误'}`);
+    }
   };
 
-  const confirmPwd = () => {
-    if (!newPwd || newPwd.length < 6) return;
-    setNewPwd('');
-    setPwdTarget(null);
+  const confirmPwd = async () => {
+    const u = pwdTarget;
+    if (!u) return;
+    if (!newPwd || newPwd.length < 6) {
+      showToast('密码至少6位');
+      return;
+    }
+    try {
+      await changeUserPassword(u.id, newPwd);
+      setNewPwd('');
+      setPwdTarget(null);
+      showToast('密码已重置');
+    } catch (e: any) {
+      showToast(`修改失败: ${e?.message ?? '未知错误'}`);
+    }
   };
 
   // 删除二次确认(ConfirmSheet 统一替代系统 Alert)
   const [removing, setRemoving] = useState<AdminUser | null>(null);
   const remove = (u: AdminUser) => setRemoving(u);
-  const confirmRemove = () => {
+  const confirmRemove = async () => {
     const u = removing;
     if (!u) return;
     setRemoving(null);
-    setUsers((prev) => prev.filter((x) => x.id !== u.id));
-    setPwdTarget(null);
+    try {
+      await deleteUser(u.id);
+      await fetchUsers().then(setUsers);
+      showToast('用户已删除');
+    } catch (e: any) {
+      showToast(`删除失败: ${e?.message ?? '未知错误'}`);
+    }
   };
 
   // 卡片操作按钮统一样式(对齐账户管理页 opBtn)

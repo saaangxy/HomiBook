@@ -13,7 +13,7 @@ interface UIShellValue {
   ledgersLoading: ReturnType<typeof useLedgerStore>['loading'];
   currentLedger: ReturnType<typeof useLedgerStore>['currentLedger'];
   switchLedger: (id: string) => void;
-  createLedger: (name: string) => void;
+  createLedger: (name: string) => Promise<void>;
   /** 重新拉取账本列表并保留当前选择(加入/退出账本后调用) */
   refreshLedgers: () => Promise<void>;
   // 抽屉 / 弹窗开关
@@ -50,7 +50,7 @@ const UISHELL_FALLBACK: UIShellValue = {
   ledgersLoading: false,
   currentLedger: { id: '', name: '', icon: '📒', memberCount: 0 },
   switchLedger: () => {},
-  createLedger: () => {},
+  createLedger: async () => {},
   refreshLedgers: async () => {},
   sidebarOpen: false,
   openSidebar: () => {},

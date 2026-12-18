@@ -424,7 +424,16 @@ export function AIAssistantSettings() {
             <Chips
               options={ENGINES}
               value={engine}
-              onChange={(v) => { setEngine(v); aiAdminApi.updateSearchEngine(v).catch(() => {}); }}
+              onChange={async (v) => {
+                const prev = engine;
+                setEngine(v);
+                try {
+                  await aiAdminApi.updateSearchEngine(v);
+                } catch (e: any) {
+                  setEngine(prev);
+                  showToast(`保存失败: ${e?.message ?? '未知错误'}`);
+                }
+              }}
             />
           </View>
         </FieldRow>

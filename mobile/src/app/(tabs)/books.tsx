@@ -77,26 +77,44 @@ export default function BooksPage() {
   } | null>(null);
 
   // ── CRUD ──
-  const handleCreate = useCallback(() => {
+  const handleCreate = useCallback(async () => {
     if (!newName.trim()) return;
-    createLedger(newName.trim());
-    setCreating(false); setNewName('');
+    try {
+      await createLedger(newName.trim());
+      setCreating(false); setNewName('');
+    } catch (e: any) {
+      showToast(`创建失败: ${e?.message ?? '未知错误'}`);
+    }
   }, [newName, createLedger]);
 
   const handleEdit = useCallback(async () => {
     if (!editing || !newName.trim()) return;
-    await updateBookApi(editing.id, { name: newName.trim() });
-    setEditing(null); setNewName('');
-  }, [editing, newName]);
+    try {
+      await updateBookApi(editing.id, { name: newName.trim() });
+      await refreshLedgers();
+      setEditing(null); setNewName('');
+      showToast('账本已更新');
+    } catch (e: any) {
+      showToast(`保存失败: ${e?.message ?? '未知错误'}`);
+    }
+  }, [editing, newName, refreshLedgers]);
 
   const handleDelete = useCallback((ledger: Ledger) => {
     if (ledger.role !== 'owner') return;
     setConfirm({
       title: '删除账本',
       message: `确定要删除「${ledger.name}」吗？此操作不可恢复。`,
-      onConfirm: () => deleteBookApi(ledger.id),
+      onConfirm: async () => {
+        try {
+          await deleteBookApi(ledger.id);
+          await refreshLedgers();
+          showToast('账本已删除');
+        } catch (e: any) {
+          showToast(`删除失败: ${e?.message ?? '未知错误'}`);
+        }
+      },
     });
-  }, []);
+  }, [refreshLedgers]);
 
   const handleLeave = useCallback((ledger: Ledger) => {
     if (ledger.role === 'owner') return;
@@ -105,12 +123,16 @@ export default function BooksPage() {
       message: `确定要退出「${ledger.name}」吗？`,
       confirmLabel: '退出',
       onConfirm: async () => {
-        // 当前用户对应成员 id:退出=移除自己
-        const ms = await fetchBookMembers(ledger.id).catch(() => []);
-        const me = ms.find((m) => m.userId === user?.id);
-        if (me) {
-          await removeBookMemberApi(ledger.id, me.id).catch(() => {});
-          await refreshLedgers();
+        try {
+          // 当前用户对应成员 id:退出=移除自己
+          const ms = await fetchBookMembers(ledger.id).catch(() => []);
+          const me = ms.find((m) => m.userId === user?.id);
+          if (me) {
+            await removeBookMemberApi(ledger.id, me.id);
+            await refreshLedgers();
+          }
+        } catch (e: any) {
+          showToast(`退出失败: ${e?.message ?? '未知错误'}`);
         }
       },
     });
@@ -118,9 +140,13 @@ export default function BooksPage() {
 
   const handleJoin = useCallback(async () => {
     if (!joinCode.trim()) return;
-    await joinBookByCodeApi(joinCode.trim()).catch(() => {});
-    setJoining(false); setJoinCode('');
-    await refreshLedgers();
+    try {
+      await joinBookByCodeApi(joinCode.trim());
+      setJoining(false); setJoinCode('');
+      await refreshLedgers();
+    } catch (e: any) {
+      showToast(`加入失败: ${e?.message ?? '未知错误'}`);
+    }
   }, [joinCode, refreshLedgers]);
 
   const handleCopyCode = useCallback(async (code: string) => {
@@ -246,7 +272,16 @@ export default function BooksPage() {
               autoCapitalize="none" style={{ flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: 8, padding: 8, fontSize: 13, color: colors.foreground }}
               placeholderTextColor={colors.mutedForeground}
             />
-            <Pressable onPress={async () => { if (!addEmail.trim()) return; await addBookMemberApi(managing.id, addEmail.trim()).catch(() => {}); setAddEmail(''); setMembers(await fetchBookMembers(managing.id)); }} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8, backgroundColor: colors.primary }}>
+            <Pressable onPress={async () => {
+              if (!addEmail.trim()) return;
+              try {
+                await addBookMemberApi(managing.id, addEmail.trim());
+                setAddEmail('');
+                setMembers(await fetchBookMembers(managing.id));
+              } catch (e: any) {
+                showToast(`添加失败: ${e?.message ?? '未知错误'}`);
+              }
+            }} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 8, borderRadius: 8, backgroundColor: colors.primary }}>
               <Plus size={14} color={colors.primaryForeground} />
               <Text style={{ fontSize: 12, color: colors.primaryForeground }}>添加</Text>
             </Pressable>
@@ -271,7 +306,14 @@ export default function BooksPage() {
             ) : (
               <>
                 {managing.role === 'owner' && (
-                  <Pressable onPress={async () => { await updateBookMemberRoleApi(managing.id, m.id, 'admin').catch(() => {}); setMembers(await fetchBookMembers(managing.id)); }}>
+                  <Pressable onPress={async () => {
+                    try {
+                      await updateBookMemberRoleApi(managing.id, m.id, 'admin');
+                      setMembers(await fetchBookMembers(managing.id));
+                    } catch (e: any) {
+                      showToast(`操作失败: ${e?.message ?? '未知错误'}`);
+                    }
+                  }}>
                     <UserCheck size={14} color={colors.foreground} />
                   </Pressable>
                 )}
@@ -280,7 +322,14 @@ export default function BooksPage() {
                     title: '移除成员',
                     message: `确定移除「${m.nickname}」吗？`,
                     confirmLabel: '移除',
-                    onConfirm: async () => { await removeBookMemberApi(managing.id, m.id).catch(() => {}); setMembers(await fetchBookMembers(managing.id)); },
+                    onConfirm: async () => {
+                      try {
+                        await removeBookMemberApi(managing.id, m.id);
+                        setMembers(await fetchBookMembers(managing.id));
+                      } catch (e: any) {
+                        showToast(`移除失败: ${e?.message ?? '未知错误'}`);
+                      }
+                    },
                   });
                 }}>
                   <Trash2 size={14} color={colors.destructive} />

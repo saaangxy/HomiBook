@@ -68,7 +68,7 @@ function MemoryManager() {
 
   return (
     <View style={{ gap: 12 }}>
-      <Text variant="muted" style={{ fontSize: 12 }}>管理所有用户的 AI 记忆。AI 会在对话中自动识别消费习惯和记账偏好并保存。</Text>
+      <Text variant="muted" style={{ fontSize: 12 }}>管理你的 AI 记忆。AI 会在对话中自动识别你的消费习惯和记账偏好并保存。</Text>
       <ErrorText msg={error} />
       {loading ? (
         <Text variant="muted" style={{ fontSize: 12.5, textAlign: 'center', paddingVertical: 12 }}>加载中...</Text>
@@ -315,11 +315,12 @@ function AttachmentManager() {
   );
 }
 
-// 服务器管理页(仅管理员,独立于设置 tab,承载服务端全局配置)
+// 服务器管理页(独立于设置 tab,承载服务端全局配置);非管理员进入时按权限过滤下方手风琴项
 export default function ServerSettingsScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
+  const isAdmin = user?.role === 'ADMIN';
   /** 从聊天窗口形象设置入口带 section=ai-avatar 跳转：滚动到 AI 形象区域 */
   const params = useLocalSearchParams<{ section?: string }>();
   const sectionParam = Array.isArray(params.section) ? params.section[0] : params.section;
@@ -339,18 +340,6 @@ export default function ServerSettingsScreen() {
     };
   }, [sectionParam]);
 
-  if (user?.role !== 'ADMIN') {
-    return (
-      <View style={{ flex: 1, backgroundColor: colors.background, alignItems: 'center', justifyContent: 'center', gap: 8 }}>
-        <Text style={{ fontSize: 15, fontWeight: '600' }}>无权访问</Text>
-        <Text variant="muted" style={{ fontSize: 12.5 }}>该页面仅管理员可见</Text>
-        <Pressable onPress={() => router.back()} style={{ marginTop: 12, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, backgroundColor: colors.muted }}>
-          <Text style={{ fontSize: 13 }}>返回</Text>
-        </Pressable>
-      </View>
-    );
-  }
-
   return (
     <Screen>
       <ConfirmProvider>
@@ -363,12 +352,16 @@ export default function ServerSettingsScreen() {
         </View>
         <ScrollView ref={scrollRef} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
           <Text variant="muted" style={{ fontSize: 11.5, marginBottom: 12 }}>
-            以下为服务端全局配置,影响所有连接此服务器的用户。
+            {isAdmin
+              ? '以下为服务端全局配置,影响所有连接此服务器的用户。'
+              : '以下为你的账号级配置;服务端全局配置仅管理员可见。'}
           </Text>
           <View style={{ gap: 12 }}>
-            <Section icon={<Settings size={15} color={colors.primaryForeground} />} title="通用设置">
-              <GeneralSettings />
-            </Section>
+            {isAdmin && (
+              <Section icon={<Settings size={15} color={colors.primaryForeground} />} title="通用设置">
+                <GeneralSettings />
+              </Section>
+            )}
             <Section icon={<Plug size={15} color={colors.primaryForeground} />} title="MCP 服务">
               <McpSettings />
             </Section>
@@ -391,29 +384,38 @@ export default function ServerSettingsScreen() {
             <Section icon={<Brain size={15} color={colors.primaryForeground} />} title="AI 记忆">
               <MemoryManager />
             </Section>
-            <Section icon={<BookOpen size={15} color={colors.primaryForeground} />} title="字典管理">
-              <DictManager />
-            </Section>
-            <Section icon={<FolderOpen size={15} color={colors.primaryForeground} />} title="附件管理">
-              <AttachmentManager />
-            </Section>
-            <Section icon={<ArchiveRestore size={15} color={colors.primaryForeground} />} title="备份与还原">
-              <BackupSettingsPanel />
-            </Section>
-            <Section icon={<Database size={15} color={colors.primaryForeground} />} title="数据迁移">
-              <Text variant="muted" style={{ fontSize: 12.5 }}>
-                数据导出/导入(备份恢复)涉及大文件传输,请登录网页端在「设置 → 数据迁移」中操作。
-              </Text>
-            </Section>
+            {/* 以下为服务端全局配置,仅管理员可见 */}
+            {isAdmin && (
+              <>
+                <Section icon={<BookOpen size={15} color={colors.primaryForeground} />} title="字典管理">
+                  <DictManager />
+                </Section>
+                <Section icon={<FolderOpen size={15} color={colors.primaryForeground} />} title="附件管理">
+                  <AttachmentManager />
+                </Section>
+                <Section icon={<ArchiveRestore size={15} color={colors.primaryForeground} />} title="备份与还原">
+                  <BackupSettingsPanel />
+                </Section>
+                <Section icon={<Database size={15} color={colors.primaryForeground} />} title="数据迁移">
+                  <Text variant="muted" style={{ fontSize: 12.5 }}>
+                    数据导出/导入(备份恢复)涉及大文件传输,请登录网页端在「设置 → 数据迁移」中操作。
+                  </Text>
+                </Section>
+              </>
+            )}
             <Section icon={<Key size={15} color={colors.primaryForeground} />} title="API Key 管理">
               <ApiKeyManager />
             </Section>
-            <Section icon={<Link2 size={15} color={colors.primaryForeground} />} title="导入分类映射">
-              <CategoryMappingManager dictGroups={DICT_GROUPS.map((g) => g.key)} />
-            </Section>
-            <Section icon={<Wallet size={15} color={colors.primaryForeground} />} title="导入账户映射">
-              <AccountMappingManager />
-            </Section>
+            {isAdmin && (
+              <>
+                <Section icon={<Link2 size={15} color={colors.primaryForeground} />} title="导入分类映射">
+                  <CategoryMappingManager dictGroups={DICT_GROUPS.map((g) => g.key)} />
+                </Section>
+                <Section icon={<Wallet size={15} color={colors.primaryForeground} />} title="导入账户映射">
+                  <AccountMappingManager />
+                </Section>
+              </>
+            )}
           </View>
         </ScrollView>
       </ConfirmProvider>
