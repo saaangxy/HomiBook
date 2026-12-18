@@ -101,20 +101,33 @@ function toPack(row: PetxPackRow, userId: string): PetxPack {
   }
 }
 
-let cache: PetxPack[] | null = null
-let inflight: Promise<PetxPack[]> | null = null
+interface PacksCache {
+  userId: string
+  packs: PetxPack[]
+}
+
+/** 缓存必须按账号隔离：切换账号后不能把上一个账号的上传包展示给下一个账号 */
+let cache: PacksCache | null = null
+let inflight: { userId: string; promise: Promise<PetxPack[]> } | null = null
+let generation = 0
 
 /** 换包/上传/删除后让缓存失效 */
 export function invalidatePetxPacks() {
   cache = null
+  generation += 1
+}
+
+function currentAuthUserId(): string {
+  return useAuthStore.getState().user?.id ?? ''
 }
 
 /** 拉取全部形象包（内置 + 当前账号） */
 export function loadPetxPacks(force = false): Promise<PetxPack[]> {
-  if (!force && cache) return Promise.resolve(cache)
-  if (inflight) return inflight
-  const userId = useAuthStore.getState().user?.id ?? ''
-  inflight = (async () => {
+  const userId = currentAuthUserId()
+  if (!force && cache && cache.userId === userId) return Promise.resolve(cache.packs)
+  if (!force && inflight && inflight.userId === userId) return inflight.promise
+  const gen = force ? ++generation : generation
+  const promise = (async () => {
     const builtin = await fetchBuiltinPacks()
     let uploaded: PetxPack[] = []
     if (userId) {
@@ -125,55 +138,69 @@ export function loadPetxPacks(force = false): Promise<PetxPack[]> {
         /* 接口不可用时仍可使用内置包 */
       }
     }
-    cache = [...builtin, ...uploaded]
-    return cache
+    const packs = [...builtin, ...uploaded]
+    // 账号已切换或期间发生过强制失效时，不把旧结果写入缓存
+    if (gen === generation && currentAuthUserId() === userId) {
+      cache = { userId, packs }
+    }
+    return packs
   })().finally(() => {
-    inflight = null
+    if (inflight?.promise === promise) inflight = null
   })
-  return inflight
+  inflight = { userId, promise }
+  return promise
 }
 
 /** 按 id 取单个包（未加载时先返回 null，加载完成后自动刷新） */
 export function usePetxPack(packId: string | null): PetxPack | null {
   const userId = useAuthStore((s) => s.user?.id ?? null)
-  const [packs, setPacks] = useState<PetxPack[]>(() => cache ?? [])
+  const uid = userId ?? ''
+  const [result, setResult] = useState<{ userId: string; packs: PetxPack[] }>(() => ({
+    userId: uid,
+    packs: cache && cache.userId === uid ? cache.packs : [],
+  }))
 
   useEffect(() => {
     if (!packId) return
     let alive = true
     void loadPetxPacks().then((list) => {
-      if (alive) setPacks(list)
+      if (alive) setResult({ userId: uid, packs: list })
     })
     return () => {
       alive = false
     }
-  }, [packId, userId])
+  }, [packId, uid])
 
   if (!packId) return null
+  const packs = result.userId === uid ? result.packs : []
   return packs.find((p) => p.id === packId) ?? null
 }
 
 /** 形象工作室用：完整列表 + 刷新 */
 export function usePetxPacks(): { packs: PetxPack[]; reload: () => Promise<void> } {
   const userId = useAuthStore((s) => s.user?.id ?? null)
-  const [packs, setPacks] = useState<PetxPack[]>(() => cache ?? [])
+  const uid = userId ?? ''
+  const [result, setResult] = useState<{ userId: string; packs: PetxPack[] }>(() => ({
+    userId: uid,
+    packs: cache && cache.userId === uid ? cache.packs : [],
+  }))
 
   useEffect(() => {
     let alive = true
     void loadPetxPacks().then((list) => {
-      if (alive) setPacks(list)
+      if (alive) setResult({ userId: uid, packs: list })
     })
     return () => {
       alive = false
     }
-  }, [userId])
+  }, [uid])
 
   return {
-    packs,
+    packs: result.userId === uid ? result.packs : [],
     reload: async () => {
       invalidatePetxPacks()
       const list = await loadPetxPacks(true)
-      setPacks(list)
+      setResult({ userId: uid, packs: list })
     },
   }
 }

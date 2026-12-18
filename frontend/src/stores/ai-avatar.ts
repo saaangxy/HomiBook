@@ -654,9 +654,19 @@ function scheduleSave(userId: string) {
       saveTimers.delete(userId)
       const current = cache.get(userId)
       if (!current) return
-      void live2dApi.saveConfig(current).catch(() => {
-        /* 保存失败保留本地值，下次修改会再次提交 */
-      })
+      void live2dApi
+        .saveConfig(current)
+        .then((res) => {
+          // 保存期间没有更新的改动时，用服务端归一化结果回写，避免无效形象导致本地与服务端不同步
+          if (!res.config || cache.get(userId) !== current) return
+          const config = normalizeConfig(res.config)
+          cache.set(userId, config)
+          persistLocal(userId, config)
+          notify()
+        })
+        .catch(() => {
+          /* 保存失败保留本地值，下次修改会再次提交 */
+        })
     }, 350),
   )
 }
