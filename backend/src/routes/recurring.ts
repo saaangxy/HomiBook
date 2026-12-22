@@ -43,6 +43,29 @@ function parseCronLoanDay(cron?: string | null): number | null {
   return day >= 1 && day <= 31 ? day : null
 }
 
+/**
+ * Fastify 默认 AJV 开启 removeAdditional=true：oneOf 各分支的 additionalProperties:false
+ * 会在校验首个分支时把其它分支字段删掉，导致判别联合永远校验失败。
+ * 这里仅去掉 scheduleRule 子树里的 additionalProperties（严格校验仍由 Zod safeParse 兜底）。
+ */
+function recurringBodySchema(schema: z.ZodType) {
+  const json = zSchema(schema) as any
+  const scheduleRule = json?.properties?.scheduleRule
+  const relax = (node: any) => {
+    if (!node || typeof node !== 'object') return
+    if (Array.isArray(node)) {
+      node.forEach(relax)
+      return
+    }
+    if (node.additionalProperties === false) delete node.additionalProperties
+    for (const key of ['oneOf', 'anyOf']) {
+      if (Array.isArray(node[key])) node[key].forEach(relax)
+    }
+  }
+  if (scheduleRule) relax(scheduleRule)
+  return json
+}
+
 function serializeExecution(e: any) {
   return {
     ...e,
@@ -238,7 +261,7 @@ export async function recurringRoutes(app: FastifyInstance) {
     schema: {
       tags: ['固定收支'],
       summary: '预览周期规则最近 10 次执行时间',
-      body: zSchema(schedulePreviewSchema),
+      body: recurringBodySchema(schedulePreviewSchema),
     },
   }, async (req, reply) => {
     const parsed = schedulePreviewSchema.safeParse(req.body)
@@ -386,7 +409,7 @@ export async function recurringRoutes(app: FastifyInstance) {
     schema: {
       tags: ['固定收支'],
       summary: '创建固定收支或贷款',
-      body: zSchema(createRecurringSchema),
+      body: recurringBodySchema(createRecurringSchema),
     },
   }, async (req, reply) => {
     const parsed = createRecurringSchema.safeParse(req.body)
@@ -569,7 +592,7 @@ export async function recurringRoutes(app: FastifyInstance) {
     schema: {
       tags: ['固定收支'],
       summary: '更新固定收支',
-      body: zSchema(updateRecurringSchema),
+      body: recurringBodySchema(updateRecurringSchema),
       params: zSchema(z.object({ id: z.string() })),
     },
   }, async (req, reply) => {
