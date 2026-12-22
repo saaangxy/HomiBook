@@ -591,7 +591,7 @@ export function HomePage() {
                       )}
                       {r.loanTermMonths != null && <span>{r.loanTermMonths} 期</span>}
                       {r.loanInterestRate != null && (
-                        <span>年利率 {(Number(r.loanInterestRate) * 100).toFixed(2)}%</span>
+                        <span>年利率 {Number(r.loanInterestRate)}%</span>
                       )}
                     </div>
                     <div className="text-[11px] text-muted-foreground">

@@ -10,6 +10,7 @@ import { settingsRoutes } from './routes/settings.js'
 import { holidayRoutes } from './routes/holiday.js'
 import { budgetRoutes } from './routes/budget.js'
 import { recurringRoutes } from './routes/recurring.js'
+import { taskRoutes } from './routes/tasks.js'
 import { apiKeyRoutes } from './routes/apikey.js'
 import { importExportRoutes } from './routes/import-export.js'
 import { smsRoutes } from './routes/sms.js'
@@ -52,6 +53,7 @@ async function main() {
   app.register(holidayRoutes, { prefix: '/api/holidays' })
   app.register(budgetRoutes, { prefix: '/api/budgets' })
   app.register(recurringRoutes, { prefix: '/api/recurring' })
+  app.register(taskRoutes, { prefix: '/api/admin/tasks' })
   app.register(apiKeyRoutes, { prefix: '/api/apikeys' })
   app.register(importExportRoutes, { prefix: '/api/records' })
   app.register(smsRoutes, { prefix: '/api/sms' })

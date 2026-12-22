@@ -191,8 +191,7 @@ export function BooksPage() {
   return (
     <div>
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-xl font-bold">账本管理</h1>
+      <div className="flex items-center justify-end mb-6">
         <div className="flex gap-2.5">
           <Button
             variant="outline"

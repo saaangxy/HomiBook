@@ -335,8 +335,7 @@ export function RecurringTransactionsPage() {
         </Alert>
       )}
 
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-xl font-bold">固定收支</h1>
+      <div className="flex items-center justify-end mb-6">
         <Button onClick={openCreate} className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg h-8 text-xs">
           <Plus size={14} /> 新增固定收支
         </Button>

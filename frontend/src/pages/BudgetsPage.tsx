@@ -49,7 +49,7 @@ import { useBookStore } from '../stores/book'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { budgetApi, type BudgetItem, type BudgetType, type BudgetOwnerOption } from '@/api/budget'
 import { settingsApi } from '@/api/settings'
-import { Plus, Copy, Trash2, Pencil, Search, Check, Target, PiggyBank, TrendingUp, Info } from 'lucide-react'
+import { Plus, Copy, Trash2, Pencil, Search, Check, PiggyBank, TrendingUp, Info } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1)
@@ -714,10 +714,6 @@ export function BudgetsPage() {
 
   return (
     <div className="space-y-6 p-6">
-      <h1 className="text-2xl font-bold flex items-center gap-2">
-        <Target className="h-6 w-6" />预算管理
-      </h1>
-
       {!currentBookId && (
         <Alert>
           <AlertDescription>请先选择或创建一个账本</AlertDescription>

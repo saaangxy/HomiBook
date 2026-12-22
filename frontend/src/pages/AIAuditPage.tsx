@@ -212,8 +212,6 @@ export function AIAuditPage() {
 
   return (
     <div>
-      <h1 className="text-xl font-bold mb-6">AI 审计</h1>
-
       {error && (
         <Alert variant="destructive" className="mb-4">
           <AlertDescription>{error}</AlertDescription>

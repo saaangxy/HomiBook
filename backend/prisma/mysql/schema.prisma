@@ -483,3 +483,20 @@ model UserProviderConfig {
 
   @@index([userId])
 }
+
+// 定时任务执行记录（任务中心通用历史，仅记录实际执行/失败，不进入用户备份）
+model TaskExecution {
+  id         String   @id @default(uuid())
+  taskKey    String   // 任务唯一标识，如 recurring.generate
+  trigger    String   // SCHEDULE | MANUAL
+  status     String   // SUCCESS | FAILED
+  summary    String? @db.MediumText  // 执行结果摘要
+  error      String? @db.MediumText  // 失败原因
+  startedAt  DateTime
+  finishedAt DateTime
+  durationMs Int
+  createdAt  DateTime @default(now())
+
+  @@index([taskKey, startedAt])
+  @@index([startedAt])
+}

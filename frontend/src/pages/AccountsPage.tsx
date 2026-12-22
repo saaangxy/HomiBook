@@ -274,8 +274,7 @@ export function AccountsPage() {
   return (
     <div>
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-xl font-bold">账户管理</h1>
+      <div className="flex items-center justify-end mb-6">
         <Button
           onClick={() => { resetForm(); setCreateOpen(true) }}
           className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg"

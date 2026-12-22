@@ -141,8 +141,7 @@ export function UsersPage() {
   return (
     <div>
       {/* Header */}
-      <div className="flex items-center justify-between mb-6">
-        <h1 className="text-xl font-semibold">用户管理</h1>
+      <div className="flex items-center justify-end mb-6">
         <Button
           className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-[10px]"
           onClick={() => { resetForm(); setCreateOpen(true) }}

@@ -1,10 +1,5 @@
 import { errorMessage } from '@homibook/core'
 import { useState, useEffect } from 'react'
-import {
-  AccordionContent,
-  AccordionItem,
-  AccordionTrigger,
-} from '@/components/ui/accordion'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -19,7 +14,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { settingsApi } from '@/api/settings'
 import { holidayApi } from '@/api/holiday'
 import { ThemeSelector } from '@/components/ThemeSelector'
-import { Check, Settings, RefreshCw } from 'lucide-react'
+import { Check, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 
 const CURRENCIES = ['CNY', 'USD', 'EUR', 'JPY', 'GBP', 'HKD']
@@ -58,7 +53,6 @@ export function GeneralSettings() {
 
   // 加载通用配置
   useEffect(() => {
-    setConfigLoading(true)
     settingsApi.getConfig()
       .then((config) => {
         if (typeof config.registrationOpen === 'boolean') setRegistrationOpen(config.registrationOpen)
@@ -101,16 +95,7 @@ export function GeneralSettings() {
   }
 
   return (
-    <AccordionItem value="general" className="border rounded-xl px-5">
-      <AccordionTrigger className="text-base font-semibold hover:no-underline">
-        <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
-            <Settings size={16} className="text-primary-foreground" />
-          </div>
-          通用设置
-        </div>
-      </AccordionTrigger>
-      <AccordionContent className="pt-2 pb-5">
+    <div className="rounded-xl border border-border p-5">
         {configLoading ? (
           <Spinner className="py-8" />
         ) : (
@@ -228,12 +213,12 @@ export function GeneralSettings() {
             {/* 分隔 */}
             <div className="border-t" />
 
-            {/* AI 审计日志保留 */}
+            {/* 日志保留 */}
             <div className="flex items-start justify-between gap-8">
               <div className="flex-1">
-                <h4 className="text-sm font-medium">AI 审计日志保留</h4>
+                <h4 className="text-sm font-medium">日志保留</h4>
                 <p className="text-xs text-muted-foreground mt-1">
-                  超过保留天数的 AI 操作记录将自动删除，查看审计页面时触发清理
+                  超过保留天数的 AI 审计日志与定时任务执行记录将自动删除
                 </p>
               </div>
               <Select value={auditLogRetentionDays} onValueChange={setAuditLogRetentionDays}>
@@ -323,7 +308,6 @@ export function GeneralSettings() {
             </div>
           </div>
         )}
-      </AccordionContent>
-    </AccordionItem>
+    </div>
   )
 }

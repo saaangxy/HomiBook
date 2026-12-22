@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ArchiveRestore, ArrowLeft, Brain, BookOpen, Database, FolderOpen, Key, Link2, Plug, Settings, Sparkles, Wallet } from 'lucide-react-native';
+import { ArchiveRestore, ArrowLeft, Brain, BookOpen, Clock, Database, FolderOpen, Key, Link2, Plug, Settings, Sparkles, Wallet } from 'lucide-react-native';
 import { useTheme, paletteOrder, palettes } from '@/theme';
 import { useAuth } from '@/stores/auth';
 import { Text } from '@/components/ui/Text';
@@ -12,6 +12,7 @@ import { AccountMappingManager, ApiKeyManager, CategoryMappingManager, DictManag
 import { McpSettings } from '@/components/settings/MCPSettings';
 import { AiAvatarSettingsCard } from '@/components/settings/AiAvatarSettingsCard';
 import { BackupSettingsPanel } from '@/components/settings/BackupSettings';
+import { TaskCenterPanel } from '@/components/settings/TaskCenterPanel';
 import { holidayApi, memoryApi, settingsApi, type UserMemory } from '@/services/settings';
 import { ConfirmProvider, useConfirm } from '@/components/chrome/ConfirmSheet';
 import { showToast } from '@/components/chrome/Toast';
@@ -232,7 +233,7 @@ function GeneralSettings() {
         <Chips options={JWT_EXPIRE_OPTIONS} value={cfg.jwtExpiresIn} onChange={(v) => setCfg((s) => ({ ...s, jwtExpiresIn: v }))} />
       </Field>
       {divider}
-      <Field label="AI 审计日志保留" desc="超过保留天数的 AI 操作记录自动删除">
+      <Field label="日志保留" desc="超过保留天数的 AI 审计日志与定时任务执行记录自动删除">
         <Chips options={AUDIT_RETENTION_OPTIONS} value={cfg.auditLogRetentionDays} onChange={(v) => setCfg((s) => ({ ...s, auditLogRetentionDays: v }))} />
       </Field>
       {divider}
@@ -395,6 +396,9 @@ export default function ServerSettingsScreen() {
                 </Section>
                 <Section icon={<ArchiveRestore size={15} color={colors.primaryForeground} />} title="备份与还原">
                   <BackupSettingsPanel />
+                </Section>
+                <Section icon={<Clock size={15} color={colors.primaryForeground} />} title="定时任务">
+                  <TaskCenterPanel />
                 </Section>
                 <Section icon={<Database size={15} color={colors.primaryForeground} />} title="数据迁移">
                   <Text variant="muted" style={{ fontSize: 12.5 }}>

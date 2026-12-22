@@ -26,6 +26,7 @@ const LONG_TEXT_FIELDS = {
   AgentAuditLog: ['input', 'output'],
   SystemConfig: ['value'],
   UserAIConfig: ['disabledTools'],
+  TaskExecution: ['summary', 'error'],
 }
 
 /**
