@@ -1,6 +1,7 @@
 import { prisma } from '../../../app.js'
 import { desensitize, ToolError } from '../security.js'
-import { getNextTriggerTime } from '../../recurring.js'
+import { loadHolidayMap } from '../../recurring-schedule.js'
+import { nextGenerateAtFor } from '../../recurring-engine.js'
 import { genericPreview, type ConfirmPreview } from '../runtime/preview-format.js'
 import type { PreviewScope } from '../runtime/preview-scope.js'
 import type { ToolDef, ToolContext } from './types.js'
@@ -47,11 +48,12 @@ export const toggleRecurringTool: ToolDef = {
       throw new ToolError('无权操作该记录', false)
     }
 
+    const holidays = await loadHolidayMap(prisma)
     const updated = await prisma.recurringTransaction.update({
       where: { id: args.id },
       data: {
         active: !existing.active,
-        nextGenerateAt: existing.active ? null : getNextTriggerTime(existing.cron),
+        nextGenerateAt: existing.active ? null : nextGenerateAtFor(existing, new Date(), holidays),
       },
     })
 

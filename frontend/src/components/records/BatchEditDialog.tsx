@@ -116,10 +116,11 @@ export function BatchEditDialog({ open, selectedIds, records, currentBookId, acc
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o) onClose() }}>
       <DialogTrigger />
-      <DialogContent className="max-h-[85vh] overflow-y-auto">
-        <DialogHeader>
+      <DialogContent className="max-h-[85vh] flex flex-col gap-0 overflow-hidden p-0">
+        <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-10">
           <DialogTitle>批量更新 {selectedIds.length} 条记录</DialogTitle>
         </DialogHeader>
+        <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4">
         <div className="flex flex-col gap-3">
           {/* 日期 */}
           <div>
@@ -258,7 +259,8 @@ export function BatchEditDialog({ open, selectedIds, records, currentBookId, acc
 
           {batchError && <p className="text-sm text-[#ef4444]">{batchError}</p>}
         </div>
-        <DialogFooter>
+        </div>
+        <DialogFooter className="shrink-0 border-t border-border px-6 py-4">
           <Button variant="outline" onClick={onClose}>取消</Button>
           <Button className="bg-primary hover:bg-primary/90 text-primary-foreground" onClick={handleBatchUpdate} disabled={submitting}>
             {submitting ? '更新中...' : '确认更新'}

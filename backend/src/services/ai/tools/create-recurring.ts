@@ -6,17 +6,27 @@ import {
   ensureFixedTag,
   generateEqualInstallmentPlan,
   generateEqualPrincipalPlan,
-  getNextTriggerTime,
 } from '../../recurring.js'
-import { resolveAccountId } from './helpers.js'
-import { parseStrictDay } from '../../../lib/date-time.js'
 import {
+  describeScheduleRule,
+  HOLIDAY_POLICIES,
   LOAN_INTEREST_METHOD_LABELS,
   LOAN_INTEREST_METHODS,
   RECORD_TYPES,
   RECURRING_TYPES,
   RECURRING_TYPE_LABELS,
+  type RecurringScheduleRule,
 } from '@homibook/core'
+import { resolveAccountId } from './helpers.js'
+import { parseStrictDay } from '../../../lib/date-time.js'
+import {
+  loadHolidayMap,
+  normalizeScheduleRule,
+  parseScheduleRule,
+  ruleToCron,
+  serializeScheduleRule,
+} from '../../recurring-schedule.js'
+import { nextGenerateAtFor } from '../../recurring-engine.js'
 import { TYPE_LABELS, type ConfirmPreview } from '../runtime/preview-format.js'
 import type { PreviewScope } from '../runtime/preview-scope.js'
 
@@ -26,13 +36,14 @@ const validateArgs = (args: any) =>
     type: [args.type, RECORD_TYPES],
     recurringType: [args.recurringType, RECURRING_TYPES],
     loanInterestMethod: [args.loanInterestMethod, LOAN_INTEREST_METHODS],
+    holidayPolicy: [args.holidayPolicy ?? 'NONE', HOLIDAY_POLICIES],
   })
 
 export const createRecurringTool: ToolDef = {
   name: 'create_recurring',
   displayName: '创建固定收支',
   promptHint: '需要用户确认',
-  description: '创建固定收支或贷款。参数：name(名称)、type(INCOME|EXPENSE|TRANSFER)、amount(金额)、cron(触发表达式)、accountId(账户ID)、categoryCode(分类)、recurringType(PERIODIC|LOAN)、remark(备注)。贷款需额外填loanTotalAmount(贷款总额)、loanInterestRate(年利率)、loanInterestMethod(EQUAL_INSTALLMENT|EQUAL_PRINCIPAL)、loanStartDate(开始日期)、loanTermMonths(期数)。',
+  description: '创建固定收支或贷款。参数：name(名称)、type(INCOME|EXPENSE|TRANSFER)、amount(金额)、cron(触发表达式)、accountId(账户ID)、categoryCode(分类)、recurringType(PERIODIC|LOAN)、remark(备注)、holidayPolicy(NONE|NEXT_WORKDAY|PREV_WORKDAY)、scheduleRule(可选结构化规则，优先于 cron)。贷款需额外填loanTotalAmount(贷款总额)、loanInterestRate(年利率)、loanInterestMethod(EQUAL_INSTALLMENT|EQUAL_PRINCIPAL)、loanStartDate(开始日期)、loanTermMonths(期数)。',
   parameters: {
     type: 'object',
     properties: {
@@ -40,6 +51,8 @@ export const createRecurringTool: ToolDef = {
       type: { type: 'string', enum: [...RECORD_TYPES], description: '交易类型' },
       amount: { type: 'number', description: '金额（贷款类型可省略，自动计算）' },
       cron: { type: 'string', description: 'Cron 表达式，如 "0 9 1 * *" 表示每月1号9点' },
+      scheduleRule: { type: 'object', description: '结构化周期规则（可选，优先于 cron）：{kind:"daily",hour,minute}、{kind:"weekly",intervalWeeks,weekdays:[0-6],hour,minute,anchorDate?}、{kind:"monthly",days:[1-31|"last"],hour,minute}、{kind:"yearly",months:[1-12],days:[1-31],hour,minute}、{kind:"cron",expr}' },
+      holidayPolicy: { type: 'string', enum: [...HOLIDAY_POLICIES], description: '节假日调整策略：NONE 不处理/NEXT_WORKDAY 顺延到下一工作日/PREV_WORKDAY 提前到上一工作日' },
       accountId: { type: 'string', description: '账户 ID 或账号' },
       toAccountId: { type: 'string', description: '目标账户 ID（转账必填）' },
       categoryCode: { type: 'string', description: '分类编码' },
@@ -85,7 +98,7 @@ export const createRecurringTool: ToolDef = {
     if (args.categoryCode) {
       fields.push({ label: '分类', value: categoryMap.get(args.categoryCode) || args.categoryCode })
     }
-    fields.push({ label: '触发规则', value: args.cron || '-' })
+    fields.push({ label: '触发规则', value: (() => { const r = parseScheduleRule(args.scheduleRule); return r ? describeScheduleRule(r) : (args.cron || '-') })() })
     fields.push({ label: '周期类型', value: isLoan ? RECURRING_TYPE_LABELS.LOAN : RECURRING_TYPE_LABELS.PERIODIC })
     if (isLoan && args.loanInterestMethod) {
       fields.push({
@@ -160,7 +173,17 @@ export const createRecurringTool: ToolDef = {
       finalAmount = monthlyPayment
     }
 
-    const nextGenerate = getNextTriggerTime(args.cron)
+    const parsedRule = parseScheduleRule(args.scheduleRule)
+    const normalizedRule: RecurringScheduleRule | null = parsedRule ? normalizeScheduleRule(parsedRule) : null
+    const cronExpr: string = normalizedRule ? ruleToCron(normalizedRule) : String(args.cron || '')
+    if (!cronExpr) throw new ToolError('触发规则不能为空', false)
+    const holidayPolicy = args.holidayPolicy || 'NONE'
+    const holidays = await loadHolidayMap(prisma)
+    const nextGenerate = nextGenerateAtFor({
+      scheduleRule: normalizedRule ? serializeScheduleRule(normalizedRule) : null,
+      cron: cronExpr,
+      holidayPolicy,
+    }, new Date(), holidays)
     const rt = await prisma.recurringTransaction.create({
       data: {
         accountBookId: ctx.accountBookId,
@@ -174,7 +197,9 @@ export const createRecurringTool: ToolDef = {
         categoryCode: args.categoryCode,
         payer: args.payer,
         ownerId: ctx.userId,
-        cron: args.cron,
+        cron: cronExpr,
+        scheduleRule: normalizedRule ? serializeScheduleRule(normalizedRule) : null,
+        holidayPolicy,
         active: args.active ?? true,
         recurringType: args.recurringType,
         loanTotalAmount: args.loanTotalAmount,

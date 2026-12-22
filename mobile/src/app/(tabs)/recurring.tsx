@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Dimensions, FlatList, Keyboard, Pressable, RefreshControl, ScrollView, Switch, TextInput, View } from 'react-native';
-import { Plus, ArrowUpRight, ArrowDownRight, ArrowLeftRight, Trash2, FileText, Pencil } from 'lucide-react-native';
+import { Plus, ArrowUpRight, ArrowDownRight, ArrowLeftRight, Trash2, FileText, Pencil, History } from 'lucide-react-native';
 import { useTheme, alpha } from '@/theme';
 import { Screen } from '@/components/Screen';
 import { useTabBarInset } from '@/hooks/useTabBarInset';
@@ -9,7 +9,7 @@ import { Text } from '@/components/ui/Text';
 import { FadeInView } from '@/components/FadeInView';
 import { ChipSelect } from '@/components/ui/ChipSelect';
 import { DatePicker } from '@/components/ui/DatePicker';
-import { CronBuilder } from '@/components/ui/CronBuilder';
+import { RecurringScheduleEditor } from '@/components/ui/RecurringScheduleEditor';
 import { TagPicker } from '@/components/ui/TagPicker';
 import { FormSheet } from '@/components/chrome/FormSheet';
 import { ConfirmSheet } from '@/components/chrome/ConfirmSheet';
@@ -17,12 +17,31 @@ import { LoadingState } from '@/components/ui/LoadingState';
 import { showToast } from '@/components/chrome/Toast';
 import { useUIShell } from '@/components/chrome/chrome';
 import {
-  createRecurringApi, deleteRecurringApi, fetchRecurring, fetchRepaymentPlanApi, loanPreviewApi, toggleRecurringApi, updateRecurringApi, } from '@/services/recurring';
+  createRecurringApi, deleteRecurringApi, fetchRecurring, fetchRecurringExecutionsApi, fetchRepaymentPlanApi, loanPreviewApi,
+  retryRecurringExecutionApi, toggleRecurringApi, updateRecurringApi,
+} from '@/services/recurring';
 import { fetchBudgetTags, fetchRecordTags } from '@/services/records';
 import { useRecords } from '@/stores/records';
 import { formatMoney, formatMoneyShort } from '@/lib/format';
 import type { AccountItem, LoanInterestMethod, LoanPreview, RecordType, RecurringTransaction, RepaymentPlan } from '@/types';
-import { accountLabel, isMultiOwnerAccounts, LOAN_INTEREST_METHOD_LABELS as METHOD_LABELS, RECORD_TYPES, RECORD_TYPE_LABELS as TYPE_LABEL, RECURRING_TYPE_LABELS as REC_TYPE_LABELS } from '@homibook/core'
+import {
+  accountLabel, isMultiOwnerAccounts,
+  LOAN_INTEREST_METHOD_LABELS as METHOD_LABELS,
+  RECORD_TYPES, RECORD_TYPE_LABELS as TYPE_LABEL, RECURRING_TYPE_LABELS as REC_TYPE_LABELS,
+  RECURRING_EXECUTION_STATUS_LABELS, HOLIDAY_POLICY_LABELS,
+  describeScheduleRule, inferScheduleRuleFromCron, ruleToCron,
+  type RecurringHolidayPolicy, type RecurringScheduleRule,
+} from '@homibook/core'
+import type { RecurringExecution as CoreRecurringExecution } from '@homibook/core'
+
+const describeRecurringSchedule = (t: RecurringTransaction) => ruleText(t, true);
+function ruleText(t: { cron: string; scheduleRule?: RecurringScheduleRule | null; holidayPolicy?: RecurringHolidayPolicy }, withPolicy: boolean) {
+  const rule = t.scheduleRule ?? inferScheduleRuleFromCron(t.cron);
+  const text = rule ? describeScheduleRule(rule) : `cron(${t.cron})`;
+  return withPolicy && t.holidayPolicy && t.holidayPolicy !== 'NONE'
+    ? `${text} · ${HOLIDAY_POLICY_LABELS[t.holidayPolicy]}`
+    : text;
+}
 
 
 
@@ -102,6 +121,8 @@ export default function RecurringScreen() {
   const [payer, setPayer] = useState('');
   const [remark, setRemark] = useState('');
   const [cron, setCron] = useState('0 0 * * *');
+  const [scheduleRule, setScheduleRule] = useState<RecurringScheduleRule>({ kind: 'daily', hour: 0, minute: 0 });
+  const [holidayPolicy, setHolidayPolicy] = useState<RecurringHolidayPolicy>('NONE');
   const [recType, setRecType] = useState<'PERIODIC' | 'LOAN'>('PERIODIC');
   const [active, setActive] = useState(true);
   // 贷款字段
@@ -120,6 +141,13 @@ export default function RecurringScreen() {
   // 贷款预览
   const [loanPreview, setLoanPreview] = useState<LoanPreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+
+  // 执行记录
+  const [historyTarget, setHistoryTarget] = useState<RecurringTransaction | null>(null);
+  const [historyList, setHistoryList] = useState<CoreRecurringExecution[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState('');
+  const [retryingId, setRetryingId] = useState('');
 
   // 还款计划查看
   const [planTarget, setPlanTarget] = useState<RecurringTransaction | null>(null);
@@ -205,6 +233,8 @@ export default function RecurringScreen() {
     setPayer('');
     setRemark('');
     setCron('0 0 * * *');
+    setScheduleRule({ kind: 'daily', hour: 0, minute: 0 });
+    setHolidayPolicy('NONE');
     setRecType('PERIODIC');
     setLoanTotal('');
     setLoanRate('');
@@ -236,6 +266,8 @@ export default function RecurringScreen() {
     setPayer(t.payer ?? '');
     setRemark(t.remark ?? '');
     setCron(t.cron);
+    setScheduleRule(t.scheduleRule ?? inferScheduleRuleFromCron(t.cron) ?? { kind: 'cron', expr: t.cron });
+    setHolidayPolicy(t.holidayPolicy ?? 'NONE');
     setRecType(t.recurringType);
     setTags(t.tags?.length ? t.tags : ['固定收支']);
     setActive(t.active);
@@ -246,7 +278,7 @@ export default function RecurringScreen() {
       setLoanStartDate(t.loanStartDate ? t.loanStartDate.slice(0, 10) : '');
       setLoanTermMonths(t.loanTermMonths ? String(t.loanTermMonths) : '');
       // 从 cron 解析还款日: 0 0 <day> * *
-      setLoanDay(parseInt(t.cron.split(' ')[2]) || 1);
+      setLoanDay(Math.min(31, parseInt(t.cron.split(' ')[2]) || 1));
     }
     setFormError('');
     setLoanPreview(null);
@@ -260,6 +292,8 @@ export default function RecurringScreen() {
     if (t === 'PERIODIC') {
       setLoanTotal(''); setLoanRate(''); setLoanStartDate(''); setLoanTermMonths('');
       setCron('0 0 * * *');
+      setScheduleRule({ kind: 'daily', hour: 0, minute: 0 });
+      setHolidayPolicy('NONE');
     } else {
       const d = loanStartDate ? new Date(loanStartDate).getDate() : 1;
       setLoanDay(d);
@@ -269,7 +303,7 @@ export default function RecurringScreen() {
 
   // 每月还款日 -> cron
   const applyLoanDay = (raw: number) => {
-    const d = Math.min(28, Math.max(1, Math.round(raw) || 1));
+    const d = Math.min(31, Math.max(1, Math.round(raw) || 1));
     setLoanDay(d);
     setCron(`0 0 ${d} * *`);
   };
@@ -351,13 +385,46 @@ export default function RecurringScreen() {
     }
   };
 
+  const openHistory = async (t: RecurringTransaction) => {
+    setHistoryTarget(t);
+    setHistoryList([]);
+    setHistoryError('');
+    setHistoryLoading(true);
+    try {
+      const rows = await fetchRecurringExecutionsApi(t.id, 20);
+      setHistoryList(rows);
+    } catch (e) {
+      setHistoryError(e instanceof Error ? e.message : '执行记录加载失败');
+    } finally {
+      setHistoryLoading(false);
+    }
+  };
+
+  const retryExecution = async (exec: CoreRecurringExecution) => {
+    if (retryingId) return;
+    setRetryingId(exec.id);
+    setHistoryError('');
+    try {
+      await retryRecurringExecutionApi(exec.id);
+      if (historyTarget) {
+        const rows = await fetchRecurringExecutionsApi(historyTarget.id, 20);
+        setHistoryList(rows);
+      }
+      await reload();
+    } catch (e) {
+      setHistoryError(e instanceof Error ? e.message : '重试失败');
+    } finally {
+      setRetryingId('');
+    }
+  };
+
   const save = async () => {
     setFormError('');
     if (!name.trim()) { setFormError('请输入名称'); return; }
     if (!accountId) { setFormError('请选择账户'); return; }
     if (type === 'TRANSFER' && !toAccountId) { setFormError('请选择目标账户'); return; }
-    if (!cron) { setFormError('请设置触发时间'); return; }
     const isLoan = recType === 'LOAN';
+    if (isLoan && !cron) { setFormError('请设置还款日'); return; }
     const amt = parseFloat(amount);
     if (!isLoan && (!amt || amt <= 0)) { setFormError('请输入有效金额'); return; }
 
@@ -373,8 +440,9 @@ export default function RecurringScreen() {
         toAccountId: type === 'TRANSFER' ? toAccountId : undefined,
         categoryCode: categoryCode || undefined,
         payer: payer || undefined,
-        cron,
+        cron: isLoan ? cron : ruleToCron(scheduleRule),
         recurringType: recType,
+        ...(isLoan ? {} : { scheduleRule, holidayPolicy }),
       };
       if (isLoan) {
         const lTotal = parseFloat(loanTotal);
@@ -382,9 +450,10 @@ export default function RecurringScreen() {
         const lTerm = parseInt(loanTermMonths);
         if (!lTotal || !lTerm || !loanStartDate) { setFormError('请填写完整的贷款信息'); setSaving(false); return; }
         if (editing) {
-          // 编辑模式:不更新 amount(贷款金额由系统计算)
-          const { amount: _a, ...updateData } = baseData;
-          await updateRecurringApi(editing.id, { ...updateData, active });
+          // 编辑模式:不更新 amount(贷款金额由系统计算);改利率时后端重算未生成期
+          const updateData = { ...baseData };
+          delete (updateData as { amount?: number }).amount;
+          await updateRecurringApi(editing.id, { ...updateData, active, loanInterestRate: lRate || 0 });
         } else {
           await createRecurringApi(bookId, {
             ...baseData,
@@ -497,7 +566,7 @@ export default function RecurringScreen() {
                             : `${t.categoryCode || '未分类'} · ${t.accountName || '-'}`}
                         </Text>
                         <Text variant="muted" style={{ fontSize: 11, marginTop: 1 }} numberOfLines={1}>
-                          {t.cron}{t.nextGenerateAt ? ` · 下次 ${fmtDateTime(t.nextGenerateAt)}` : ''}
+                          {describeRecurringSchedule(t)}{t.nextGenerateAt ? ` · 下次 ${fmtDateTime(t.nextGenerateAt)}` : ''}
                         </Text>
                       </View>
                       {t.recurringType !== 'LOAN' && (
@@ -523,6 +592,10 @@ export default function RecurringScreen() {
                           <Text style={{ fontSize: 12, color: colors.foreground }}>还款计划</Text>
                         </Pressable>
                       )}
+                      <Pressable onPress={() => void openHistory(t)} style={[opBtn, { marginLeft: 6 }]}>
+                        <History size={13} color={colors.foreground} />
+                        <Text style={{ fontSize: 12, color: colors.foreground }}>执行记录</Text>
+                      </Pressable>
                       <Pressable onPress={() => openEdit(t)} style={[opBtn, { marginLeft: 6 }]}>
                         <Pencil size={13} color={colors.foreground} />
                         <Text style={{ fontSize: 12, color: colors.foreground }}>编辑</Text>
@@ -625,6 +698,15 @@ export default function RecurringScreen() {
           <TagPicker value={tags} onChange={changeTags} suggestions={tagSuggestions} />
 
           {/* 贷款字段(仅创建) */}
+          {recType === 'LOAN' && editing && (
+            <>
+              {fieldLabel('年利率(%)')}
+              <TextInput value={loanRate} onChangeText={setLoanRate} keyboardType="decimal-pad" placeholderTextColor={colors.mutedForeground} style={inputStyle} />
+              <Text variant="muted" style={{ fontSize: 11, marginTop: 6 }}>
+                修改利率将重算未生成期还款计划，已生成的期数与流水保持不变
+              </Text>
+            </>
+          )}
           {isLoanCreate && (
             <>
               <View style={{ flexDirection: 'row', marginTop: 4, gap: 10 }}>
@@ -730,10 +812,53 @@ export default function RecurringScreen() {
               <Text style={{ fontSize: 14, color: colors.mutedForeground }}>号</Text>
             </View>
           ) : (
-            <CronBuilder value={cron} onChange={setCron} />
+            <RecurringScheduleEditor
+              rule={scheduleRule}
+              holidayPolicy={holidayPolicy}
+              onChange={setScheduleRule}
+              onHolidayPolicyChange={setHolidayPolicy}
+            />
           )}
 
           {formError ? <Text style={{ fontSize: 13, color: colors.expense, marginTop: 12 }}>{formError}</Text> : null}
+        </ScrollView>
+      </FormSheet>
+
+      {/* 执行记录 */}
+      <FormSheet visible={!!historyTarget} title={`执行记录 · ${historyTarget?.name ?? ''}`} onClose={() => { setHistoryTarget(null); setHistoryError(''); }}>
+        <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: Math.min(460, winH - 260 - kbH) }}>
+          {historyError ? <Text style={{ fontSize: 12, color: colors.expense, marginBottom: 8 }}>{historyError}</Text> : null}
+          {historyLoading ? (
+            <Text variant="muted" style={{ fontSize: 12.5, textAlign: 'center', paddingVertical: 16 }}>加载中...</Text>
+          ) : historyList.length === 0 ? (
+            <Text variant="muted" style={{ fontSize: 12.5, textAlign: 'center', paddingVertical: 16 }}>暂无执行记录</Text>
+          ) : historyList.map((exec) => (
+            <View key={exec.id} style={{ borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.elevated, padding: 10, marginBottom: 8, gap: 4 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                <Text style={{ fontSize: 12, fontWeight: '600' }}>{fmtDateTime(exec.scheduledFor)}</Text>
+                <Text style={{ fontSize: 10.5, fontWeight: '600', color: exec.status === 'SUCCESS' ? colors.income : colors.expense }}>
+                  {RECURRING_EXECUTION_STATUS_LABELS[exec.status]}
+                </Text>
+                <Text variant="muted" style={{ fontSize: 10.5 }}>第 {exec.attempt} 次尝试</Text>
+                {exec.nextRetryAt ? (
+                  <Text variant="muted" style={{ fontSize: 10.5 }}>下次重试 {fmtDateTime(exec.nextRetryAt)}</Text>
+                ) : null}
+                {exec.status === 'FAILED' && (
+                  <Pressable
+                    onPress={() => void retryExecution(exec)}
+                    disabled={retryingId === exec.id}
+                    style={{ marginLeft: 'auto', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8, backgroundColor: colors.muted, opacity: retryingId === exec.id ? 0.5 : 1 }}
+                  >
+                    <Text style={{ fontSize: 11, color: colors.foreground }}>
+                      {retryingId === exec.id ? '重试中...' : '重试'}
+                    </Text>
+                  </Pressable>
+                )}
+              </View>
+              {exec.error ? <Text style={{ fontSize: 11.5, color: colors.expense }}>{exec.error}</Text> : null}
+              {exec.recordId ? <Text variant="muted" style={{ fontSize: 10.5 }}>已生成流水：{exec.recordId}</Text> : null}
+            </View>
+          ))}
         </ScrollView>
       </FormSheet>
 

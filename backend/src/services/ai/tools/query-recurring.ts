@@ -1,6 +1,7 @@
 import { prisma } from '../../../app.js'
 import { checkEnums, desensitize, ToolError } from '../security.js'
-import { getNextTriggerTime } from '../../recurring.js'
+import { loadHolidayMap, parseScheduleRule } from '../../recurring-schedule.js'
+import { nextGenerateAtFor } from '../../recurring-engine.js'
 import type { ToolDef, ToolContext } from './types.js'
 import { RECURRING_TYPES, type RecurringType } from '@homibook/core'
 
@@ -41,6 +42,8 @@ export const queryRecurringTool: ToolDef = {
       },
     })
 
+    const holidays = await loadHolidayMap(prisma)
+    const now = new Date()
     return desensitize({
       count: list.length,
       items: list.map((r) => ({
@@ -50,13 +53,15 @@ export const queryRecurringTool: ToolDef = {
         amount: r.amount,
         recurringType: r.recurringType,
         cron: r.cron,
+        scheduleRule: parseScheduleRule(r.scheduleRule),
+        holidayPolicy: r.holidayPolicy || 'NONE',
         active: r.active,
         categoryCode: r.categoryCode,
         remark: r.remark,
         tags: JSON.parse(r.tags),
         account: r.account,
         toAccount: r.toAccount,
-        nextGenerateAt: r.nextGenerateAt || (r.active ? getNextTriggerTime(r.cron) : null),
+        nextGenerateAt: r.nextGenerateAt || (r.active ? nextGenerateAtFor(r, now, holidays) : null),
         loanTotalAmount: r.loanTotalAmount,
         loanRemainingAmount: r.loanRemainingAmount,
         loanInterestRate: r.loanInterestRate,

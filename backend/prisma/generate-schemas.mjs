@@ -27,6 +27,8 @@ const LONG_TEXT_FIELDS = {
   SystemConfig: ['value'],
   UserAIConfig: ['disabledTools'],
   TaskExecution: ['summary', 'error'],
+  RecurringTransaction: ['scheduleRule'],
+  RecurringExecution: ['error'],
 }
 
 /**

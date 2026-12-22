@@ -262,7 +262,9 @@ model RecurringTransaction {
   owner         User     @relation(fields: [ownerId], references: [id])
 
   // 调度
-  cron          String   // cron 表达式
+  cron          String   // cron 表达式（兼容旧数据/展示）
+  scheduleRule  String? @db.Text  // 结构化周期规则 JSON（为空时按 cron 解释）
+  holidayPolicy String   @default("NONE") // NONE | NEXT_WORKDAY | PREV_WORKDAY
   active        Boolean  @default(true)
 
   // 类型
@@ -285,6 +287,7 @@ model RecurringTransaction {
   updatedAt DateTime @updatedAt
 
   repaymentPlans RepaymentPlan[]
+  executions     RecurringExecution[]
 }
 
 // 还款计划
@@ -302,6 +305,27 @@ model RepaymentPlan {
   generatedRecordId        String?  // 关联的流水记录 ID
 
   @@index([recurringTransactionId])
+}
+
+// 固定收支执行历史（条目级：每次应执行的记录、幂等去重、失败重试状态）
+model RecurringExecution {
+  id                     String   @id @default(uuid())
+  recurringTransactionId String
+  recurringTransaction   RecurringTransaction @relation(fields: [recurringTransactionId], references: [id], onDelete: Cascade)
+  scheduledFor           DateTime // 本次应执行时间（日期钳制/节假日调整后）
+  status                 String   @default("SUCCESS") // SUCCESS | FAILED
+  attempt                Int      @default(1) // 已尝试次数
+  error                  String? @db.Text  // 最近一次失败原因
+  recordId               String?  // 成功生成的流水 ID
+  nextRetryAt            DateTime? // 下次自动重试时间；为空表示不再自动重试
+  startedAt              DateTime?
+  finishedAt             DateTime?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  @@unique([recurringTransactionId, scheduledFor])
+  @@index([recurringTransactionId, createdAt])
+  @@index([status, nextRetryAt])
 }
 
 // 导入账户映射 — 支持按交易方/商品说明细化条件

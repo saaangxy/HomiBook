@@ -15,20 +15,27 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue, } from '@/components/ui/select'
 import {
   Table, TableHeader, TableBody, TableRow, TableHead, TableCell, } from '@/components/ui/table'
-import { CronBuilder } from '@/components/CronBuilder'
+import { RecurringScheduleEditor } from '@/components/RecurringScheduleEditor'
 import { DatePicker } from '@/components/ui/date-picker'
 import { RepaymentPlanTable } from '@/components/RepaymentPlanTable'
 import { DictCombobox } from '@/components/DictCombobox'
 import { TagCombobox } from '@/components/TagCombobox'
-import { recurringApi, type RecurringTransaction, type LoanPreview } from '@/api/recurring'
+import { recurringApi, type RecurringTransaction, type LoanPreview, type RecurringExecution } from '@/api/recurring'
 import { accountApi, type AccountItem } from '@/api/account'
-import { accountLabel, isMultiOwnerAccounts, LOAN_INTEREST_METHOD_LABELS as METHOD_LABELS, RECURRING_TYPE_LABELS, formatMoney, errorMessage } from '@homibook/core';
+import {
+  accountLabel, isMultiOwnerAccounts,
+  LOAN_INTEREST_METHOD_LABELS as METHOD_LABELS, RECURRING_TYPE_LABELS,
+  RECURRING_EXECUTION_STATUS_LABELS, HOLIDAY_POLICY_LABELS,
+  describeScheduleRule, inferScheduleRuleFromCron, ruleToCron,
+  formatMoney, errorMessage,
+  type RecurringHolidayPolicy, type RecurringScheduleRule,
+} from '@homibook/core';
 
 
 
 import { useBookStore } from '@/stores/book'
 import { useIsMobile } from '@/hooks/use-mobile'
-import { Plus, Pencil, Trash2, Power, PowerOff, FileText } from 'lucide-react'
+import { Plus, Pencil, Trash2, Power, PowerOff, FileText, History } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
 import { RECORD_TYPE_LABELS as TYPE_LABELS, RECORD_TYPE_BADGE_CLASS as TYPE_COLORS, RECORD_TYPE_TEXT_CLASS } from '@/lib/record-type'
@@ -50,6 +57,20 @@ function loanPlanSummary(t: { loanTotalAmount?: number | null; loanRemainingAmou
   }
 }
 
+function describeRecurringSchedule(rt: { cron: string; scheduleRule?: RecurringScheduleRule | null; holidayPolicy?: RecurringHolidayPolicy }) {
+  const rule = rt.scheduleRule ?? inferScheduleRuleFromCron(rt.cron)
+  const text = rule ? describeScheduleRule(rule) : `cron(${rt.cron})`
+  return rt.holidayPolicy && rt.holidayPolicy !== 'NONE'
+    ? `${text} · ${HOLIDAY_POLICY_LABELS[rt.holidayPolicy]}`
+    : text
+}
+
+function formatExecTime(iso: string | null | undefined) {
+  if (!iso) return '—'
+  const d = new Date(iso)
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString('zh-CN', { hour12: false })
+}
+
 export function RecurringTransactionsPage() {
   const { currentBookId } = useBookStore()
   const isMobile = useIsMobile()
@@ -66,6 +87,13 @@ export function RecurringTransactionsPage() {
 
   // 还款计划查看
   const [planTarget, setPlanTarget] = useState<RecurringTransaction | null>(null)
+
+  // 执行记录
+  const [historyTarget, setHistoryTarget] = useState<RecurringTransaction | null>(null)
+  const [historyList, setHistoryList] = useState<RecurringExecution[]>([])
+  const [historyLoading, setHistoryLoading] = useState(false)
+  const [historyError, setHistoryError] = useState('')
+  const [retryingId, setRetryingId] = useState('')
   /**
    * 还款计划汇总:
    *   total / remaining 按**本息合计**口径(月供之和 = 本金 + 利息),满足 total = remaining + 已还本息;
@@ -105,6 +133,8 @@ export function RecurringTransactionsPage() {
   const [formPayer, setFormPayer] = useState('')
   const [formRemark, setFormRemark] = useState('')
   const [formCron, setFormCron] = useState('0 0 * * *')
+  const [formScheduleRule, setFormScheduleRule] = useState<RecurringScheduleRule>({ kind: 'daily', hour: 0, minute: 0 })
+  const [formHolidayPolicy, setFormHolidayPolicy] = useState<RecurringHolidayPolicy>('NONE')
   const [formRecurringType, setFormRecurringType] = useState<'PERIODIC' | 'LOAN'>('PERIODIC')
   // 贷款字段
   const [formLoanTotal, setFormLoanTotal] = useState('')
@@ -145,6 +175,8 @@ export function RecurringTransactionsPage() {
     setFormPayer('')
     setFormRemark('')
     setFormCron('0 0 * * *')
+    setFormScheduleRule({ kind: 'daily', hour: 0, minute: 0 })
+    setFormHolidayPolicy('NONE')
     setFormRecurringType('PERIODIC')
     setFormLoanTotal('')
     setFormLoanRate('')
@@ -177,6 +209,12 @@ export function RecurringTransactionsPage() {
     setFormRemark(rt.remark || '')
     setFormCron(rt.cron)
     setFormRecurringType(rt.recurringType)
+    setFormScheduleRule(
+      rt.scheduleRule
+      ?? inferScheduleRuleFromCron(rt.cron)
+      ?? { kind: 'cron', expr: rt.cron },
+    )
+    setFormHolidayPolicy(rt.holidayPolicy ?? 'NONE')
     setFormTags(rt.tags?.length ? rt.tags : ['固定收支'])
     setFormActive(rt.active)
     if (rt.recurringType === 'LOAN') {
@@ -187,7 +225,7 @@ export function RecurringTransactionsPage() {
       setFormLoanTermMonths(rt.loanTermMonths ? String(rt.loanTermMonths) : '')
       // 从 cron 解析还款日: 0 0 <day> * *
       const parts = rt.cron.split(' ')
-      setFormLoanDay(parseInt(parts[2]) || 1)
+      setFormLoanDay(Math.min(31, parseInt(parts[2]) || 1))
     }
     setFormError('')
     setLoanPreview(null)
@@ -244,9 +282,9 @@ export function RecurringTransactionsPage() {
     if (!formName.trim()) { setFormError('请输入名称'); return }
     if (!formAccountId) { setFormError('请选择账户'); return }
     if (formType === 'TRANSFER' && !formToAccountId) { setFormError('请选择目标账户'); return }
-    if (!formCron) { setFormError('请设置触发时间'); return }
 
     const isLoan = formRecurringType === 'LOAN'
+    if (isLoan && !formCron) { setFormError('请设置还款日'); return }
     const amount = parseFloat(formAmount)
     if (!isLoan && (!amount || amount <= 0)) { setFormError('请输入有效金额'); return }
 
@@ -263,8 +301,9 @@ export function RecurringTransactionsPage() {
         toAccountId: formType === 'TRANSFER' ? formToAccountId : undefined,
         categoryCode: formCategoryCode || undefined,
         payer: formPayer || undefined,
-        cron: formCron,
+        cron: isLoan ? formCron : ruleToCron(formScheduleRule),
         recurringType: formRecurringType,
+        ...(isLoan ? {} : { scheduleRule: formScheduleRule, holidayPolicy: formHolidayPolicy }),
       }
 
       if (formRecurringType === 'LOAN') {
@@ -276,9 +315,14 @@ export function RecurringTransactionsPage() {
         }
 
         if (editingId) {
-          // 编辑模式：不更新 amount（贷款金额由系统计算）
-          const { amount: _a, ...updateData } = baseData
-          await recurringApi.update(editingId, { ...updateData, active: formActive })
+          // 编辑模式：不更新 amount（贷款金额由系统计算）；修改利率时后端重算未生成期
+          const updateData = { ...baseData }
+          delete (updateData as { amount?: number }).amount
+          await recurringApi.update(editingId, {
+            ...updateData,
+            active: formActive,
+            loanInterestRate: loanRate || 0,
+          })
         } else {
           await recurringApi.create({
             ...baseData,
@@ -303,6 +347,38 @@ export function RecurringTransactionsPage() {
       await loadData()
     } catch (e) { setFormError(errorMessage(e)) }
     finally { setSubmitting(false) }
+  }
+
+  const openHistory = async (rt: RecurringTransaction) => {
+    setHistoryTarget(rt)
+    setHistoryList([])
+    setHistoryError('')
+    setHistoryLoading(true)
+    try {
+      const rows = await recurringApi.executions(rt.id, 20)
+      setHistoryList(rows)
+    } catch (e) {
+      setHistoryError(errorMessage(e))
+    } finally {
+      setHistoryLoading(false)
+    }
+  }
+
+  const handleRetryExecution = async (exec: RecurringExecution) => {
+    setRetryingId(exec.id)
+    setHistoryError('')
+    try {
+      await recurringApi.retryExecution(exec.id)
+      if (historyTarget) {
+        const rows = await recurringApi.executions(historyTarget.id, 20)
+        setHistoryList(rows)
+      }
+      await loadData()
+    } catch (e) {
+      setHistoryError(errorMessage(e))
+    } finally {
+      setRetryingId('')
+    }
   }
 
   const handleDelete = async () => {
@@ -373,7 +449,7 @@ export function RecurringTransactionsPage() {
                     </span>
                   </div>
                   <div className="text-xs text-muted-foreground/70 mb-1.5">
-                    <span className="font-mono">{rt.cron}</span>
+                    <span>{describeRecurringSchedule(rt)}</span>
                     <span className="mx-1">|</span>
                     <span>{rt.nextGenerateAt ? new Date(rt.nextGenerateAt).toLocaleString('zh-CN') : '-'}</span>
                   </div>
@@ -394,6 +470,9 @@ export function RecurringTransactionsPage() {
                         <FileText size={13} />
                       </Button>
                     )}
+                    <Button aria-label="执行记录" variant="ghost" size="icon" className="h-7 w-7" title="执行记录" onClick={() => void openHistory(rt)}>
+                      <History size={13} />
+                    </Button>
                     <Button aria-label="编辑" variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(rt)}>
                       <Pencil size={13} />
                     </Button>
@@ -436,7 +515,7 @@ export function RecurringTransactionsPage() {
                   <TableCell className="text-xs">
                     {rt.type === 'TRANSFER' ? `${rt.account?.name || '-'} → ${rt.toAccount?.name || '-'}` : (rt.account?.name || '-')}
                   </TableCell>
-                  <TableCell className="text-xs font-mono">{rt.cron}</TableCell>
+                  <TableCell className="text-xs">{describeRecurringSchedule(rt)}</TableCell>
                   <TableCell className="text-xs">
                     {rt.nextGenerateAt ? new Date(rt.nextGenerateAt).toLocaleString('zh-CN') : '-'}
                   </TableCell>
@@ -467,6 +546,9 @@ export function RecurringTransactionsPage() {
                           <FileText size={13} />
                         </Button>
                       )}
+                      <Button aria-label="执行记录" variant="ghost" size="icon" className="h-7 w-7" title="执行记录" onClick={() => void openHistory(rt)}>
+                        <History size={13} />
+                      </Button>
                       <Button aria-label="编辑" variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEdit(rt)}>
                         <Pencil size={13} />
                       </Button>
@@ -487,10 +569,11 @@ export function RecurringTransactionsPage() {
       {/* 创建/编辑弹窗 */}
       <Dialog open={dialogOpen} onOpenChange={(open) => { if (!open) setDialogOpen(false) }}>
         <DialogTrigger />
-        <DialogContent className="max-h-[85vh] overflow-y-auto max-w-xl">
-          <DialogHeader>
+        <DialogContent className="max-w-xl max-h-[85vh] flex flex-col gap-0 overflow-hidden p-0">
+          <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-10">
             <DialogTitle>{editingId ? '编辑' : '新增'}固定收支</DialogTitle>
           </DialogHeader>
+          <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4">
           <div className="flex flex-col gap-4">
             {/* 固定收支类型 */}
             {!editingId && (
@@ -511,6 +594,8 @@ export function RecurringTransactionsPage() {
                         if (t === 'PERIODIC') {
                           setFormLoanTotal(''); setFormLoanRate(''); setFormLoanStartDate(''); setFormLoanTermMonths('')
                           setFormCron('0 0 * * *')
+                          setFormScheduleRule({ kind: 'daily', hour: 0, minute: 0 })
+                          setFormHolidayPolicy('NONE')
                         } else if (t === 'LOAN') {
                           const day = formLoanStartDate ? new Date(formLoanStartDate).getDate() : 1
                           setFormLoanDay(day)
@@ -664,6 +749,21 @@ export function RecurringTransactionsPage() {
             </div>
 
             {/* 贷款字段 */}
+            {formRecurringType === 'LOAN' && editingId && (
+              <div>
+                <Label className="text-xs text-muted-foreground mb-1 block">年利率(%)</Label>
+                <Input
+                  aria-label="年利率"
+                  type="number" min="0" step="0.01"
+                  value={formLoanRate}
+                  onChange={(e) => setFormLoanRate(e.target.value)}
+                  className="bg-background border-border h-9"
+                />
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  修改利率将重算未生成期还款计划，已生成的期数与流水保持不变
+                </p>
+              </div>
+            )}
             {formRecurringType === 'LOAN' && !editingId && (
               <>
                 <div className="flex gap-3">
@@ -766,28 +866,31 @@ export function RecurringTransactionsPage() {
                   <span className="text-xs text-muted-foreground">每月</span>
                   <Input
                     aria-label="每月还款日"
-                    type="number" min={1} max={28}
+                    type="number" min={1} max={31}
                     value={formLoanDay}
                     onChange={(e) => {
-                      const d = Math.min(28, Math.max(1, parseInt(e.target.value) || 1))
+                      const d = Math.min(31, Math.max(1, parseInt(e.target.value) || 1))
                       setFormLoanDay(d)
                       setFormCron(`0 0 ${d} * *`)
                     }}
                     className="w-20 h-9"
                   />
-                  <span className="text-xs text-muted-foreground">号</span>
+                  <span className="text-xs text-muted-foreground">号（当月无该日时自动落到月末）</span>
                 </div>
               ) : (
-                <CronBuilder
-                  value={formCron}
-                  onChange={setFormCron}
+                <RecurringScheduleEditor
+                  rule={formScheduleRule}
+                  holidayPolicy={formHolidayPolicy}
+                  onChange={setFormScheduleRule}
+                  onHolidayPolicyChange={setFormHolidayPolicy}
                 />
               )}
             </div>
 
             {formError && <p className="text-sm text-[#ef4444]">{formError}</p>}
           </div>
-          <DialogFooter>
+          </div>
+          <DialogFooter className="shrink-0 border-t border-border px-6 py-4">
             <Button variant="outline" onClick={() => setDialogOpen(false)}>取消</Button>
             <Button className="bg-primary hover:bg-primary/90 text-primary-foreground" onClick={handleSubmit} disabled={submitting}>
               {submitting ? '保存中...' : (editingId ? '保存' : '创建')}
@@ -812,13 +915,69 @@ export function RecurringTransactionsPage() {
         </AlertDialogContent>
       </AlertDialog>
 
+      {/* 执行记录 */}
+      <Dialog open={!!historyTarget} onOpenChange={() => { setHistoryTarget(null); setHistoryError('') }}>
+        <DialogTrigger />
+        <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col gap-0 overflow-hidden p-0">
+          <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-10">
+            <DialogTitle>执行记录{historyTarget?.name ? ` · ${historyTarget.name}` : ''}</DialogTitle>
+          </DialogHeader>
+          <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-3">
+          {historyError && (
+            <Alert variant="destructive">
+              <AlertDescription>{historyError}</AlertDescription>
+            </Alert>
+          )}
+          {historyLoading ? (
+            <Spinner className="py-8" />
+          ) : historyList.length === 0 ? (
+            <p className="text-sm text-muted-foreground text-center py-6">暂无执行记录</p>
+          ) : (
+            <div className="space-y-2">
+              {historyList.map((exec) => (
+                <div key={exec.id} className="rounded-lg border border-border p-3 text-xs space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium">{formatExecTime(exec.scheduledFor)}</span>
+                    <Badge
+                      variant={exec.status === 'SUCCESS' ? 'default' : 'destructive'}
+                      className="text-[10px]"
+                    >
+                      {RECURRING_EXECUTION_STATUS_LABELS[exec.status]}
+                    </Badge>
+                    <span className="text-muted-foreground">第 {exec.attempt} 次尝试</span>
+                    {exec.nextRetryAt && (
+                      <span className="text-muted-foreground">下次重试 {formatExecTime(exec.nextRetryAt)}</span>
+                    )}
+                    {exec.status === 'FAILED' && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="ml-auto h-6 text-[11px]"
+                        disabled={retryingId === exec.id}
+                        onClick={() => void handleRetryExecution(exec)}
+                      >
+                        {retryingId === exec.id ? '重试中...' : '重试'}
+                      </Button>
+                    )}
+                  </div>
+                  {exec.error && <p className="text-destructive break-words">{exec.error}</p>}
+                  {exec.recordId && <p className="text-muted-foreground break-all">已生成流水：{exec.recordId}</p>}
+                </div>
+              ))}
+            </div>
+          )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
       {/* 还款计划查看 */}
       <Dialog open={!!planTarget} onOpenChange={() => setPlanTarget(null)}>
         <DialogTrigger />
-        <DialogContent className="max-w-2xl max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
+        <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col gap-0 overflow-hidden p-0">
+          <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-10">
             <DialogTitle>还款计划</DialogTitle>
           </DialogHeader>
+          <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4">
           {planTarget && (
             <div className="space-y-2">
               <div className="flex gap-4 text-xs text-muted-foreground">
@@ -832,6 +991,7 @@ export function RecurringTransactionsPage() {
               <RepaymentPlanTable plans={planTarget.repaymentPlans || []} />
             </div>
           )}
+          </div>
         </DialogContent>
       </Dialog>
     </div>

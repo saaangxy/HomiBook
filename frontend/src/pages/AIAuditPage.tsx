@@ -421,9 +421,9 @@ export function AIAuditPage() {
 
       {/* 详情弹窗 */}
       <Dialog open={!!detailTarget} onOpenChange={(open) => !open && setDetailTarget(null)}>
-        <DialogContent className="max-w-3xl max-h-[85vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
+        <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col gap-0 overflow-hidden p-0">
+          <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-10">
+            <DialogTitle className="flex items-center gap-2 flex-wrap">
               {detailTarget && (
                 <>
                   <span>{getToolLabel(detailTarget.toolName)}</span>
@@ -437,6 +437,7 @@ export function AIAuditPage() {
               )}
             </DialogTitle>
           </DialogHeader>
+          <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4">
           {detailTarget && (
             <div className="space-y-4">
               {/* 基本信息 */}
@@ -484,6 +485,7 @@ export function AIAuditPage() {
               <KeyValueTable jsonStr={detailTarget.output} title="返回值" />
             </div>
           )}
+          </div>
         </DialogContent>
       </Dialog>
     </div>

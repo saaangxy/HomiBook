@@ -3,15 +3,57 @@ import {prisma} from '../app.js'
 import {authenticate, assertIsMember} from '../middleware/auth.js'
 import {z} from 'zod'
 import {zSchema} from '../lib/schema-helpers.js'
-import {createRecurringSchema, listRecurringSchema, updateRecurringSchema,} from '../schemas/recurring.js'
+import {
+  createRecurringSchema,
+  listRecurringSchema,
+  schedulePreviewSchema,
+  updateRecurringSchema,
+} from '../schemas/recurring.js'
 import {normalizeRecordType} from '@homibook/core'
 import {
   calcEqualInstallment,
   ensureFixedTag,
   generateEqualInstallmentPlan,
   generateEqualPrincipalPlan,
-  getNextTriggerTime,
 } from '../services/recurring.js'
+import {
+  getNextOccurrences,
+  loadHolidayMap,
+  normalizeScheduleRule,
+  parseScheduleRule,
+  ruleToCron,
+  serializeScheduleRule,
+} from '../services/recurring-schedule.js'
+import {
+  listRecurringExecutions,
+  nextGenerateAtFor,
+  retryRecurringExecution,
+} from '../services/recurring-engine.js'
+import {
+  adjustLoanPendingPlanDays,
+  recalculateLoanForRateChange,
+} from '../services/recurring-loan.js'
+import type { RecurringScheduleRule } from '@homibook/core'
+
+function parseCronLoanDay(cron?: string | null): number | null {
+  if (!cron) return null
+  const m = /^0\s+0\s+(\d{1,2})\s+\*\s+\*$/.exec(cron.trim())
+  if (!m) return null
+  const day = Number(m[1])
+  return day >= 1 && day <= 31 ? day : null
+}
+
+function serializeExecution(e: any) {
+  return {
+    ...e,
+    scheduledFor: new Date(e.scheduledFor).toISOString(),
+    nextRetryAt: e.nextRetryAt ? new Date(e.nextRetryAt).toISOString() : null,
+    startedAt: e.startedAt ? new Date(e.startedAt).toISOString() : null,
+    finishedAt: e.finishedAt ? new Date(e.finishedAt).toISOString() : null,
+    createdAt: new Date(e.createdAt).toISOString(),
+    updatedAt: new Date(e.updatedAt).toISOString(),
+  }
+}
 
 export async function recurringRoutes(app: FastifyInstance) {
   app.addHook('onRequest', authenticate)
@@ -85,10 +127,14 @@ export async function recurringRoutes(app: FastifyInstance) {
       },
     })
 
-    return list.map((r: { tags: string; nextGenerateAt: any; active: any; cron: string }) => ({
+    const holidays = await loadHolidayMap(prisma)
+    const now = new Date()
+    return list.map((r: { tags: string; nextGenerateAt: any; active: any; cron: string; scheduleRule: any; holidayPolicy: any }) => ({
       ...r,
       tags: JSON.parse(r.tags),
-      nextGenerateAt: r.nextGenerateAt || (r.active ? getNextTriggerTime(r.cron) : null),
+      scheduleRule: parseScheduleRule(r.scheduleRule),
+      holidayPolicy: r.holidayPolicy || 'NONE',
+      nextGenerateAt: r.nextGenerateAt || (r.active ? nextGenerateAtFor(r, now, holidays) : null),
     }))
   })
 
@@ -130,6 +176,89 @@ export async function recurringRoutes(app: FastifyInstance) {
       totalInterest: calc.totalInterest,
       plan,
     }
+  })
+
+  // 执行历史
+  app.get('/:id/executions', {
+    schema: {
+      tags: ['固定收支'],
+      summary: '获取固定收支执行历史',
+      params: zSchema(z.object({ id: z.string() })),
+      querystring: zSchema(z.object({ limit: z.coerce.number().int().min(1).max(100).default(20) })),
+    },
+  }, async (req, reply) => {
+    const { id } = req.params as { id: string }
+    const rt = await prisma.recurringTransaction.findUnique({ where: { id } })
+    if (!rt) return reply.status(404).send({ message: '记录不存在' })
+    await assertIsMember(rt.accountBookId, (req as any).user.id as string)
+    const parsedQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).default(20) }).safeParse(req.query)
+    const limit = parsedQuery.success ? parsedQuery.data.limit : 20
+    const rows = await listRecurringExecutions(id, limit, prisma)
+    return rows.map((e: any) => ({
+      ...e,
+      scheduledFor: new Date(e.scheduledFor).toISOString(),
+      nextRetryAt: e.nextRetryAt ? new Date(e.nextRetryAt).toISOString() : null,
+      startedAt: e.startedAt ? new Date(e.startedAt).toISOString() : null,
+      finishedAt: e.finishedAt ? new Date(e.finishedAt).toISOString() : null,
+      createdAt: new Date(e.createdAt).toISOString(),
+      updatedAt: new Date(e.updatedAt).toISOString(),
+    }))
+  })
+
+  // 手动重试某条执行记录
+  app.post('/executions/:executionId/retry', {
+    schema: {
+      tags: ['固定收支'],
+      summary: '重试固定收支执行记录',
+      params: zSchema(z.object({ executionId: z.string() })),
+    },
+  }, async (req, reply) => {
+    const { executionId } = req.params as { executionId: string }
+    const exec = await prisma.recurringExecution.findUnique({
+      where: { id: executionId },
+      include: { recurringTransaction: { select: { accountBookId: true } } },
+    })
+    if (!exec) return reply.status(404).send({ message: '执行记录不存在' })
+    await assertIsMember(exec.recurringTransaction.accountBookId, (req as any).user.id as string)
+    const updated = await retryRecurringExecution(executionId, prisma)
+    if (!updated) return null
+    return {
+      ...updated,
+      scheduledFor: new Date(updated.scheduledFor).toISOString(),
+      nextRetryAt: updated.nextRetryAt ? new Date(updated.nextRetryAt).toISOString() : null,
+      startedAt: updated.startedAt ? new Date(updated.startedAt).toISOString() : null,
+      finishedAt: updated.finishedAt ? new Date(updated.finishedAt).toISOString() : null,
+      createdAt: new Date(updated.createdAt).toISOString(),
+      updatedAt: new Date(updated.updatedAt).toISOString(),
+    }
+  })
+
+  // 预览周期规则未来 10 次执行时间（用于自定义 Cron 编辑）
+  app.post('/schedule-preview', {
+    schema: {
+      tags: ['固定收支'],
+      summary: '预览周期规则最近 10 次执行时间',
+      body: zSchema(schedulePreviewSchema),
+    },
+  }, async (req, reply) => {
+    const parsed = schedulePreviewSchema.safeParse(req.body)
+    if (!parsed.success) {
+      return reply.status(400).send({ message: parsed.error.issues[0].message })
+    }
+    const data = parsed.data
+    let rule = data.scheduleRule ?? null
+    if (rule) rule = normalizeScheduleRule(rule)
+    const cronExpr = rule ? ruleToCron(rule) : (data.cron || '').trim()
+    if (!cronExpr) return reply.status(400).send({ message: '请填写 Cron 表达式' })
+    const holidays = await loadHolidayMap(prisma)
+    const times = getNextOccurrences(
+      { rule, cron: cronExpr, holidayPolicy: data.holidayPolicy || 'NONE' },
+      new Date(),
+      10,
+      holidays,
+    )
+    if (times.length === 0) return reply.status(400).send({ message: 'Cron 表达式无效' })
+    return { times: times.map((d) => d.toISOString()) }
   })
 
   // 获取还款计划
@@ -242,7 +371,14 @@ export async function recurringRoutes(app: FastifyInstance) {
     const userId = (req as any).user.id as string
     await assertIsMember(rt.accountBookId, userId)
 
-    return { ...rt, tags: JSON.parse(rt.tags) }
+    const executions = (await listRecurringExecutions(id, 20, prisma)).map(serializeExecution)
+    return {
+      ...rt,
+      tags: JSON.parse(rt.tags),
+      scheduleRule: parseScheduleRule(rt.scheduleRule),
+      holidayPolicy: rt.holidayPolicy || 'NONE',
+      executions,
+    }
   })
 
   // 创建
@@ -266,6 +402,18 @@ export async function recurringRoutes(app: FastifyInstance) {
     let finalType = data.type
     let finalAmount = data.amount
 
+    // 周期规则：结构化规则优先，旧 cron 兼容
+    let scheduleRule: RecurringScheduleRule | null = data.scheduleRule ?? null
+    if (scheduleRule) scheduleRule = normalizeScheduleRule(scheduleRule)
+    const cronExpr = scheduleRule ? ruleToCron(scheduleRule) : (data.cron || '')
+    if (!cronExpr) return reply.status(400).send({ message: '请设置触发时间' })
+    const holidays = await loadHolidayMap(prisma)
+    const nextGenerate = nextGenerateAtFor({
+      scheduleRule: scheduleRule ? serializeScheduleRule(scheduleRule) : null,
+      cron: cronExpr,
+      holidayPolicy: data.holidayPolicy,
+    }, new Date(), holidays)
+
     // 贷款类型：固定支出，金额自动计算
     if (data.recurringType === 'LOAN') {
       finalType = 'EXPENSE'
@@ -278,7 +426,6 @@ export async function recurringRoutes(app: FastifyInstance) {
       finalAmount = monthlyPayment
     }
 
-    const nextGenerate = getNextTriggerTime(data.cron)
     const rt = await prisma.recurringTransaction.create({
       data: {
         accountBookId: data.accountBookId,
@@ -292,7 +439,9 @@ export async function recurringRoutes(app: FastifyInstance) {
         categoryCode: data.categoryCode,
         payer: data.payer,
         ownerId: data.ownerId || userId,
-        cron: data.cron,
+        cron: cronExpr,
+        scheduleRule: scheduleRule ? serializeScheduleRule(scheduleRule) : null,
+        holidayPolicy: data.holidayPolicy,
         active: data.active,
         recurringType: data.recurringType,
         loanTotalAmount: data.loanTotalAmount,
@@ -371,6 +520,31 @@ export async function recurringRoutes(app: FastifyInstance) {
               where: { id: pp.id },
               data: { status: 'GENERATED', generatedRecordId: record.id },
             })
+            await prisma.recurringExecution.upsert({
+              where: {
+                recurringTransactionId_scheduledFor: {
+                  recurringTransactionId: rt.id,
+                  scheduledFor: pp.dueDate,
+                },
+              },
+              create: {
+                recurringTransactionId: rt.id,
+                scheduledFor: pp.dueDate,
+                status: 'SUCCESS',
+                attempt: 1,
+                recordId: record.id,
+                startedAt: now,
+                finishedAt: now,
+              },
+              update: {
+                status: 'SUCCESS',
+                attempt: 1,
+                error: null,
+                recordId: record.id,
+                nextRetryAt: null,
+                finishedAt: now,
+              },
+            })
           }
 
           // 更新剩余本金为最后已生成期的剩余本金
@@ -380,14 +554,14 @@ export async function recurringRoutes(app: FastifyInstance) {
             data: {
               loanRemainingAmount: lastCreated.remainingPrincipal,
               lastGeneratedAt: now,
-              nextGenerateAt: getNextTriggerTime(data.cron, now),
+              nextGenerateAt: nextGenerate,
             },
           })
         }
       }
     }
 
-    return { ...rt, tags }
+    return { ...rt, tags, scheduleRule }
   })
 
   // 更新
@@ -413,22 +587,87 @@ export async function recurringRoutes(app: FastifyInstance) {
 
     const data = parsed.data as any
     if (data.tags) data.tags = JSON.stringify(ensureFixedTag(data.tags))
-    if (data.cron) {
-      data.nextGenerateAt = getNextTriggerTime(data.cron)
+    delete data.loanRemark
+
+    const holidays = await loadHolidayMap(prisma)
+    const now = new Date()
+
+    // 调度规则：结构化规则优先；只传 cron 时清除旧的结构化规则
+    const existingRule = parseScheduleRule(existing.scheduleRule)
+    let nextRule: RecurringScheduleRule | null = existingRule
+    if (data.scheduleRule !== undefined) {
+      if (data.scheduleRule === null) {
+        nextRule = null
+        data.scheduleRule = null
+        if (data.cron === undefined) data.cron = existing.cron
+      } else {
+        nextRule = normalizeScheduleRule(data.scheduleRule as RecurringScheduleRule)
+        data.scheduleRule = serializeScheduleRule(nextRule)
+        data.cron = ruleToCron(nextRule)
+      }
+    } else if (data.cron !== undefined) {
+      nextRule = null
+      data.scheduleRule = null
+    }
+    const resultingCron: string = data.cron !== undefined ? data.cron : existing.cron
+    const resultingPolicy: string = data.holidayPolicy !== undefined
+      ? data.holidayPolicy
+      : (existing.holidayPolicy || 'NONE')
+    const existingRuleSerialized = existingRule ? JSON.stringify(existingRule) : null
+    const resultingRuleSerialized = nextRule ? JSON.stringify(nextRule) : null
+    const scheduleChanged = resultingRuleSerialized !== existingRuleSerialized
+      || resultingCron !== existing.cron
+      || resultingPolicy !== (existing.holidayPolicy || 'NONE')
+    if (scheduleChanged || (data.active === true && !existing.active)) {
+      data.nextGenerateAt = nextGenerateAtFor({
+        scheduleRule: nextRule ? serializeScheduleRule(nextRule) : null,
+        cron: resultingCron,
+        holidayPolicy: resultingPolicy,
+      }, now, holidays)
     }
 
-    const updated = await prisma.recurringTransaction.update({
-      where: { id },
-      data,
-      include: {
-        account: { select: { id: true, name: true, type: true } },
-        toAccount: { select: { id: true, name: true, type: true } },
-        owner: { select: { id: true, nickname: true, email: true } },
-        repaymentPlans: { orderBy: { period: 'asc' } },
-      },
-    })
+    // 贷款编辑：改利率时保留已生成期、重算未生成期；改还款日同步未生成期应还日期
+    const isLoan = existing.recurringType === 'LOAN'
+    const newRate = data.loanInterestRate !== undefined ? Number(data.loanInterestRate) : null
+    const rateChanged = isLoan && newRate !== null && newRate !== existing.loanInterestRate
+    const newLoanDay = isLoan && data.cron !== undefined ? parseCronLoanDay(data.cron) : null
+    const include = {
+      account: { select: { id: true, name: true, type: true } },
+      toAccount: { select: { id: true, name: true, type: true } },
+      owner: { select: { id: true, nickname: true, email: true } },
+      repaymentPlans: { orderBy: { period: 'asc' as const } },
+    }
 
-    return { ...updated, tags: JSON.parse(updated.tags) }
+    let updated
+    if (isLoan && (rateChanged || (newLoanDay !== null && data.cron !== undefined))) {
+      updated = await prisma.$transaction(async (tx) => {
+        let extra: Record<string, unknown> = {}
+        if (rateChanged) {
+          extra = await recalculateLoanForRateChange(tx, existing, newRate!, newLoanDay)
+        } else if (newLoanDay !== null) {
+          await adjustLoanPendingPlanDays(tx, id, newLoanDay)
+        }
+        return tx.recurringTransaction.update({
+          where: { id },
+          data: { ...data, ...extra },
+          include,
+        })
+      })
+    } else {
+      updated = await prisma.recurringTransaction.update({
+        where: { id },
+        data,
+        include,
+      })
+    }
+
+    return {
+      ...updated,
+      tags: JSON.parse(updated.tags),
+      scheduleRule: parseScheduleRule(updated.scheduleRule),
+      holidayPolicy: updated.holidayPolicy || 'NONE',
+      executions: (await listRecurringExecutions(id, 20, prisma)).map(serializeExecution),
+    }
   })
 
   // 删除
@@ -467,11 +706,13 @@ export async function recurringRoutes(app: FastifyInstance) {
     const userId = (req as any).user.id as string
     await assertIsMember(existing.accountBookId, userId)
 
+    const holidays = await loadHolidayMap(prisma)
+    const nextWhenEnabled = nextGenerateAtFor(existing, new Date(), holidays)
     const updated = await prisma.recurringTransaction.update({
       where: { id },
       data: {
         active: !existing.active,
-        nextGenerateAt: existing.active ? null : getNextTriggerTime(existing.cron),
+        nextGenerateAt: existing.active ? null : nextWhenEnabled,
       },
     })
 

@@ -109,7 +109,15 @@ export interface BudgetItem {
 }
 
 // ── 本地保留:固定收支 ──
-import type { RecordType as _RT, RecurringType as _RecT, LoanInterestMethod as _LIM, RepaymentPlan as _RP } from '@homibook/core';
+import type {
+  RecordType as _RT,
+  RecurringType as _RecT,
+  LoanInterestMethod as _LIM,
+  RepaymentPlan as _RP,
+  RecurringExecution as _RE,
+  RecurringHolidayPolicy as _RHP,
+  RecurringScheduleRule as _RSR,
+} from '@homibook/core';
 
 export interface RecurringTransaction {
   id: string;
@@ -127,6 +135,8 @@ export interface RecurringTransaction {
   remark?: string;
   tags: string[];
   cron: string; // '0 0 5 * *' 简化为周期描述
+  scheduleRule?: _RSR | null;
+  holidayPolicy?: _RHP;
   active: boolean;
   nextGenerateAt?: string;
   // 贷款类型字段
@@ -138,6 +148,7 @@ export interface RecurringTransaction {
   loanTermMonths?: number | null;
   /** 还款计划(列表接口一并返回):贷款卡片的「总还款/剩余(本息)」按它推,口径与计划弹窗一致 */
   repaymentPlans?: _RP[];
+  executions?: _RE[];
 }
 
 // ── 本地保留:账本(mobile 使用 Ledger 命名) ──

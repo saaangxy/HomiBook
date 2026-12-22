@@ -1,10 +1,19 @@
 import { prisma } from '../../../app.js'
 import type { Prisma } from '../../../generated/sqlite/client.js'
-import { desensitize, ToolError } from '../security.js'
-import { ensureFixedTag, getNextTriggerTime } from '../../recurring.js'
+import { checkEnums, desensitize, ToolError } from '../security.js'
+import { ensureFixedTag } from '../../recurring.js'
 import { TYPE_LABELS, genericPreview, type ConfirmPreview } from '../runtime/preview-format.js'
 import type { PreviewScope } from '../runtime/preview-scope.js'
 import type { ToolDef, ToolContext } from './types.js'
+import { HOLIDAY_POLICIES, type RecurringScheduleRule } from '@homibook/core'
+import {
+  loadHolidayMap,
+  normalizeScheduleRule,
+  parseScheduleRule,
+  ruleToCron,
+  serializeScheduleRule,
+} from '../../recurring-schedule.js'
+import { nextGenerateAtFor } from '../../recurring-engine.js'
 
 export const updateRecurringTool: ToolDef = {
   name: 'update_recurring',
@@ -18,6 +27,8 @@ export const updateRecurringTool: ToolDef = {
       name: { type: 'string', description: '名称' },
       amount: { type: 'number', description: '金额' },
       cron: { type: 'string', description: 'Cron 表达式' },
+      scheduleRule: { type: 'object', description: '结构化周期规则（可选，优先于 cron；传 null 回退 cron）' },
+      holidayPolicy: { type: 'string', enum: [...HOLIDAY_POLICIES], description: '节假日调整策略' },
       accountId: { type: 'string', description: '账户 ID' },
       toAccountId: { type: 'string', description: '转账目标账户 ID' },
       categoryCode: { type: 'string', description: '分类编码' },
@@ -79,6 +90,8 @@ export const updateRecurringTool: ToolDef = {
   },
 
   async execute(args: any, ctx: ToolContext) {
+    const badEnum = checkEnums({ holidayPolicy: [args.holidayPolicy ?? 'NONE', HOLIDAY_POLICIES] })
+    if (badEnum) throw new ToolError(badEnum.error ?? '参数非法', badEnum.retryable)
 
     const existing = await prisma.recurringTransaction.findUnique({ where: { id: args.id } })
     if (!existing) throw new ToolError('固定收支记录不存在', false)
@@ -98,16 +111,46 @@ export const updateRecurringTool: ToolDef = {
       }
       data.amount = args.amount
     }
-    if (args.cron !== undefined) {
-      data.cron = args.cron
-      data.nextGenerateAt = getNextTriggerTime(args.cron)
-    }
     if (args.accountId !== undefined) data.accountId = args.accountId
     if (args.toAccountId !== undefined) data.toAccountId = args.toAccountId
     if (args.categoryCode !== undefined) data.categoryCode = args.categoryCode
     if (args.payer !== undefined) data.payer = args.payer
     if (args.remark !== undefined) data.remark = args.remark
     if (args.tags !== undefined) data.tags = JSON.stringify(ensureFixedTag(args.tags))
+
+    // 调度规则 / 节假日策略
+    let scheduleTouched = false
+    let nextRule: RecurringScheduleRule | null = parseScheduleRule(existing.scheduleRule)
+    if (args.scheduleRule !== undefined && args.scheduleRule !== null) {
+      const parsed = parseScheduleRule(args.scheduleRule)
+      if (!parsed) throw new ToolError('scheduleRule 格式错误', false)
+      nextRule = normalizeScheduleRule(parsed)
+      data.scheduleRule = serializeScheduleRule(nextRule)
+      data.cron = ruleToCron(nextRule)
+      scheduleTouched = true
+    } else if (args.scheduleRule === null || args.cron !== undefined) {
+      if (args.cron !== undefined) data.cron = args.cron
+      data.scheduleRule = null
+      nextRule = null
+      scheduleTouched = true
+    }
+    if (args.holidayPolicy !== undefined) {
+      data.holidayPolicy = args.holidayPolicy
+      scheduleTouched = true
+    }
+    if (scheduleTouched) {
+      const resultingCron = typeof data.cron === 'string' ? data.cron : existing.cron
+      const resultingPolicy = args.holidayPolicy !== undefined ? args.holidayPolicy : existing.holidayPolicy
+      const resultingRule = data.scheduleRule !== undefined
+        ? (data.scheduleRule as string | null)
+        : existing.scheduleRule
+      const holidays = await loadHolidayMap(prisma)
+      data.nextGenerateAt = nextGenerateAtFor({
+        scheduleRule: resultingRule,
+        cron: resultingCron,
+        holidayPolicy: resultingPolicy,
+      }, new Date(), holidays)
+    }
 
     if (Object.keys(data).length === 0) {
       throw new ToolError('没有提供需要更新的字段', false)

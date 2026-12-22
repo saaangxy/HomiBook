@@ -722,15 +722,15 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
   return (
     <Dialog open={open} onOpenChange={handleClose}>
       <DialogTrigger />
-      {/* max-h + overflow-y-auto:内容(账户/记录列表)再多也在弹窗内滚动,不溢出到弹窗外 */}
-      <DialogContent className="max-w-5xl max-h-[90vh] flex flex-col overflow-y-auto">
+      {/* 标题与底部按钮固定，仅中间内容区滚动 */}
+      <DialogContent className="max-w-5xl max-h-[90vh] flex flex-col gap-0 overflow-hidden p-0">
         {/* Step 1: 选择来源 */}
         {step === 'source' && (
           <>
-            <DialogHeader>
+            <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-10">
               <DialogTitle>导入流水</DialogTitle>
             </DialogHeader>
-            <div className="flex flex-col gap-3 py-4">
+            <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 flex flex-col gap-3">
               <p className="text-sm text-muted-foreground">选择导入来源</p>
               {[
                 { key: 'alipay', label: '支付宝', desc: '支持支付宝交易明细导出CSV (.csv)', disabled: false },
@@ -763,7 +763,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                 </button>
               ))}
             </div>
-            <DialogFooter>
+            <DialogFooter className="shrink-0 border-t border-border px-6 py-4">
               <Button variant="outline" onClick={handleClose}>取消</Button>
               <Button
                 className="bg-primary hover:bg-primary/90 text-primary-foreground"
@@ -778,10 +778,10 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
         {/* Step 2: 上传文件 */}
         {step === 'upload' && (
           <>
-            <DialogHeader>
+            <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-10">
               <DialogTitle>上传{SOURCE_LABELS[source]}交易明细</DialogTitle>
             </DialogHeader>
-            <div className="flex flex-col gap-4 py-4">
+            <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 flex flex-col gap-4">
               {error && (
                 <Alert variant="destructive">
                   <AlertDescription>{error}</AlertDescription>
@@ -834,7 +834,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                 )}
               </div>
             </div>
-            <DialogFooter>
+            <DialogFooter className="shrink-0 border-t border-border px-6 py-4">
               <Button variant="outline" onClick={() => setStep('source')}>
                 <ArrowLeft size={16} /> 上一步
               </Button>
@@ -852,10 +852,10 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
         {/* Step 2.5: 列映射 (仅CSV) */}
         {step === 'columnMapping' && (
           <>
-            <DialogHeader>
+            <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-10">
               <DialogTitle>配置列映射 - 其他文件</DialogTitle>
             </DialogHeader>
-            <div className="flex flex-col gap-4 py-4 flex-1 overflow-y-auto">
+            <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 flex flex-col gap-4">
               {error && (
                 <Alert variant="destructive">
                   <AlertDescription>{error}</AlertDescription>
@@ -1037,7 +1037,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                 </div>
               )}
             </div>
-            <DialogFooter>
+            <DialogFooter className="shrink-0 border-t border-border px-6 py-4">
               <Button variant="outline" onClick={() => setStep('upload')} disabled={loading}>
                 <ArrowLeft size={16} /> 上一步
               </Button>
@@ -1058,10 +1058,10 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
         {/* Step 3: 预览 */}
         {step === 'preview' && (
           <>
-            <DialogHeader>
+            <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-10">
               <DialogTitle>预览数据</DialogTitle>
             </DialogHeader>
-            <div className="flex flex-col gap-4 py-4 flex-1 overflow-y-auto">
+            <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 flex flex-col gap-4">
               {error && (
                 <Alert variant="destructive">
                   <AlertDescription>{error}</AlertDescription>
@@ -1643,12 +1643,12 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
               )}
             </div>
             {checking && (
-              <p className="text-xs text-muted-foreground px-1">正在向服务端校验…</p>
+              <p className="shrink-0 text-xs text-muted-foreground px-6 py-1">正在向服务端校验…</p>
             )}
             {!checking && serverCheck && !serverCheck.canProceed && (
-              <p className="text-xs text-destructive px-1">{serverCheck.reasons.join('；')}</p>
+              <p className="shrink-0 text-xs text-destructive px-6 py-1">{serverCheck.reasons.join('；')}</p>
             )}
-            <DialogFooter>
+            <DialogFooter className="shrink-0 border-t border-border px-6 py-4">
               <Button variant="outline" onClick={() => setStep(source === 'csv' ? 'columnMapping' : 'upload')} disabled={loading}>
                 <ArrowLeft size={16} /> 上一步
               </Button>
@@ -1676,10 +1676,10 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
           const transferSum = records.filter(r => r.type === 'TRANSFER').reduce((s, r) => s + r.amount, 0) + resolvedUnrecognized.filter(r => r.type === 'TRANSFER').reduce((s, r) => s + r.amount, 0)
           return (
             <>
-              <DialogHeader>
+              <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-10">
                 <DialogTitle>确认导入</DialogTitle>
               </DialogHeader>
-              <div className="space-y-4">
+              <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-4">
                 {error && (
                   <Alert variant="destructive">
                     <AlertDescription>{error}</AlertDescription>
@@ -1912,15 +1912,15 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                 </div>
               </div>
               {checking ? (
-                <p className="text-xs text-muted-foreground px-1">正在按当前决议向服务端复核…</p>
+                <p className="shrink-0 text-xs text-muted-foreground px-6 py-1">正在按当前决议向服务端复核…</p>
               ) : serverBlocked ? (
-                <p className="text-xs text-destructive px-1">
+                <p className="shrink-0 text-xs text-destructive px-6 py-1">
                   {serverCheck?.reasons.join('；') || '服务端未放行，请返回修改'}
                 </p>
               ) : (serverCheck?.skippedCount ?? 0) > 0 ? (
-                <p className="text-xs text-amber-600 px-1">本次将跳过 {serverCheck?.skippedCount ?? 0} 条未识别记录</p>
+                <p className="shrink-0 text-xs text-amber-600 px-6 py-1">本次将跳过 {serverCheck?.skippedCount ?? 0} 条未识别记录</p>
               ) : null}
-              <DialogFooter>
+              <DialogFooter className="shrink-0 border-t border-border px-6 py-4">
                 <Button variant="outline" onClick={() => setStep('preview')} disabled={loading}>
                   <ArrowLeft size={16} /> 返回修改
                 </Button>
@@ -1942,10 +1942,10 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
         {/* Step 5: 结果 */}
         {step === 'result' && (
           <>
-            <DialogHeader>
+            <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-10">
               <DialogTitle>导入完成</DialogTitle>
             </DialogHeader>
-            <div className="flex flex-col items-center gap-4 py-8">
+            <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 flex flex-col items-center justify-center gap-4">
               <div className="w-16 h-16 rounded-full bg-[#22c55e]/10 flex items-center justify-center">
                 <CheckCircle size={36} className="text-[#22c55e]" />
               </div>
@@ -1958,7 +1958,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                 </div>
               )}
             </div>
-            <DialogFooter>
+            <DialogFooter className="shrink-0 border-t border-border px-6 py-4">
               <Button
                 className="bg-primary hover:bg-primary/90 text-primary-foreground"
                 onClick={handleFinish}

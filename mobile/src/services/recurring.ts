@@ -1,7 +1,12 @@
 import { http } from './http';
 import { normalizeRecordType } from '@homibook/core';
 import type { LoanInterestMethod, LoanPreview, RecurringTransaction, RepaymentPlan } from '@/types';
-import type { RecurringTransaction as CoreRecurring } from '@homibook/core';
+import type {
+  RecurringExecution as CoreRecurringExecution,
+  RecurringHolidayPolicy,
+  RecurringScheduleRule,
+  RecurringTransaction as CoreRecurring,
+} from '@homibook/core';
 
 
 
@@ -25,6 +30,8 @@ function toRecurring(r: CoreRecurring): RecurringTransaction {
     remark: r.remark ?? undefined,
     tags: r.tags ?? [],
     cron: r.cron,
+    scheduleRule: r.scheduleRule ?? null,
+    holidayPolicy: r.holidayPolicy ?? 'NONE',
     active: r.active,
     nextGenerateAt: r.nextGenerateAt ?? undefined,
     loanTotalAmount: r.loanTotalAmount,
@@ -54,6 +61,8 @@ export interface RecurringCreatePayload {
   categoryCode?: string;
   payer?: string;
   cron: string;
+  scheduleRule?: RecurringScheduleRule | null;
+  holidayPolicy?: RecurringHolidayPolicy;
   recurringType?: 'PERIODIC' | 'LOAN';
   // 贷款字段(仅创建时提交)
   loanTotalAmount?: number;
@@ -90,4 +99,23 @@ export async function loanPreviewApi(data: { total: number; annualRate: number; 
 /** 已生成的还款计划列表 */
 export async function fetchRepaymentPlanApi(id: string): Promise<RepaymentPlan[]> {
   return (await http.get<RepaymentPlan[]>(`/api/recurring/${id}/plan`).catch(() => [])) ?? [];
+}
+
+/** 固定收支执行历史 */
+export async function fetchRecurringExecutionsApi(id: string, limit = 20): Promise<CoreRecurringExecution[]> {
+  return (await http.get<CoreRecurringExecution[]>(`/api/recurring/${id}/executions?limit=${limit}`).catch(() => [])) ?? [];
+}
+
+/** 手动重试某条失败执行记录 */
+export async function retryRecurringExecutionApi(executionId: string): Promise<CoreRecurringExecution | null> {
+  return http.post<CoreRecurringExecution | null>(`/api/recurring/executions/${encodeURIComponent(executionId)}/retry`, {});
+}
+
+/** 预览周期规则最近 10 次执行时间 */
+export async function previewRecurringScheduleApi(data: {
+  cron?: string;
+  scheduleRule?: RecurringScheduleRule | null;
+  holidayPolicy?: RecurringHolidayPolicy;
+}): Promise<{ times: string[] }> {
+  return http.post<{ times: string[] }>('/api/recurring/schedule-preview', data);
 }

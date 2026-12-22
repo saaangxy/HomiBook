@@ -1,4 +1,4 @@
-import { CronExpressionParser } from 'cron-parser'
+import { addMonthsClamped, computeNextTrigger } from './recurring-schedule.js'
 
 // 等额本息：计算月还款额
 export function calcEqualInstallment(
@@ -42,8 +42,7 @@ export function generateEqualInstallmentPlan(
     principal = Math.round(principal * 100) / 100
     remaining = Math.round((remaining - principal) * 100) / 100
 
-    const dueDate = new Date(startDate)
-    dueDate.setMonth(dueDate.getMonth() + i)
+    const dueDate = addMonthsClamped(startDate, i)
 
     plan.push({
       period: i,
@@ -78,8 +77,7 @@ export function generateEqualPrincipalPlan(
     principal = Math.round(principal * 100) / 100
     remaining = Math.round((remaining - principal) * 100) / 100
 
-    const dueDate = new Date(startDate)
-    dueDate.setMonth(dueDate.getMonth() + i)
+    const dueDate = addMonthsClamped(startDate, i)
 
     plan.push({
       period: i,
@@ -93,16 +91,12 @@ export function generateEqualPrincipalPlan(
   return plan
 }
 
-// 根据 cron 表达式计算下一次触发时间
+// 根据 cron 表达式计算下一次触发时间（兼容旧调用；月度 29-31 号自动钳制到月末）
 export function getNextTriggerTime(cron: string, fromDate?: Date): Date | null {
-  try {
-    const interval = CronExpressionParser.parse(cron, {
-      currentDate: fromDate || new Date(),
-    })
-    return interval.next().toDate()
-  } catch {
-    return null
-  }
+  return computeNextTrigger(
+    { rule: null, cron, holidayPolicy: 'NONE' },
+    fromDate || new Date(),
+  )
 }
 
 // 标签追加"固定收支"

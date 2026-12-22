@@ -1,5 +1,6 @@
 /** 固定收支领域类型(权威,以后端响应为准) */
 import type { RecordType } from './record.js';
+import type { RecurringExecution, RecurringHolidayPolicy, RecurringScheduleRule } from '../recurring-schedule.js';
 
 export type RecurringType = 'PERIODIC' | 'LOAN';
 
@@ -22,10 +23,10 @@ export const LOAN_INTEREST_METHOD_LABELS: Record<LoanInterestMethod, string> = {
   EQUAL_PRINCIPAL: '等额本金',
 };
 
-export type RepaymentPlanStatus = 'PENDING' | 'GENERATED';
+export type RepaymentPlanStatus = 'PENDING' | 'GENERATED' | 'FAILED';
 
 /** 还款计划状态全集 */
-export const REPAYMENT_PLAN_STATUSES = ['PENDING', 'GENERATED'] as const;
+export const REPAYMENT_PLAN_STATUSES = ['PENDING', 'GENERATED', 'FAILED'] as const;
 
 export interface RecurringTransaction {
   id: string;
@@ -44,6 +45,10 @@ export interface RecurringTransaction {
   ownerId: string;
   owner: { id: string; name: string; email: string } | null;
   cron: string;
+  /** 结构化周期规则；为空时按旧的 cron 规则解释 */
+  scheduleRule?: RecurringScheduleRule | null;
+  /** 节假日调整策略：不处理/顺延/提前 */
+  holidayPolicy?: RecurringHolidayPolicy;
   active: boolean;
   recurringType: RecurringType;
   loanTotalAmount: number | null;
@@ -58,6 +63,7 @@ export interface RecurringTransaction {
   createdAt: string;
   updatedAt: string;
   repaymentPlans?: RepaymentPlan[];
+  executions?: RecurringExecution[];
   // mobile 展示派生字段(可选)
   accountName?: string;
   toAccountName?: string;

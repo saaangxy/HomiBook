@@ -58,6 +58,9 @@ export function RepaymentPlanTable({ plans }: Props) {
                   if (p.status === 'GENERATED') {
                     return <Badge className="text-[10px] bg-[#22c55e]/10 text-[#22c55e] whitespace-nowrap">已生成</Badge>
                   }
+                  if (p.status === 'FAILED') {
+                    return <Badge variant="destructive" className="text-[10px] whitespace-nowrap">生成失败</Badge>
+                  }
                   if (isPastDue) {
                     return <Badge className="text-[10px] whitespace-nowrap">已到期</Badge>
                   }

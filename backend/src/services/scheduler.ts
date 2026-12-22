@@ -1,7 +1,6 @@
 ﻿import cron from 'node-cron'
 import { prisma } from '../app.js'
-import { getNextTriggerTime, ensureFixedTag } from './recurring.js'
-import { BACKUP_SCHEDULES, normalizeRecordType } from '@homibook/core'
+import { BACKUP_SCHEDULES } from '@homibook/core'
 import { cleanupExpiredAuditLogs, getLogRetentionDays } from './ai/audit.js'
 import { ALL_BACKUP_MODULES, cleanupAfterScheduledBackup, createSnapshot } from './backup/snapshot.js'
 import { syncHolidays } from './holiday-sync.js'
@@ -10,12 +9,7 @@ import {
   cleanupExpiredShareCodes,
   type DataCleanupClient,
 } from './data-cleanup.js'
-import {
-  computeNextRunAt,
-  ensureBackupDir,
-  readBackupSettings,
-  updateBackupSchedule,
-} from './backup/store.js'
+import { computeNextRunAt, ensureBackupDir, readBackupSettings, updateBackupSchedule } from './backup/store.js'
 import {
   cleanupExpiredTaskExecutions,
   createTaskCenter,
@@ -26,67 +20,33 @@ import {
   type TaskUpcomingContext,
   type TaskUpcomingSource,
 } from './task-center.js'
+import {
+  computeNextTrigger,
+  getNextOccurrences,
+  loadHolidayMap,
+} from './recurring-schedule.js'
+import { runRecurringTick as runRecurringTickEngine, scheduleInputOf } from './recurring-engine.js'
 
 interface CronLike {
   schedule(cronExpression: string, fn: () => void): { stop(): void }
-}
-
-interface PrismaLike {
-  recurringTransaction: {
-    findMany(args: any): Promise<any[]>
-    update(args: any): Promise<any>
-  }
-  repaymentPlan: {
-    findFirst(args: any): Promise<any>
-    update(args: any): Promise<any>
-  }
-  record: {
-    create(args: any): Promise<any>
-  }
-  $transaction<T>(fn: (tx: any) => Promise<T>): Promise<T>
-}
-
-interface RecurringTxParams {
-  id: string
-  accountBookId: string
-  type: string
-  amount: number
-  remark: string | null
-  tags: string
-  accountId: string
-  toAccountId: string | null
-  categoryCode: string | null
-  payer: string | null
-  ownerId: string
-  cron: string
-  recurringType: string
-  loanTotalAmount: number | null
-  loanRemainingAmount: number | null
-  loanInterestRate: number | null
-  loanInterestMethod: string | null
-  loanStartDate: Date | null
-  loanTermMonths: number | null
-  loanMonthlyPayment: number | null
 }
 
 let taskCenter: TaskCenter | null = null
 
 /** 固定收支：仅列出有实际待生成条目的未来时间（过滤掉每分钟空检查的 tick） */
 async function getUpcomingRecurring(ctx: TaskUpcomingContext): Promise<TaskUpcomingSource[]> {
-  const client = ctx.client as unknown as PrismaLike
-  const list = await client.recurringTransaction.findMany({
-    where: { active: true, nextGenerateAt: { not: null } },
-  })
+  const client = ctx.client as any
+  const list = await client.recurringTransaction.findMany({ where: { active: true } })
+  const holidays = await loadHolidayMap(client)
   const runs: TaskUpcomingSource[] = []
   for (const rt of list) {
+    const input = scheduleInputOf(rt)
     const stored = rt.nextGenerateAt ? new Date(rt.nextGenerateAt) : null
-    let first = stored && !Number.isNaN(stored.getTime()) ? stored : getNextTriggerTime(rt.cron, ctx.now)
-    // 已逾期项会被下一轮 tick 立刻生成，这里只展示未来的实际执行时间
-    if (first && first.getTime() < ctx.now.getTime()) {
-      first = getNextTriggerTime(rt.cron, ctx.now)
-    }
+    const first = stored && !Number.isNaN(stored.getTime()) && stored.getTime() >= ctx.now.getTime()
+      ? stored
+      : computeNextTrigger(input, ctx.now, holidays)
     if (!first) continue
-    const dates = [first, ...expandCronOccurrences(rt.cron, first, Math.max(0, ctx.limit - 1))]
+    const dates = [first, ...getNextOccurrences(input, first, Math.max(0, ctx.limit - 1), holidays)]
     for (const date of dates.slice(0, ctx.limit)) {
       runs.push({ at: date, label: rt.name || '固定收支' })
     }
@@ -124,10 +84,10 @@ function registerDefaultTasks(center: TaskCenter) {
   center.register({
     key: 'recurring.generate',
     name: '固定收支生成',
-    description: '每分钟检查并生成到期的固定收支/贷款流水',
+    description: '每分钟检查并生成到期的固定收支/贷款流水（单条隔离，失败自动重试）',
     group: 'recurring',
     cron: '* * * * *',
-    handler: (ctx) => runRecurringTick(ctx.client as unknown as PrismaLike),
+    handler: (ctx) => runRecurringTick(ctx.client),
     upcoming: getUpcomingRecurring,
   })
   center.register({
@@ -183,17 +143,20 @@ export function getTaskCenter(): TaskCenter {
   return taskCenter
 }
 
-/** 固定收支 tick：处理所有到期的固定收支/贷款 */
-export async function runRecurringTick(client: PrismaLike = prisma): Promise<TaskOutcome> {
-  const now = new Date()
-  const due = await client.recurringTransaction.findMany({
-    where: { active: true, nextGenerateAt: { lte: now } },
-  })
-  if (due.length === 0) return { summary: '没有到期的固定收支', recordsHistory: false }
-  for (const rt of due) {
-    await generateRecord(rt, client)
+/** 固定收支 tick：处理到期条目与失败重试（单条隔离） */
+export async function runRecurringTick(client: any = prisma, now?: Date): Promise<TaskOutcome> {
+  const stats = await runRecurringTickEngine(client, now)
+  if (stats.due === 0 && stats.retried === 0) {
+    return { summary: '没有到期的固定收支', recordsHistory: false }
   }
-  return { summary: `生成 ${due.length} 条到期固定收支`, recordsHistory: true }
+  const parts: string[] = []
+  if (stats.generated > 0) parts.push(`生成 ${stats.generated} 条`)
+  if (stats.failed > 0) parts.push(`失败 ${stats.failed} 条`)
+  if (stats.retried > 0) parts.push(`重试 ${stats.retried} 条`)
+  return {
+    summary: parts.length > 0 ? parts.join('，') : `检查 ${stats.due} 条到期固定收支`,
+    recordsHistory: true,
+  }
 }
 
 async function runHistoryCleanup(client: TaskPrisma): Promise<TaskOutcome> {
@@ -207,7 +170,7 @@ async function runHistoryCleanup(client: TaskPrisma): Promise<TaskOutcome> {
   }
 }
 
-export function startScheduler(client: PrismaLike = prisma, cronLib: CronLike = cron) {
+export function startScheduler(client: any = prisma, cronLib: CronLike = cron) {
   // 每天 03:00 检查一次定时备份是否到点（每天/每周/每月各自独立开关，配置改动即时生效）
   ensureBackupDir()
   const backupSettings = readBackupSettings()
@@ -229,7 +192,7 @@ export function startScheduler(client: PrismaLike = prisma, cronLib: CronLike = 
   const center = client === prisma
     ? getTaskCenter()
     : (() => {
-      const custom = createTaskCenter({ client: client as unknown as TaskPrisma })
+      const custom = createTaskCenter({ client: client as TaskPrisma })
       registerDefaultTasks(custom)
       return custom
     })()
@@ -321,91 +284,4 @@ async function tickAutoBackup(): Promise<TaskOutcome> {
     summary: `执行 ${completed + failed} 个定时备份${failed > 0 ? `，失败 ${failed} 个` : ''}`,
     recordsHistory: true,
   }
-}
-
-export async function generateRecord(rt: RecurringTxParams, client: PrismaLike = prisma) {
-  const now = new Date()
-  let amount = rt.amount
-  let remark = rt.remark || ''
-
-  // 贷款类型：获取当前期还款计划
-  if (rt.recurringType === 'LOAN' && rt.loanInterestMethod && rt.loanStartDate && rt.loanTermMonths) {
-    const planItem = await client.repaymentPlan.findFirst({
-      where: {
-        recurringTransactionId: rt.id,
-        status: 'PENDING',
-        dueDate: { lte: now },
-      },
-      orderBy: { period: 'asc' },
-    })
-
-    if (planItem) {
-      amount = planItem.totalPayment
-      remark = `${remark}\n本金: ${planItem.principal.toFixed(2)} | 利息: ${planItem.interest.toFixed(2)}`
-
-      // 原子事务：创建记录 + 更新计划 + 更新定期交易
-      await client.$transaction(async (tx) => {
-        const tags = ensureFixedTag(JSON.parse(rt.tags))
-        const record = await tx.record.create({
-          data: {
-            accountBookId: rt.accountBookId,
-            type: normalizeRecordType(rt.type),
-            amount,
-            // 用还款日而非调度时刻：逾期补生成时 now 可能已跨月，
-            // 会让「流水日期」与「备注里的本金/利息（属 planItem 那一期）」对不上
-            date: planItem.dueDate,
-            remark: remark.trim(),
-            tags: JSON.stringify(tags),
-            accountId: rt.accountId,
-            categoryCode: rt.categoryCode,
-            payer: rt.payer,
-            ownerId: rt.ownerId,
-          },
-        })
-
-        await tx.repaymentPlan.update({
-          where: { id: planItem.id },
-          data: { status: 'GENERATED', generatedRecordId: record.id },
-        })
-
-        await tx.recurringTransaction.update({
-          where: { id: rt.id },
-          data: {
-            loanRemainingAmount: planItem.remainingPrincipal,
-            lastGeneratedAt: now,
-            nextGenerateAt: getNextTriggerTime(rt.cron, now),
-          },
-        })
-      })
-      return
-    }
-  }
-
-  // 周期类型：直接生成流水
-  const isTransfer = rt.type === 'TRANSFER'
-  const tags = ensureFixedTag(JSON.parse(rt.tags))
-  await client.record.create({
-    data: {
-      accountBookId: rt.accountBookId,
-      type: normalizeRecordType(rt.type),
-      amount,
-      date: now,
-      remark: remark || undefined,
-      tags: JSON.stringify(tags),
-      accountId: rt.accountId,
-      fromAccountId: isTransfer ? rt.accountId : undefined,
-      toAccountId: isTransfer ? rt.toAccountId : undefined,
-      categoryCode: rt.categoryCode,
-      payer: rt.payer,
-      ownerId: rt.ownerId,
-    },
-  })
-
-  await client.recurringTransaction.update({
-    where: { id: rt.id },
-    data: {
-      lastGeneratedAt: now,
-      nextGenerateAt: getNextTriggerTime(rt.cron, now),
-    },
-  })
 }
