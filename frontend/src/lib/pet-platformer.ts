@@ -514,6 +514,7 @@ function tryJumpToward(w: PetWalker, o: WalkerOptions, goal: TargetGoal): boolea
   const radius = Math.max(HOP_RADIUS_MIN, Math.min(HOP_RADIUS_MAX, size * HOP_RADIUS_RATIO))
   const maxRise = Math.min(JUMP_RISE_MAX, Math.max(JUMP_RISE_MIN, size * JUMP_RISE_RATIO))
   const maxDrop = Math.max(480, Math.min(1200, size * 6))
+  const targetBelow = goal.top > feetY + 2
   const currentDist = Math.hypot(w.x - goal.x, feetY - goal.top)
   let best: { index: number; targetX: number; targetTop: number; dist: number } | null = null
   platforms.forEach((p, index) => {
@@ -526,7 +527,8 @@ function tryJumpToward(w: PetWalker, o: WalkerOptions, goal: TargetGoal): boolea
       return
     }
     const rise = feetY - p.top
-    if (rise > maxRise || rise < -maxDrop) return
+    // 目标在下方时向下不设落差上限，允许直接落向更低平台/地面（高页面里否则会够不到地面而卡在卡片上）
+    if (rise > maxRise || (!targetBelow && rise < -maxDrop)) return
     const minX = Math.max(0, p.left)
     const maxX = Math.min(width - size, p.right - size)
     if (maxX < minX) return
@@ -604,7 +606,41 @@ function stepToward(
     return { dir: w.dir, airborne: false, walking: true }
   }
 
-  // 不在目标平台：能沿当前平台朝目标 x 走时先走，避免在卡片之间来回跳
+  const feetY = w.y + size
+  const targetBelow = goal.top > feetY + 2
+
+  // 目标在下方：优先直接跳/落向更低的平台；跳不到时直接走向最近边缘迈出。
+  // 不要先对齐目标 x 再走向边缘，否则两段逻辑每帧互相拉扯，会在原地左右抖动。
+  if (targetBelow && !current.floor) {
+    w.stepOff = false
+    if (tryJumpToward(w, o, goal)) {
+      return stepAir(w, dt, o)
+    }
+    const dir =
+      goal.x < minLeft ? -1 : goal.x > maxLeft ? 1 : (w.x - minLeft <= maxLeft - w.x ? -1 : 1)
+    const edgeX = dir === 1 ? maxLeft : minLeft
+    if (Math.abs(edgeX - w.x) > 1) {
+      w.walkTo = edgeX
+      w.dir = dir
+      w.x += dir * Math.min(step, Math.abs(edgeX - w.x))
+      return { dir, airborne: false, walking: true }
+    }
+    // 已在边缘：记录 jumpFrom 后下落，避免落地判定把当前平台重新当作落点（视口边缘无法继续外移时尤其重要）
+    const fromIndex = w.platform
+    w.x = edgeX
+    w.walkTo = null
+    w.dir = dir
+    w.grounded = false
+    w.platform = -1
+    w.vy = 0
+    w.vx = 0
+    w.bounced = false
+    w.jumpFrom = fromIndex
+    w.jumpTo = -1
+    return { dir, airborne: true, walking: false }
+  }
+
+  // 不在目标平台（目标在上方或同高）：能沿当前平台朝目标 x 走时先走，避免在卡片之间来回跳
   const destX = clamp(goal.x, minLeft, maxLeft)
   const dx = destX - w.x
   if (Math.abs(dx) > 1) {
@@ -615,39 +651,11 @@ function stepToward(
     return { dir: w.dir, airborne: false, walking: true }
   }
 
-  // 已到当前平台可走的极限位置（或目标在正下方）：尝试朝目标平台/更近的平台跳一步
+  // 已到当前平台可走的极限位置：尝试朝目标平台/更近的平台跳一步
   w.walkTo = null
   w.stepOff = false
   if (tryJumpToward(w, o, goal)) {
     return stepAir(w, dt, o)
-  }
-
-  // 目标在当前平台下方但单次跳跃够不着：非地面平台走到目标方向的边缘（或最近边缘）再迈出去往下掉
-  const feetY = w.y + size
-  const targetBelow = goal.top > feetY + 2
-  if (!current.floor && targetBelow) {
-    const dir =
-      goal.x < minLeft ? -1 : goal.x > maxLeft ? 1 : (w.x - minLeft <= maxLeft - w.x ? -1 : 1)
-    const edgeX = dir === 1 ? maxLeft : minLeft
-    if (Math.abs(edgeX - w.x) > 1) {
-      w.walkTo = edgeX
-      w.dir = dir
-      w.x += dir * Math.min(step, Math.abs(edgeX - w.x))
-      return { dir, airborne: false, walking: true }
-    }
-    const nextX = clamp(w.x + dir * size * 0.6, 0, Math.max(0, width - size))
-    const nextCenter = nextX + size / 2
-    if (nextCenter < current.left || nextCenter > current.right) {
-      w.x = nextX
-      w.dir = dir
-      w.grounded = false
-      w.platform = -1
-      w.vy = 0
-      w.vx = 0
-      w.bounced = false
-      w.jumpTo = -1
-      return { dir, airborne: true, walking: false }
-    }
   }
 
   // 目标在平台外（例如上方够不着的卡片）：非地面平台走到边缘迈出去往下掉，掉到下一层再继续寻路
@@ -656,6 +664,7 @@ function stepToward(
     const nextX = clamp(w.x + dir * size * 0.6, 0, Math.max(0, width - size))
     const nextCenter = nextX + size / 2
     if (nextCenter < current.left || nextCenter > current.right) {
+      const fromIndex = w.platform
       w.x = nextX
       w.dir = dir
       w.grounded = false
@@ -663,6 +672,7 @@ function stepToward(
       w.vy = 0
       w.vx = 0
       w.bounced = false
+      w.jumpFrom = fromIndex
       w.jumpTo = -1
       return { dir, airborne: true, walking: false }
     }
@@ -790,12 +800,14 @@ export function stepWalker(w: PetWalker, dt: number, o: WalkerOptions): WalkerFr
         const nextX = clamp(w.x + w.dir * size * 0.6, 0, Math.max(0, width - size))
         const nextCenter = nextX + size / 2
         if (nextCenter < current.left || nextCenter > current.right) {
+          const fromIndex = w.platform
           w.x = nextX
           w.grounded = false
           w.platform = -1
           w.vy = 0
           w.vx = 0
           w.bounced = false
+          w.jumpFrom = fromIndex
           w.jumpTo = -1
           return { dir: w.dir, airborne: true, walking: false }
         }
