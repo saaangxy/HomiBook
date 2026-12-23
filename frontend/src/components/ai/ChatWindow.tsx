@@ -89,12 +89,12 @@ export function ChatWindow({
 
   const {
     sessions, currentSessionId,
-    setSessions, setCurrentSession, sendMessage, retryMessage, selectBranch, stopStreaming,
+    setSessions, setCurrentSession, sendMessage, truncateMessagesFrom, stopStreaming,
     setSessionData, setSessionLoading, clearSessionData, hasCachedSession,
     webSearchEnabled, setWebSearchEnabled,
   } = useChatStore()
-  // 当前会话消息视图(活跃路径按分支选择派生,单一数据源在 sessionCache)
-  const { messages, allMessages, loading: messagesLoading } = useSessionView()
+  // 当前会话消息（单条线性链）
+  const { messages, loading: messagesLoading } = useSessionView()
   /** 会话列表加载中(首次进入):列表用占位而不是「暂无会话」 */
   const [sessionsLoading, setSessionsLoading] = useState(false)
 
@@ -287,7 +287,6 @@ export function ChatWindow({
           dbId: m.id,
           role: m.role as 'user' | 'assistant',
           blocks,
-          parentMessageId: m.parentMessageId ?? undefined,
           // 恢复用户消息附件(服务端 URL,刷新/冷启动后仍可回显)
           ...(m.attachments?.length ? { attachments: m.attachments } : {}),
           // 历史回显也带上用量与注入信息(此前只映射附件,刷新后 Token 行与注入提示会消失)
@@ -295,16 +294,8 @@ export function ChatWindow({
           ...(m.injections?.length ? { injections: m.injections } : {}),
         }
       })
-      // 老数据里首条消息的 parent 为空（当时前端还没用 greeting 做锚点），它自成「根」；
-      // 而 buildActivePath 在根级别不做择一 ⇒ 编辑首条时新旧两条会并列、没有版本切换。
-      // 这里把「无父的 user 消息」统一挂到 greeting 下并把 greeting 补进集合，让它重新参与分支择一。
-      const needsGreeting = parsed.some(
-        (m) => m.parentMessageId === 'greeting' || (m.role === 'user' && !m.parentMessageId),
-      )
-      const normalized = needsGreeting
-        ? parsed.map((m) => (m.role === 'user' && !m.parentMessageId ? { ...m, parentMessageId: 'greeting' } : m))
-        : parsed
-      setSessionData(id, needsGreeting ? [greetingMsg, ...normalized] : (parsed.length > 0 ? parsed : [greetingMsg]))
+      // 单消息链：始终在顶部放本地欢迎语
+      setSessionData(id, parsed.length > 0 ? [greetingMsg, ...parsed] : [greetingMsg])
     } catch {
       // 拉取失败:清掉占位条目,否则下次切回来会被 hasCachedSession 当成「已缓存」而不再拉取
       clearSessionData(id)
@@ -368,21 +359,7 @@ export function ChatWindow({
     const hasPreset = !!preset?.attachmentIds?.length
     if ((!msg && pendingFiles.length === 0 && !hasPreset) || !currentBookId || isCurrentStreaming) return
     setInput('')
-
-    // 父 = 对话末端**有实体**的消息：从末尾往前找第一条有 dbId 的（本地锚点 greeting 也算）。
-    // 尚未落库的临时 msg-* 跳过 —— 发给后端会写入指向不存在消息的外键（84d70a1 修的就是它）。
-    //
-    // 原实现是「只认最后一条」，前提是「发送时流一定已结束，末端要么有 dbId、要么是 greeting」。
-    // 该前提在上游报错时不成立：错误以**流内 error part** 到达，后端只推 error 事件、**不落库**
-    // （routes/chat.ts 的 error part 分支），于是末条 assistant 永远没有 dbId → parentId 被丢空 →
-    // 落库成 parentMessageId=null → 刷新后被前端归一化成 greeting 的子节点，和首条用户消息
-    // 成了同一父下的多版本分支（消息"跑"到会话开头）。
-    let parentId: string | undefined
-    for (let i = messages.length - 1; i >= 0; i--) {
-      const m = messages[i]
-      if (m.dbId) { parentId = m.dbId; break }
-      if (m.id === 'greeting') { parentId = 'greeting'; break }
-    }
+    const isFirstUserMessage = !messages.some((m) => m.role === 'user')
 
     // 附件一律当普通附件发出(模型只对图片做视觉直读,其余进附件清单)。
     // preset 是已经在别处上传好的附件(工具栏「导入账单」入口:账单文件先落成附件,再把 attachmentId 交给 AI)。
@@ -410,50 +387,63 @@ export function ChatWindow({
       createSession({ accountBookId: currentBookId, title }).then((res) => {
         setSessions([res.session, ...sessions])
         setCurrentSession(res.session.id)
-        sendMessage(currentBookId, msg, parentId, undefined, attachmentIds, attachments, webSearchEnabled)
+        sendMessage(currentBookId, msg, undefined, attachmentIds, attachments, webSearchEnabled)
       })
       return
     }
 
-    sendMessage(currentBookId, msg, parentId, undefined, attachmentIds, attachments, webSearchEnabled)
+    sendMessage(currentBookId, msg, undefined, attachmentIds, attachments, webSearchEnabled)
 
     // 首条消息且有文本时更新会话标题（纯图片由 AI 生成标题）
-    if ((!parentId || parentId === 'greeting') && currentSessionId && msg.trim()) {
+    if (isFirstUserMessage && currentSessionId && msg.trim()) {
       const title = msg.length > 30 ? msg.slice(0, 30) + '...' : msg
       updateSession(currentSessionId, { title }).catch(() => {})
       setSessions(sessions.map(s => s.id === currentSessionId ? { ...s, title } : s))
     }
   }
 
-  // 编辑消息并提交：取被编辑消息的前一条消息作为 parent，创建新分支
+  // 编辑并重新发送：移除该用户消息及其后的全部消息，再以新文本重发
   const handleEditSubmit = (msgId: string, newText: string) => {
     if (!currentBookId || isCurrentStreaming) return
-    const idx = messages.findIndex((m) => m.id === msgId)
-    // 编辑重发同样要带上原附件:否则改完文字后图片/文件就丢了
-    const attachments = idx >= 0 ? messages[idx].attachments : undefined
+    const target = messages.find((m) => m.id === msgId)
+    if (!target || target.role !== 'user') return
+    const attachments = target.attachments
     const attachmentIds = attachments?.map((a) => a.id)
-    // 编辑重发 = 在原位置「新开一条分支」：新消息必须与被编辑消息同父，
-    // 否则两条会各成一支（既不出现版本切换，也不互相替换）。
-    // 所以直接用被编辑消息自己的 parentMessageId，不再「往前找带 dbId 的消息」——
-    // 那种查找会跳过 greeting / 本地父，导致新旧的父不一致（版本分支消失）。
-    const parentId = idx >= 0 ? messages[idx].parentMessageId : undefined
+    const resendFromMessageId = target.dbId
 
+    truncateMessagesFrom(target.id)
     if (!currentSessionId) {
       const title = newText.length > 30 ? newText.slice(0, 30) + '...' : newText
       createSession({ accountBookId: currentBookId, title }).then((res) => {
         setSessions([res.session, ...sessions])
         setCurrentSession(res.session.id)
-        sendMessage(currentBookId, newText, parentId, undefined, attachmentIds, attachments)
+        sendMessage(currentBookId, newText, resendFromMessageId, attachmentIds, attachments, webSearchEnabled)
       })
       return
     }
 
-    sendMessage(currentBookId, newText, parentId, undefined, attachmentIds, attachments)
+    sendMessage(currentBookId, newText, resendFromMessageId, attachmentIds, attachments, webSearchEnabled)
   }
 
-  // 重试：清理本地状态后重新生成
+  // 从某个用户消息节点重新发送（内容不变）：移除该节点及其后的全部消息
+  const handleResendUser = (userMsgId: string) => {
+    if (!currentBookId || isCurrentStreaming) return
+    const target = messages.find((m) => m.id === userMsgId)
+    if (!target || target.role !== 'user') return
+    const text = target.blocks
+      .filter((b) => b.type === 'text')
+      .map((b) => b.content)
+      .join('\n')
+    const attachments = target.attachments
+    if (!text && !attachments?.length) return
+
+    truncateMessagesFrom(target.id)
+    sendMessage(currentBookId, text, target.dbId, attachments?.map((a) => a.id), attachments, webSearchEnabled)
+  }
+
+  // 重试助手回复：回到对应的用户发送节点重新发送，并移除该节点之后的内容
   const handleRetry = (assistantMsgId: string) => {
-    if (!currentBookId) return
+    if (!currentBookId || isCurrentStreaming) return
     const idx = messages.findIndex((m) => m.id === assistantMsgId)
     if (idx <= 0) return
     const prevUserMsg = messages[idx - 1]
@@ -462,21 +452,11 @@ export function ChatWindow({
       .filter((b) => b.type === 'text')
       .map((b) => b.content)
       .join('\n')
-    // 附件随原消息一起重发:否则新插入的用户消息没有附件 —— 模型既看不到图,也收不到
-    // 附件清单(表现为「重试后 AI 忘了刚才那张图/那个账单文件」)。纯图片消息(无文本)
-    // 同样允许重试(后端 schema 要求「文本或附件至少一个」)。
     const attachments = prevUserMsg.attachments
     if (!text && !attachments?.length) return
 
-    const assistantDbId = messages[idx].dbId || messages[idx].id
-    // 重试同理：新的用户消息要顶替被重试的那一轮（与被重试的前一条用户消息同父），
-    // 否则会插到别处、旧回复也不被替换。用 prevUserMsg 自己的 parentMessageId。
-    const parentId = prevUserMsg.parentMessageId
-
-    // 先清理本地状态
-    retryMessage(assistantMsgId)
-    // 再发送新消息（replaceAssistantDbId 告诉后端删除旧消息）
-    sendMessage(currentBookId, text, parentId, assistantDbId, attachments?.map((a) => a.id), attachments)
+    truncateMessagesFrom(prevUserMsg.id)
+    sendMessage(currentBookId, text, prevUserMsg.dbId, attachments?.map((a) => a.id), attachments, webSearchEnabled)
   }
 
   // ---- 导入 ----
@@ -713,16 +693,6 @@ export function ChatWindow({
               </div>
             )}
             {messages.map((msg, msgIndex) => {
-              // 检查当前消息所在位置的所有版本（同一 parentMessageId 的消息）
-              const allVersions = msg.parentMessageId
-                ? allMessages
-                    .filter((m) => m.parentMessageId === msg.parentMessageId)
-                    .map((m, i) => ({
-                      id: m.dbId || m.id,
-                      label: `v${i + 1}`,
-                      isActive: (m.dbId || m.id) === (msg.dbId || msg.id),
-                    }))
-                : []
               // 欢迎语内容按当前配置实时渲染：设置页改完立刻生效，不用重开会话
               const displayMsg = msg.id === 'greeting'
                 ? {
@@ -738,13 +708,12 @@ export function ChatWindow({
                       onRetry={msg.role === 'assistant' && msg.id !== 'greeting' && !!msg.dbId && !msg.isStreaming
                         ? () => handleRetry(msg.id)
                         : undefined}
+                      onResend={(msg.role === 'user' && msg.id !== 'greeting' && !!msg.dbId && !msg.isStreaming)
+                        ? () => handleResendUser(msg.id)
+                        : undefined}
                       onEditSubmit={msg.role === 'user'
                         ? handleEditSubmit
                         : undefined}
-                      versions={allVersions.length > 1 ? allVersions : undefined}
-                      onSwitchVersion={(versionId) => {
-                        if (msg.parentMessageId) selectBranch(msg.parentMessageId, versionId)
-                      }}
                     />
                   </div>
                   {/* 桌宠互动插话：紧跟在发生互动时的那条消息之后 */}

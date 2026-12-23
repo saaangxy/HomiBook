@@ -6,7 +6,6 @@ export interface ChatMessage {
   id: string;
   role: ChatRole;
   content: string;
-  parentMessageId: string | null;
   createdAt: string;
   /** 用户消息关联的附件(历史会话回显;仅带附件的消息返回) */
   attachments?: { id: string; url: string; originalFilename: string }[];
@@ -90,7 +89,6 @@ export interface SuggestionOption {
 export interface Message {
   id: string;
   dbId?: string;
-  parentMessageId?: string;
   role: ChatRole;
   blocks: MessageBlock[];
   isStreaming?: boolean;

@@ -18,48 +18,54 @@ export async function loadChatAttachments(
 }
 
 /**
- * 重试：删除被替换的助手消息及其所有后继（按 parentMessageId 逐层向下）。
- * 返回「被替换的那条用户消息」id —— 它的注入消息要继承给新消息。
+ * 取会话最新一条线性链。
+ * 新数据按 parentMessageId 线性追加；历史遗留的多分支数据取「最后一条根 + 每层最后一个子节点」。
+ * 入参必须按时间升序（createdAt asc）。
  */
-export async function deleteAssistantSubtree(replaceAssistantDbId: string): Promise<string | null> {
-  const replaced = await prisma.chatMessage.findUnique({
-    where: { id: replaceAssistantDbId },
-    select: { parentMessageId: true },
-  })
-  const retriedUserId = replaced?.parentMessageId ?? null
-
-  let idsToDelete = [replaceAssistantDbId]
-  while (idsToDelete.length > 0) {
-    await prisma.chatMessage.deleteMany({ where: { id: { in: idsToDelete } } })
-    const children = await prisma.chatMessage.findMany({
-      where: { parentMessageId: { in: idsToDelete } },
-      select: { id: true },
-    })
-    idsToDelete = children.map((c) => c.id)
+export function buildLatestChain<T extends { id: string; parentMessageId: string | null }>(rows: T[]): T[] {
+  if (rows.length === 0) return []
+  const byId = new Map(rows.map((r) => [r.id, r]))
+  const childrenByParent = new Map<string, T[]>()
+  const roots: T[] = []
+  for (const row of rows) {
+    const pid = row.parentMessageId && byId.has(row.parentMessageId) ? row.parentMessageId : null
+    if (!pid || pid === 'greeting') {
+      roots.push(row)
+      continue
+    }
+    const list = childrenByParent.get(pid)
+    if (list) list.push(row)
+    else childrenByParent.set(pid, [row])
   }
-  return retriedUserId
+  let current: T | undefined = roots[roots.length - 1] ?? rows[rows.length - 1]
+  const chain: T[] = []
+  const seen = new Set<string>()
+  while (current && !seen.has(current.id)) {
+    chain.push(current)
+    seen.add(current.id)
+    const kids = childrenByParent.get(current.id)
+    current = kids && kids.length > 0 ? kids[kids.length - 1] : undefined
+  }
+  return chain
 }
 
-/** 从 parentMessageId 沿链回溯到根，得到纯文本历史（history 与 historyIds 严格一一对应） */
-export function buildHistoryChain(
-  allMessages: { id: string; role: string; content: string; parentMessageId: string | null }[],
-  parentId: string | null,
-): { history: { role: 'user' | 'assistant'; content: string }[]; historyIds: string[] } {
-  const history: { role: 'user' | 'assistant'; content: string }[] = []
-  const historyIds: string[] = []
-  if (!parentId) return { history, historyIds }
+export interface SessionChainMessage {
+  id: string
+  role: string
+  content: string
+  parentMessageId: string | null
+  createdAt: Date
+}
 
-  let currentId: string | null = parentId
-  while (currentId) {
-    const msg = allMessages.find((m) => m.id === currentId)
-    if (!msg) break
-    if (msg.role === 'user' || msg.role === 'assistant') {
-      history.unshift({ role: msg.role, content: msg.content })
-      historyIds.unshift(msg.id)
-    }
-    currentId = msg.parentMessageId
-  }
-  return { history, historyIds }
+/** 读取会话当前单链（最新分支链，不含 inject 消息） */
+export async function getSessionChain(sessionId: string): Promise<SessionChainMessage[]> {
+  const rows = await prisma.chatMessage.findMany({
+    where: { sessionId, role: { not: INJECT_ROLE } },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: { id: true, role: true, content: true, parentMessageId: true, createdAt: true },
+    take: 1000,
+  })
+  return buildLatestChain(rows)
 }
 
 export interface PendingToolMsg {
@@ -102,12 +108,15 @@ export async function findPendingToolMessage(toolCallId: string, userId: string)
 
 /** 从 DB 重建 AI SDK 消息数组（含注入折叠、附件摘要补全、待注入图片） */
 export async function buildChatMessages(sessionId: string, pendingToolResults: { toolCallId: string; toolName: string; result: unknown }[]): Promise<{ messages: any[]; messageIds: string[] }> {
-  const dbMessages = await prisma.chatMessage.findMany({
+  const allDbMessages = await prisma.chatMessage.findMany({
     where: { sessionId },
-    orderBy: { createdAt: 'asc' },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     select: { id: true, role: true, content: true, reasoningContent: true, toolCalls: true, parentMessageId: true, modelProvider: true, modelName: true, tokenCount: true },
     take: 1000,
   })
+  // 单消息链：历史遗留多分支数据也只重放最新一条链；inject 消息始终保留供折叠
+  const chainIds = new Set(buildLatestChain(allDbMessages.filter((m) => m.role !== INJECT_ROLE)).map((m) => m.id))
+  const dbMessages = allDbMessages.filter((m) => m.role === INJECT_ROLE || chainIds.has(m.id))
 
   const pendingIds = new Set(pendingToolResults.map(p => p.toolCallId))
   /** 已插到所属 assistant 消息后面的 pending 结果（其余走兜底追加） */

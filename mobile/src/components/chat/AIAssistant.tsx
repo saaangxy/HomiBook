@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Markdown from 'react-native-markdown-display';
-import { ArrowDown, Bot, Brain, Camera, ChevronDown, ChevronLeft, ChevronRight, FileText, FileUp, Globe, ImagePlus, List, Pencil, Plus, RefreshCw, Send, Settings, Shirt, Sparkles, StopCircle, Trash2, X } from 'lucide-react-native';
+import { ArrowDown, Bot, Brain, Camera, ChevronDown, FileText, FileUp, Globe, ImagePlus, List, Pencil, Plus, RefreshCw, Send, Settings, Shirt, Sparkles, StopCircle, Trash2, X } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useTheme, alpha, haptics } from '@/theme';
 import { Text } from '@/components/ui/Text';
@@ -34,7 +34,7 @@ import { ToolCard, ImageReadHint } from './ToolCard';
 import { ImportFileCard } from './ImportPreviewCard';
 
 // AI 财务助手聊天主体(可嵌入:AI 弹窗 / 记一笔弹窗 AI tab)
-// 复刻 web 端 ChatWindow 能力:流式/Markdown/思考块/工具卡(确认·补充信息·切换账本)/小票上传/账单导入/联网搜索/重试/分支
+// 复刻 web 端 ChatWindow 能力:流式/Markdown/思考块/工具卡(确认·补充信息·切换账本)/小票上传/账单导入/联网搜索/重发
 // 根布局为普通 View flex:1 三段式(会话工具行/消息列表/输入区),由宿主提供弹窗与键盘避让容器
 
 function timeAgo(iso: string): string {
@@ -83,7 +83,7 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
   // 联网开关放在 chat store:发送与确认后续写(/confirm)两条请求都要带同一状态
   const webSearchEnabled = useChatStore((s) => s.webSearchEnabled);
   const setWebSearchEnabled = useChatStore((s) => s.setWebSearchEnabled);
-  /** 编辑态:非 null 表示正在编辑这条用户消息(复用下方输入框,提交走与 web 一致的「同父分支」逻辑) */
+  /** 编辑态:非 null 表示正在编辑这条用户消息(复用下方输入框,发送后重新发送并移除该消息及之后的全部消息) */
   const [editingMsg, setEditingMsg] = useState<Message | null>(null);
   const inputRef = useRef<TextInput>(null);
   const [pendingImages, setPendingImages] = useState<{ id: string; uri: string; fullUrl: string; originalFilename: string }[]>([]);
@@ -123,10 +123,10 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
   const {
     sessions, sessionsLoading, currentSessionId,
     loadSessions, openSession, newSession, deleteSession,
-    sendMessage, retryMessage, stopStreaming, selectBranch,
+    sendMessage, truncateMessagesFrom, stopStreaming,
   } = useChatStore();
-  // 当前会话消息视图(活跃路径按分支选择派生,单一数据源在 sessionCache)
-  const { messages, allMessages, loading: messagesLoading } = useSessionView();
+  // 当前会话消息（单条线性链）
+  const { messages, loading: messagesLoading } = useSessionView();
   // 助手名称、自定义招呼语与快捷短语(与 Web 端共用后端配置)
   const { name: assistantName, greeting: greetingText, quickPrompts } = useAssistantProfile();
   // Live2D 形象:沿用 Web 端配置,运行库由部署者服务器提供(移动端不支持上传)
@@ -389,23 +389,11 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
       : undefined;
     if (!currentSessionId) {
       newSession(bookId).then((s) => {
-        if (s) sendMessage(bookId, msg, undefined, undefined, attachmentIds.length ? attachmentIds : undefined, webSearchEnabled, localAttachments);
+        if (s) sendMessage(bookId, msg, undefined, attachmentIds.length ? attachmentIds : undefined, webSearchEnabled, localAttachments);
       });
       return;
     }
-    // 父 = 对话末端**有实体**的消息:从末尾往前找第一条有 dbId 的(本地锚点 greeting 也算),
-    // 临时 msg-* 跳过(不能落库,会写悬空外键)。
-    //
-    // 不能只认最后一条:上游报错时错误以**流内 error part** 到达,后端只推 error 事件不落库,
-    // 末条 assistant 永远没有 dbId → parentId 丢空 → 落库成 null → 刷新后与首条用户消息
-    // 成了同一父下的多版本分支(消息"跑"到会话开头)。
-    let parentId: string | undefined;
-    for (let i = messages.length - 1; i >= 0; i--) {
-      const m = messages[i];
-      if (m.dbId) { parentId = m.dbId; break; }
-      if (m.id === GREETING_ID) { parentId = GREETING_ID; break; }
-    }
-    sendMessage(bookId, msg, parentId, undefined, attachmentIds.length ? attachmentIds : undefined, webSearchEnabled, localAttachments);
+    sendMessage(bookId, msg, undefined, attachmentIds.length ? attachmentIds : undefined, webSearchEnabled, localAttachments);
   };
 
   /**
@@ -429,26 +417,25 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
   };
 
   /**
-   * 编辑重发:与 web ChatWindow.handleEditSubmit 同一套逻辑 ——
-   * 新消息挂在「被编辑消息的 parentMessageId」下,于是它与被编辑的那条成为**兄弟**,
-   * 形成可切换的版本分支(而不是在末尾新发一条);附件沿用原消息(改完文字不该丢图/文件)。
-   * 注:本端 sendMessage 第 6 参是 enableWebSearch、第 7 参才是 localAttachments。
+   * 编辑重发：移除被编辑的用户消息及其后的全部消息，重新发送新内容；
+   * 附件沿用原消息（改完文字不丢图/文件）。
    */
   const submitEdit = () => {
     const target = editingMsg;
     const newText = input.trim();
     if (!target || !newText || !bookId) return;
-    const idx = messages.findIndex((m) => m.id === target.id);
-    if (idx < 0) return;
-    const attachments = messages[idx].attachments;
+    const msg = messages.find((m) => m.id === target.id);
+    if (!msg) return;
+    const attachments = msg.attachments;
     setEditingMsg(null);
     setInput('');
     haptics.tap();
-    sendMessage(bookId, newText, messages[idx].parentMessageId, undefined, attachments?.map((a) => a.id), undefined, attachments);
+    truncateMessagesFrom(msg.id);
+    sendMessage(bookId, newText, msg.dbId, attachments?.map((a) => a.id), webSearchEnabled, attachments);
   };
 
   const handleSend = () => {
-    // 编辑态下发送 = 提交编辑(生成新版本),不再新发一条消息
+    // 编辑态下发送 = 提交编辑并重新发送
     if (editingMsg) { submitEdit(); return; }
     const msg = input.trim();
     if (!msg && pendingImages.length === 0) return;
@@ -541,26 +528,29 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
     }
   };
 
+  // 从某个用户发送节点重新发送（内容不变）：移除该节点及其后的全部消息
+  const handleResendUser = (userMsg: Message) => {
+    if (!bookId || isStreaming) return;
+    const text = getMessageText(userMsg);
+    const attachments = userMsg.attachments;
+    if (!text && !attachments?.length) return;
+    haptics.tap();
+    truncateMessagesFrom(userMsg.id);
+    sendMessage(bookId, text, userMsg.dbId, attachments?.map((a) => a.id), webSearchEnabled, attachments);
+  };
+
+  // 重试助手回复：回到对应的用户发送节点重新发送，并移除该节点之后的内容
   const handleRetry = (assistantMsgId: string) => {
-    if (!bookId) return;
+    if (!bookId || isStreaming) return;
     const idx = messages.findIndex((m) => m.id === assistantMsgId);
     if (idx <= 0) return;
     const prev = messages[idx - 1];
     if (prev.role !== 'user') return;
     const text = prev.blocks.filter((b) => b.type === 'text').map((b) => b.content).join('\n');
-    // 附件随原消息一起重发:否则新插入的用户消息没有附件 —— 模型既看不到图,也收不到
-    // 附件清单(表现为「重试后 AI 忘了刚才那张图/那个账单文件」)。纯图片消息(无文本)
-    // 同样允许重试(后端 schema 要求「文本或附件至少一个」)。
     const attachments = prev.attachments;
     if (!text && !attachments?.length) return;
-    const assistantDbId = messages[idx].dbId || messages[idx].id;
-    // 重试要顶替被重试的那一轮：新消息与被重试的前一条用户消息同父，
-    // 否则会被插到别处、旧回复也不被替换（原「往前找 dbId」会跳过本地父而错位）
-    const parentId = prev.parentMessageId;
-    retryMessage(assistantMsgId);
-    // replaceAssistantDbId 告知后端删除旧回复并重新生成
-    // 注:本端 sendMessage 第 6 参是 enableWebSearch、第 7 参才是 localAttachments
-    sendMessage(bookId, text, parentId, assistantDbId, attachments?.map((a) => a.id), undefined, attachments);
+    truncateMessagesFrom(prev.id);
+    sendMessage(bookId, text, prev.dbId, attachments?.map((a) => a.id), webSearchEnabled, attachments);
   };
 
   /** 打开会话抽屉:顺手记下「今天」用于分组标题(见 todayKey 注释) */
@@ -672,48 +662,12 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
 
   const renderMessage = ({ item }: { item: Message }) => {
     const isUser = item.role === 'user';
-    // 分支版本:同一父消息下的兄弟消息(编辑/重试产生)。与 web MessageBubble 同口径 ——
-    // 切换器显示在「分支消息自身」上(以前是在父消息下列「版本 N」按钮,位置与双端不一致)。
-    const versions = item.parentMessageId
-      ? allMessages.filter((m) => m.parentMessageId === item.parentMessageId)
-      : [];
-    const versionIndex = versions.findIndex((v) => (v.dbId || v.id) === (item.dbId || item.id));
 
     if (isUser) {
       return (
         <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'flex-start', gap: 8, marginBottom: 14 }}>
           {/* 列:气泡在上、附件在气泡**下方**(与 web MessageBubble 一致,不再塞进气泡内) */}
           <View style={{ maxWidth: '82%', alignItems: 'flex-end', gap: 6 }}>
-            {/* 版本切换(对齐 web MessageBubble):同一父下的兄弟消息之间切换 */}
-            {versions.length > 1 && versionIndex >= 0 && (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
-                <Pressable
-                  hitSlop={8}
-                  disabled={versionIndex <= 0}
-                  onPress={() => {
-                    const prev = versions[versionIndex - 1];
-                    if (item.parentMessageId && prev) selectBranch(item.parentMessageId, prev.dbId || prev.id);
-                  }}
-                  style={{ padding: 2, opacity: versionIndex <= 0 ? 0.3 : 1 }}
-                >
-                  <ChevronLeft size={14} color={colors.mutedForeground} />
-                </Pressable>
-                <Text style={{ fontSize: 11, color: colors.mutedForeground, fontWeight: '500', minWidth: 36, textAlign: 'center' }}>
-                  {versionIndex + 1}/{versions.length}
-                </Text>
-                <Pressable
-                  hitSlop={8}
-                  disabled={versionIndex >= versions.length - 1}
-                  onPress={() => {
-                    const next = versions[versionIndex + 1];
-                    if (item.parentMessageId && next) selectBranch(item.parentMessageId, next.dbId || next.id);
-                  }}
-                  style={{ padding: 2, opacity: versionIndex >= versions.length - 1 ? 0.3 : 1 }}
-                >
-                  <ChevronRight size={14} color={colors.mutedForeground} />
-                </Pressable>
-              </View>
-            )}
             {/* 用户气泡:主色,右上角收窄(web: rounded-2xl rounded-tr-md)。
                 点击气泡本体 ⇒ 用下方输入框进入编辑态;附件区留在可点区域之外,不受影响。
                 纯附件消息(无文本)不渲染气泡本体 —— 与 web MessageBubble 跳过空文本块同口径 */}
@@ -768,6 +722,16 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
             {item.injections?.map((injection) => (
               <InjectChip key={injection.id} injection={injection} />
             ))}
+            {!isStreaming && item.id !== GREETING_ID && (
+              <Pressable
+                hitSlop={8}
+                onPress={() => handleResendUser(item)}
+                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 8, borderRadius: 999, backgroundColor: colors.muted }}
+              >
+                <RefreshCw size={12} color={colors.mutedForeground} />
+                <Text style={{ fontSize: 11, color: colors.mutedForeground }}>重新发送</Text>
+              </Pressable>
+            )}
           </View>
           {userAvatar}
         </View>
@@ -1003,11 +967,11 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
 
       {/* 输入区(仿网页组合式输入框:文本框在上,工具行在下,发送靠右) */}
       <View style={{ paddingHorizontal: 12, paddingTop: 6, paddingBottom: 8, borderTopWidth: 1, borderTopColor: colors.hairline }}>
-        {/* 编辑态提示:点明「发送 = 生成新版本」,并提供取消 */}
+        {/* 编辑态提示:发送后重新发送并移除后续消息，并提供取消 */}
         {editingMsg && (
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingBottom: 6 }}>
             <Pencil size={12} color={colors.primary} />
-            <Text numberOfLines={1} style={{ flex: 1, fontSize: 11.5, color: colors.primary }}>正在编辑消息 · 发送后生成新版本</Text>
+            <Text numberOfLines={1} style={{ flex: 1, fontSize: 11.5, color: colors.primary }}>正在编辑消息 · 发送后重新发送并移除该消息之后的内容</Text>
             <Pressable hitSlop={8} onPress={cancelEdit} style={composerBtn}>
               <X size={14} color={colors.mutedForeground} />
             </Pressable>
@@ -1046,7 +1010,7 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
             ref={inputRef}
             value={input}
             onChangeText={setInput}
-            placeholder={editingMsg ? '修改后发送(生成新版本)…' : '输入消息…'}
+            placeholder={editingMsg ? '修改后重新发送(移除后续消息)…' : '输入消息…'}
             placeholderTextColor={colors.mutedForeground}
             style={{ minHeight: 34, maxHeight: 108, color: colors.foreground, fontSize: 14, lineHeight: 19, paddingHorizontal: 2, paddingVertical: 4 }}
             multiline

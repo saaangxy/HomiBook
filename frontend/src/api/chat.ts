@@ -19,7 +19,6 @@ export interface ChatMessage {
   reasoningContent?: string
   modelProvider?: string
   modelName?: string
-  parentMessageId?: string | null
   createdAt: string
   /** 用户消息关联的附件(仅带附件的消息返回) */
   attachments?: { id: string; url: string; originalFilename: string }[]
@@ -278,7 +277,7 @@ function sseToChatEvent(frame: { event: string; data: unknown }): SSEEvent {
 
 // SSE 流式发送消息
 export function sendMessageStream(
-  params: { sessionId?: string; accountBookId: string; message: string; parentMessageId?: string; replaceAssistantDbId?: string; attachmentIds?: string[]; enableWebSearch?: boolean },
+  params: { sessionId?: string; accountBookId: string; message: string; resendFromMessageId?: string; attachmentIds?: string[]; enableWebSearch?: boolean },
   onEvent: (event: SSEEvent) => void,
   onDone: () => void,
 ): AbortController {

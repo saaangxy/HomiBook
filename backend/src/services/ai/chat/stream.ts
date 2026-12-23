@@ -103,8 +103,7 @@ export async function streamAssistantTurn(opts: StreamAssistantOptions): Promise
    * 快照**串行化**：AI SDK 会**并发**执行同一 step 内的多个工具调用（例如一次导入 4 张预览卡），
    * 而每个工具执行内部都会 `await saveMessageSnapshot()`。并发进入时 `msgState.dbId` 都还是 null，
    * 于是各自 `create` 一条 assistant 消息 —— 同一 parent 下出现多条**兄弟消息**（实测 createdAt 精确同毫秒）：
-   *   - 前端 buildActivePath 只取「最后一个子节点」，刷新后这条重复消息会把真正的分支整棵顶掉
-   *     （表现：消息消失、确认状态回滚、历史像没加载）；
+   *   - 单消息链只取最后一条，刷新后重复消息会顶掉正常历史；且
    *   - buildChatMessages 重放时会带上两份相同 tool_call 的消息，上游以 duplicate tool_call_id 拒整会话。
    * 用一条 promise 链把写入排队，保证「先到的 create、后到的 update」。
    */

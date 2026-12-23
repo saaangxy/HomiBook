@@ -9,7 +9,6 @@ import {assertIsMember, loadUserProviderConfig} from '../security.js'
 import {detectSkills} from '../skills/index.js'
 import {
   buildAttachmentSection,
-  collectInjections,
   enrichAttachmentSections,
   foldInjections,
   INJECT_ROLE,
@@ -24,7 +23,7 @@ import {buildSystemPrompt, buildToolPromptLines} from './prompt.js'
 import {getAssistantProfile} from '../assistant-name.js'
 import {getPetInjectionInfo} from '../pet-voice.js'
 import {getOrCreateSession, loadAIConfig, loadBaseURL, resolveModelRoute} from './session.js'
-import {buildHistoryChain, deleteAssistantSubtree, loadChatAttachments} from './history.js'
+import {getSessionChain, loadChatAttachments} from './history.js'
 import {hasVisionCache, IMAGE_EXT_RE, injectImagesToLastUserMessage} from './pending-image.js'
 import {compressAndPersist, toolSchemaMap} from './budget.js'
 import {streamAssistantTurn} from './stream.js'
@@ -78,22 +77,33 @@ export async function runConversationTurn(opts: {
   // ── 3) 长期记忆 ──
   const memories = await loadMemoriesForPrompt(userId, message, 8)
 
-  // ── 3b) 会话消息快照(历史链与重试删除都要用) ──
-  const allMessages = await prisma.chatMessage.findMany({
-    where: { sessionId: session.id },
-    orderBy: { createdAt: 'asc' },
-    select: { id: true, role: true, content: true, parentMessageId: true },
-    take: 1000,
-  })
+  // ── 3b) 会话单链快照（重新发送时用于定位节点并截断其后的消息） ──
+  const sessionChain = await getSessionChain(session.id)
+  let parentMessages = sessionChain
+  let inheritedSections: string[] = []
+  if (input.resendFromMessageId) {
+    const targetIdx = sessionChain.findIndex((m) => m.id === input.resendFromMessageId)
+    if (targetIdx < 0) {
+      return { ok: false, status: 400, message: '要重新发送的消息不存在或已失效' }
+    }
+    const target = sessionChain[targetIdx]
+    if (target.role !== 'user') {
+      return { ok: false, status: 400, message: '只能从用户消息节点重新发送' }
+    }
+    // 接管该节点上的注入(日期/记忆/技能等)；旧消息保留在库，但从当前最新链上移除
+    // (新消息会作为「上一节点」的最新子分支写入，链选择始终取最新分支，旧分支自动不再展示/不参与上下文)
+    inheritedSections = await takeOverInjections(target.id).catch(() => [])
+    parentMessages = sessionChain.slice(0, targetIdx)
+  }
 
-  // ── 4) 重试:删掉被替换的助手消息子树;记下被替换的用户消息(它的注入要继承) ──
-  const retriedUserId = input.replaceAssistantDbId
-    ? await deleteAssistantSubtree(input.replaceAssistantDbId)
-    : null
-
-  // ── 5) 历史链 ──
-  const parentId = input.parentMessageId || null
-  const { history, historyIds } = buildHistoryChain(allMessages, parentId)
+  // ── 4) 历史链（单链顺序） ──
+  const parentId = parentMessages.length > 0 ? parentMessages[parentMessages.length - 1].id : null
+  const history = parentMessages
+    .filter((m) => m.role === 'user' || m.role === 'assistant')
+    .map((m) => ({ role: m.role as 'user' | 'assistant', content: m.content }))
+  const historyIds = parentMessages
+    .filter((m) => m.role === 'user' || m.role === 'assistant')
+    .map((m) => m.id)
 
   // ── 6) 模型路由(必须在图片文字化之前:多模态主模型本轮直接看图,不必再花一次视觉调用) ──
   const routeResult = await resolveModelRoute({
@@ -181,52 +191,10 @@ export async function runConversationTurn(opts: {
     })
   }
 
-  // ── 11) 注入继承(重试 / 编辑重发) ──
-  // 重试：接管被替换那条用户消息的注入内容（日期/记忆/技能）。
-  // 这些是会话级差量、新一轮不会再写，而旧消息已不在历史链上 —— 不接管模型这一轮就看不到它们了。
-  // 取回的文本随后作为 extraSections 交给 persistInjectionIfChanged，与新一轮的附件段**合并成同一条**
-  // 注入消息（与首次发送的形态一致，避免出现「记忆/技能」+「附件清单」两个 chip）。
-  //
-  // 编辑重发走另一条路：新消息与被编辑的那条是「同父兄弟」（前端把新消息挂在同一个 parent 下），
-  // 它的注入同样要带过来，否则新分支只剩新一轮生成的「附件清单」——模型这一轮就看不到日期/记忆/技能
-  // （表现为：编辑后 AI 忘了用户偏好/记忆）。与重试的区别是编辑要**保留**那条旧消息（1/2 可切换），
-  // 所以只复制内容、不删旧注入。
-  let injectSourceUserId = retriedUserId
-  if (!injectSourceUserId) {
-    const sibling = await prisma.chatMessage.findFirst({
-      where: {
-        sessionId: session.id,
-        role: 'user',
-        id: { not: userMsgDb.id },
-        // 编辑首条消息时前端传来的父是空（本地 greeting 锚点不发给后端），
-        // 而老数据里那条的父是 'greeting' —— 两种都要能匹配到。
-        ...(parentId
-          ? { parentMessageId: parentId }
-          : { OR: [{ parentMessageId: null }, { parentMessageId: 'greeting' }] }),
-      },
-      orderBy: { createdAt: 'desc' },
-      select: { id: true },
-    }).catch(() => null)
-    injectSourceUserId = sibling?.id ?? null
-  }
-
-  const inheritedSections = retriedUserId && retriedUserId !== userMsgDb.id
-    ? await takeOverInjections(retriedUserId).catch(() => [])
-    : injectSourceUserId && injectSourceUserId !== userMsgDb.id
-      ? await collectInjections(injectSourceUserId).catch(() => [])
-      : []
-
-  // 重试：清掉被替换的旧用户消息 —— 前端只删了**本地**那条，DB 里留着会让刷新后出现
-  // 「同一条消息两遍」（新消息的 parentId 指向旧消息之前，两者互为兄弟，都会被拉回来）。
-  // 先把旧消息剩余的子消息（用户切换过的其他回复版本）转挂到新消息上再删，版本不丢；
-  // parentMessageId 无外键约束，删除本身安全；附件的关联行随消息级联清理，附件文件不受影响。
-  if (retriedUserId && retriedUserId !== userMsgDb.id) {
-    await prisma.chatMessage.updateMany({
-      where: { parentMessageId: retriedUserId, role: { not: INJECT_ROLE } },
-      data: { parentMessageId: userMsgDb.id },
-    }).catch(() => {})
-    await prisma.chatMessage.delete({ where: { id: retriedUserId } }).catch(() => {})
-  }
+  // ── 11) 注入继承(重新发送) ──
+  // 重新发送时被截断节点上的注入(日期/记忆/技能)已由 takeOverInjections 取出，
+  // 与新一轮的附件段合并成同一条注入消息(与首次发送形态一致)。
+  // 附件段会被剥掉、由新一轮重新生成（图片摘要可能在两次之间才生成）。
 
   // ── 12) 账本名 / 技能检测 ──
   const book = await prisma.accountBook.findUnique({

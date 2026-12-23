@@ -17,6 +17,7 @@ import type {ChatInjection} from '@homibook/core'
 import {loadAIConfig} from '../services/ai/chat/session.js'
 import {parseUsageJson} from '../services/ai/chat/history.js'
 import {createSSEWriter} from '../services/ai/chat/sse.js'
+import {buildLatestChain} from '../services/ai/chat/history.js'
 import {runConversationTurn} from '../services/ai/chat/turn.js'
 import {runConfirmationTurn} from '../services/ai/chat/confirm.js'
 
@@ -112,7 +113,6 @@ const ROUTE_DOC: Record<string, RouteDoc> = {
                 toolCalls: {type: 'string', description: '工具调用JSON'},
                 modelProvider: {type: 'string', description: '模型供应商'},
                 modelName: {type: 'string', description: '模型名称'},
-                parentMessageId: {type: 'string', description: '父消息ID'},
                 createdAt: {type: 'string', description: '创建时间'}
               }
             }
@@ -314,7 +314,7 @@ export async function chatRoutes(app: FastifyInstance) {
     const session = await prisma.chatSession.findUnique({ where: { id } })
     if (!session || session.userId !== userId) return reply.status(404).send({ message: '会话不存在' })
 
-    const messages = await prisma.chatMessage.findMany({
+    const allMessages = await prisma.chatMessage.findMany({
       // 注入消息(role='inject')是给模型看的上下文,不返回给界面
       where: { sessionId: id, role: { not: INJECT_ROLE } },
       select: {
@@ -325,8 +325,11 @@ export async function chatRoutes(app: FastifyInstance) {
           select: { attachment: { select: { id: true, path: true, originalFilename: true } } },
         },
       },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     })
+    // 单消息链：历史遗留的多分支数据也只返回最新一条链
+    const chainIds = new Set(buildLatestChain(allMessages).map((m) => m.id))
+    const messages = allMessages.filter((m) => chainIds.has(m.id))
     // 上下文注入:按 parentMessageId 挂到对应的用户消息上(界面在用户消息下方展示「本轮注入了什么」)
     const injections = await prisma.chatMessage.findMany({
       where: { sessionId: id, role: INJECT_ROLE },

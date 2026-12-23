@@ -4,7 +4,6 @@ export * from './format.js';
 export * from './ai/sse.js';
 export * from './ai/stream-delta.js';
 export * from './ai/content-parser.js';
-export * from './ai/branch-utils.js';
 export * from './ai/tool-status.js';
 export * from './ai/import-message.js';
 export * from './ai/suggestion.js';

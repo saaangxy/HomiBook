@@ -7,7 +7,7 @@ import { useSessionView, type Message, type MessageBlock } from '@/stores/chat'
 import { parseImportMessage, type ChatInjection } from '@homibook/core'
 import { useAuthStore } from '@/stores/auth'
 import { ToolCallCard, SaveImageHint } from './ToolCallCard'
-import { Brain, ChevronDown, ChevronLeft, ChevronRight, Copy, FileSpreadsheet, FileText, RefreshCw, Pencil, Check, Loader2, Sparkles } from 'lucide-react'
+import { Brain, ChevronDown, Copy, FileSpreadsheet, FileText, RefreshCw, Pencil, Check, Loader2, Sparkles } from 'lucide-react'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 
@@ -22,9 +22,8 @@ function isImageAttachment(att: { url: string; originalFilename: string }): bool
 interface Props {
   message: Message
   onRetry?: () => void
+  onResend?: () => void
   onEditSubmit?: (msgId: string, newText: string) => void
-  versions?: { id: string; label: string; isActive: boolean }[]
-  onSwitchVersion?: (versionId: string) => void
 }
 
 /**
@@ -90,7 +89,7 @@ export function getMessageText(message: Message): string {
     .join('\n')
 }
 
-export function MessageBubble({ message, onRetry, onEditSubmit, versions, onSwitchVersion }: Props) {
+export function MessageBubble({ message, onRetry, onResend, onEditSubmit }: Props) {
   // 当前分支的最后一条:不是它,说明这条消息之后又有了新对话,里面的待确认卡片应视为过期
   const { messages: sessionMessages } = useSessionView()
   const isLatestMessage =
@@ -161,32 +160,6 @@ export function MessageBubble({ message, onRetry, onEditSubmit, versions, onSwit
       <div className={cn('flex flex-col gap-2 min-w-0', isUser ? 'items-end' : 'items-start min-w-[60%]', isEditing ? 'w-[60%]' : 'max-w-[75%]')}>
         {isUser ? (
           <>
-            {/* 版本切换 */}
-            {versions && versions.length > 1 && onSwitchVersion && (() => {
-              const curIdx = versions.findIndex((v) => v.isActive)
-              const total = versions.length
-              return (
-                <div className="flex items-center gap-1 mb-1">
-                  <button
-                    className="p-0.5 text-muted-foreground hover:text-foreground rounded transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-                    disabled={curIdx <= 0}
-                    onClick={() => onSwitchVersion(versions[curIdx - 1].id)}
-                  >
-                    <ChevronLeft size={14} />
-                  </button>
-                  <span className="text-xs text-muted-foreground font-medium min-w-[36px] text-center select-none">
-                    {curIdx + 1}/{total}
-                  </span>
-                  <button
-                    className="p-0.5 text-muted-foreground hover:text-foreground rounded transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-                    disabled={curIdx >= total - 1}
-                    onClick={() => onSwitchVersion(versions[curIdx + 1].id)}
-                  >
-                    <ChevronRight size={14} />
-                  </button>
-                </div>
-              )
-            })()}
             {isEditing ? (
               <>
                 <Textarea
@@ -206,6 +179,7 @@ export function MessageBubble({ message, onRetry, onEditSubmit, versions, onSwit
                   autoFocus
                 />
                 <div className="flex items-center justify-end gap-2">
+                  <span className="text-[11px] text-muted-foreground mr-auto">发送后将移除该消息及其后的全部消息</span>
                   <Button
                     variant="outline"
                     size="sm"
@@ -220,7 +194,7 @@ export function MessageBubble({ message, onRetry, onEditSubmit, versions, onSwit
                     onClick={handleSubmitEdit}
                     disabled={!editText.trim()}
                   >
-                    发送
+                    重新发送
                   </Button>
                 </div>
               </>
@@ -405,6 +379,15 @@ export function MessageBubble({ message, onRetry, onEditSubmit, versions, onSwit
               <Pencil size={12} />
               编辑
             </button>
+            {onResend && (
+              <button
+                className="inline-flex items-center gap-1 px-2 py-1 text-xs text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors"
+                onClick={onResend}
+              >
+                <RefreshCw size={12} />
+                重新发送
+              </button>
+            )}
           </div>
         )}
       </div>

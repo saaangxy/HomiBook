@@ -1,10 +1,10 @@
 import { useMemo } from 'react';
-import { buildActivePath, planRetryRemoval, parseContentIntoBlocks, processTextDelta, isAwaitingUserAction, DeltaState, DELTA_FLUSH_MS, isDeltaEvent, isStreamPaused, registerDeltaFlusher, appendThinkingToBlocks, type DeltaEvent } from '@homibook/core';
+import { parseContentIntoBlocks, processTextDelta, isAwaitingUserAction, DeltaState, DELTA_FLUSH_MS, isDeltaEvent, isStreamPaused, registerDeltaFlusher, appendThinkingToBlocks, type DeltaEvent } from '@homibook/core';
 import { create } from 'zustand';
 import { confirmActionStream, createSession, deleteSession, fetchMessages, fetchSessions, generateSessionTitle, sendMessageStream, updateSession, type SSEEvent } from '@/services/chat';
 
 // AI 聊天状态(zustand + core 共享解析)。
-// 数据模型:sessionCache[sid] 为唯一状态源(allMessages 权威 + branchSelections), // 当前会话的活跃路径 messages 一律由 buildActivePath 派生(useSessionView / viewOf), // 切换会话无需保存/恢复 —— 消灭顶层与 cache 的双状态源互抄。
+// 数据模型:sessionCache[sid] 为唯一状态源,allMessages 即单条线性消息链（不再做消息树/分支）。
 
 import type { Message, MessageBlock } from '@homibook/core';
 export type { Message, MessageBlock, ToolCallEntry, SuggestionOption } from '@homibook/core';
@@ -22,10 +22,9 @@ export interface ChatSession {
   updatedAt: string;
 }
 
-/** 单会话持久态(权威):allMessages 为全部消息,活跃路径按 branchSelections 派生 */
+/** 单会话持久态：allMessages 即线性消息链 */
 interface SessionData {
   allMessages: Message[];
-  branchSelections: Record<string, string>;
   isStreaming: boolean;
   streamingMessageId: string | null;
   /** 首次拉取该会话消息中:界面据此显示「正在加载聊天记录」而不是空态引导 */
@@ -52,7 +51,7 @@ interface ChatState {
   deleteSession: (sessionId: string) => Promise<void>;
   renameSession: (sessionId: string, title: string) => Promise<void>;
 
-  sendMessage: (accountBookId: string, message: string, parentMessageId?: string, replaceAssistantDbId?: string, attachmentIds?: string[], enableWebSearch?: boolean, localAttachments?: Message['attachments']) => void;
+  sendMessage: (accountBookId: string, message: string, resendFromMessageId?: string, attachmentIds?: string[], enableWebSearch?: boolean, localAttachments?: Message['attachments']) => void;
   /**
    * 联网搜索开关。放在 store 而不是组件本地:发送(/send)与确认后续写(/confirm)
    * 两条请求都要带同一个状态,组件本地 state 在 store 的 decideTool 里读不到。
@@ -62,8 +61,8 @@ interface ChatState {
   confirmAndContinue: (accountBookId: string, toolCallId: string, approved: boolean, data?: Record<string, unknown>) => void;
   respondToSuggestion: (accountBookId: string, toolCallId: string, values: Record<string, string | string[]> | null) => void;
   switchBook: (accountBookId: string, toolCallId: string, bookId: string) => void;
-  retryMessage: (assistantMsgId: string) => void;
-  selectBranch: (parentMessageId: string, childMessageId: string) => void;
+  /** 从指定消息节点起截断本地链（该消息及之后全部移除） */
+  truncateMessagesFrom: (messageId: string) => void;
   stopStreaming: (sessionId?: string) => void;
 
   updateStreamMessage: (sessionId: string, messageId: string, updater: (msg: Message) => Message) => void;
@@ -74,18 +73,12 @@ function nextId() {
   return `msg-${Date.now()}-${++msgIdCounter}`;
 }
 
-const EMPTY_SESSION: SessionData = { allMessages: [], branchSelections: {}, isStreaming: false, streamingMessageId: null, loading: false };
+const EMPTY_SESSION: SessionData = { allMessages: [], isStreaming: false, streamingMessageId: null, loading: false };
 
-/** 本地锚点消息 id:不入库,只作为「首条消息的父」参与前端分支归属(与 web ChatWindow 的 greetingMsg 同口径) */
+/** 本地欢迎语锚点 id（不入库，仅用于在链首展示欢迎气泡） */
 export const GREETING_ID = 'greeting';
 
-/**
- * 本地锚点消息(不入库)。
- *
- * 为什么需要:`buildActivePath` 在**根级别不做择一** —— 多条「无父消息」会被同时渲染。
- * 首条消息(以及它编辑/重试出的分支)若没有父,就会各自成根而全部显示,
- * 移动端表现就是「多个版本被渲染成多条连续对话」。让它们统一挂在 greeting 下,分支切换才生效。
- */
+/** 本地欢迎语消息(不入库) */
 function greetingMessage(): Message {
   return {
     id: GREETING_ID,
@@ -101,12 +94,11 @@ function greetingMessage(): Message {
 type SetState = (partial: Partial<ChatState> | ((s: ChatState) => Partial<ChatState>)) => void;
 type GetState = () => ChatState;
 
-/** 当前会话视图(活跃路径 + 全量 + 分支选择),供 store 内部逻辑与组件 hook 共用 */
+/** 当前会话视图（单条线性消息链），供 store 内部逻辑与组件 hook 共用 */
 function viewOf(data: SessionData) {
   return {
-    messages: buildActivePath(data.allMessages, data.branchSelections),
+    messages: data.allMessages,
     allMessages: data.allMessages,
-    branchSelections: data.branchSelections,
     loading: data.loading,
   };
 }
@@ -130,22 +122,18 @@ function clearStreaming(set: SetState, sid: string) {
   });
 }
 
-/** 把临时消息追加进会话(可选:登记分支选择 parentId → childId)并进入流式状态 */
+/** 把临时消息追加到线性链末端并进入流式状态 */
 function appendStreamingMessages(
   set: SetState,
   sid: string,
   msgs: Message[],
   streamingMessageId: string,
-  select?: { parentId: string; childId: string },
 ) {
-  patchSession(set, sid, (d) => {
-    const allMessages = [...d.allMessages, ...msgs];
-    let branchSelections = d.branchSelections;
-    if (select) {
-      branchSelections = { ...branchSelections, [select.parentId]: select.childId };
-    }
-    return { allMessages, branchSelections, isStreaming: true, streamingMessageId };
-  });
+  patchSession(set, sid, (d) => ({
+    allMessages: [...d.allMessages, ...msgs],
+    isStreaming: true,
+    streamingMessageId,
+  }));
   set({ error: null });
 }
 
@@ -343,41 +331,30 @@ function makeSSEHandler(ctx: SSEStreamContext, onFinish: (event: Extract<SSEEven
 }
 
 /**
- * finish 后的统一收尾:把临时 id 替换为数据库 id(assistant + 尚无 dbId 的 user),
- * 同步 branchSelections 中指向旧临时 id 的选择,并清理流式状态。
+ * finish 后的统一收尾:把临时 id 替换为数据库 id(assistant + 本轮尚存的 user)并清理流式状态。
  * sendMessage / 确认续流共用此唯一实现。
  */
 function applyFinishPatch(
   set: SetState,
   sid: string,
   assistantMsgId: string,
+  userTempId: string | undefined,
   event: Extract<SSEEvent, { type: 'finish' }>,
-  opts?: { selectNewBranch?: boolean },
 ) {
   patchSession(set, sid, (d) => {
     const allMessages = [...d.allMessages];
-    let branchSelections = d.branchSelections;
     const asstIdx = allMessages.findIndex((m) => m.id === assistantMsgId);
     if (asstIdx >= 0) {
       const asst = allMessages[asstIdx];
-      const userTempId = asst.parentMessageId;
-      allMessages[asstIdx] = { ...asst, dbId: event.assistantMessageId, parentMessageId: event.userMessageId, isStreaming: false };
-      if (userTempId) {
-        const userIdx = allMessages.findIndex((m) => m.id === userTempId);
-        if (userIdx >= 0 && !allMessages[userIdx].dbId) {
-          allMessages[userIdx] = { ...allMessages[userIdx], dbId: event.userMessageId };
-          const replaced: Record<string, string> = {};
-          for (const [k, v] of Object.entries(branchSelections)) {
-            replaced[k] = v === userTempId ? event.userMessageId : v;
-          }
-          branchSelections = replaced;
-        }
+      allMessages[asstIdx] = { ...asst, dbId: event.assistantMessageId, isStreaming: false };
+    }
+    if (userTempId) {
+      const userIdx = allMessages.findIndex((m) => m.id === userTempId);
+      if (userIdx >= 0 && !allMessages[userIdx].dbId) {
+        allMessages[userIdx] = { ...allMessages[userIdx], dbId: event.userMessageId };
       }
     }
-    if (opts?.selectNewBranch) {
-      branchSelections = { ...branchSelections, [event.userMessageId]: event.assistantMessageId };
-    }
-    return { allMessages, branchSelections };
+    return { allMessages };
   });
   clearStreaming(set, sid);
 }
@@ -385,7 +362,6 @@ function applyFinishPatch(
 function startContinuationStream(
   set: SetState,
   get: GetState,
-  parentDbId: string,
   parentId: string,
   streamStarter: (handleEvent: (e: SSEEvent) => void, handleDone: () => void, signal?: AbortSignal) => void,
 ) {
@@ -399,11 +375,10 @@ function startContinuationStream(
     role: 'assistant',
     blocks: [],
     isStreaming: true,
-    parentMessageId: parentDbId,
   };
   const continuationMsgId = continuationMsg.id;
 
-  appendStreamingMessages(set, sid, [continuationMsg], continuationMsgId, { parentId: parentDbId, childId: continuationMsgId });
+  appendStreamingMessages(set, sid, [continuationMsg], continuationMsgId);
 
   // 注册中止控制器,供「停止」按钮中断流式请求(完成/出错时在 handler 内清除)
   set((s) => ({ abortControllers: { ...s.abortControllers, [sid]: controller } }));
@@ -416,8 +391,7 @@ function startContinuationStream(
   };
 
   const { handleEvent, handleDone } = makeSSEHandler(ctx, (event) => {
-    // 续流完成:登记新分支选择(原实现特有),id 替换与流式清理走统一收尾
-    applyFinishPatch(set, sid, continuationMsgId, event, { selectNewBranch: true });
+    applyFinishPatch(set, sid, continuationMsgId, undefined, event);
   });
 
   streamStarter(handleEvent, handleDone, controller.signal);
@@ -481,7 +455,7 @@ function decideTool(
   }));
 
   startContinuationStream(
-    set, get, parentDbId, parentId,
+    set, get, parentId,
     // 续写同样要带联网开关:后端用它做执行层拦截(与 /send 同一口径)
     (handleEvent, handleDone, signal) => confirmActionStream(
       { decisions, accountBookId, sessionId: sid, enableWebSearch: get().webSearchEnabled },
@@ -544,7 +518,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       set((s) => ({
         sessions: [session, ...s.sessions],
         currentSessionId: session.id,
-        sessionCache: { ...s.sessionCache, [session.id]: { allMessages: [greetingMessage()], branchSelections: {}, isStreaming: false, streamingMessageId: null, loading: false } },
+        sessionCache: { ...s.sessionCache, [session.id]: { allMessages: [greetingMessage()], isStreaming: false, streamingMessageId: null, loading: false } },
       }));
       return session;
     } catch {
@@ -567,7 +541,6 @@ export const useChatStore = create<ChatState>()((set, get) => ({
         return {
           id: nextId(),
           dbId: m.id,
-          parentMessageId: m.parentMessageId ?? undefined,
           role: m.role === 'user' ? 'user' : 'assistant',
           blocks,
           // 恢复用户消息附件(服务端相对 URL,渲染时经 resolveFileUrl 转绝对地址)
@@ -576,35 +549,11 @@ export const useChatStore = create<ChatState>()((set, get) => ({
           ...(m.injections?.length ? { injections: m.injections } : {}),
         };
       });
-      // 归一:老数据的首条消息 parent 为空(当时前端还没用 greeting 做锚点),它自成「根」;
-      // 而 buildActivePath 在根级别不做择一 ⇒ 编辑/重试出的分支会各成一条并列渲染
-      // (移动端表现为「多个版本被渲染成多条连续对话」)。与 web ChatWindow.handleSelectSession
-      // 同一套处理:把无父的用户消息挂到 greeting 下,并把 greeting 补进集合,让它们重新参与分支择一。
-      const needsGreeting = messages.length === 0 || messages.some(
-        (m) => m.parentMessageId === GREETING_ID || (m.role === 'user' && !m.parentMessageId),
-      );
-      if (needsGreeting) {
-        for (const m of messages) {
-          if (m.role === 'user' && !m.parentMessageId) m.parentMessageId = GREETING_ID;
-        }
-        messages.unshift(greetingMessage());
-      }
-
-      // 重建分支选择:同一父消息多个子分支时默认选中最后一条
-      const selections: Record<string, string> = {};
-      const childrenMap = new Map<string, Message[]>();
-      for (const m of messages) {
-        if (m.parentMessageId) {
-          if (!childrenMap.has(m.parentMessageId)) childrenMap.set(m.parentMessageId, []);
-          childrenMap.get(m.parentMessageId)!.push(m);
-        }
-      }
-      for (const [pid, children] of childrenMap) {
-        if (children.length > 1) selections[pid] = children[children.length - 1].dbId || children[children.length - 1].id;
-      }
+      // 单消息链：始终在顶部放本地欢迎语
+      messages.unshift(greetingMessage());
       set((s) => ({
         currentSessionId: sessionId,
-        sessionCache: { ...s.sessionCache, [sessionId]: { allMessages: messages, branchSelections: selections, isStreaming: false, streamingMessageId: null, loading: false } },
+        sessionCache: { ...s.sessionCache, [sessionId]: { allMessages: messages, isStreaming: false, streamingMessageId: null, loading: false } },
       }));
     } catch {
       // 拉取失败:移除占位条目,否则下次切回来会被 openSession 当成「已有缓存」而不再拉取
@@ -654,7 +603,7 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       return { sessionCache: { ...s.sessionCache, [sessionId]: { ...cache, allMessages } } };
     }),
 
-  sendMessage: (accountBookId, message, parentMessageId, replaceAssistantDbId, attachmentIds, enableWebSearch, localAttachments) => {
+  sendMessage: (accountBookId, message, resendFromMessageId, attachmentIds, enableWebSearch, localAttachments) => {
     const state = get();
     const sid = state.currentSessionId;
     if (!sid) return;
@@ -666,18 +615,16 @@ export const useChatStore = create<ChatState>()((set, get) => ({
       blocks: message.trim() ? [{ id: nextId(), type: 'text', content: message }] : [],
       // 本地回显已上传附件,发送后气泡内立即可见(服务端返回后由 dbId 合并)
       ...(localAttachments?.length ? { attachments: localAttachments } : {}),
-      parentMessageId,
     };
     const assistantMsg: Message = {
       id: nextId(),
       role: 'assistant',
       blocks: [],
       isStreaming: true,
-      parentMessageId: userMsg.id,
     };
     const assistantMsgId = assistantMsg.id;
 
-    appendStreamingMessages(set, sid, [userMsg, assistantMsg], assistantMsgId, parentMessageId ? { parentId: parentMessageId, childId: userMsg.id } : undefined);
+    appendStreamingMessages(set, sid, [userMsg, assistantMsg], assistantMsgId);
 
     const existingUserMsgCount = state.sessionCache[sid]?.allMessages.filter((m) => m.role === 'user').length ?? 0;
     const shouldGenerateTitle = existingUserMsgCount === 1 || (existingUserMsgCount === 0 && !message.trim());
@@ -694,15 +641,11 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     };
 
     const { handleEvent, handleDone } = makeSSEHandler(ctx, (event) => {
-      applyFinishPatch(set, sid, assistantMsgId, event);
+      applyFinishPatch(set, sid, assistantMsgId, userMsg.id, event);
     });
 
-    // 本地锚点 greeting 不是 DB 消息:它只服务于前端的分支归属,
-    // 发给后端要折算成 undefined,否则库里会存一个指向不存在消息的 parentMessageId(与 web 一致)
-    const dbParentId = parentMessageId === GREETING_ID ? undefined : parentMessageId;
-
     sendMessageStream(
-      { sessionId: sid, accountBookId, message, parentMessageId: dbParentId, replaceAssistantDbId, attachmentIds, enableWebSearch },
+      { sessionId: sid, accountBookId, message, resendFromMessageId, attachmentIds, enableWebSearch },
       handleEvent,
       handleDone,
       controller.signal,
@@ -722,20 +665,14 @@ export const useChatStore = create<ChatState>()((set, get) => ({
     decideTool(set, get, accountBookId, toolCallId, true, { bookId });
   },
 
-  retryMessage: (assistantMsgId) => {
+  truncateMessagesFrom: (messageId) => {
     const state = get();
     const sid = state.currentSessionId;
     if (!sid || state.sessionCache[sid]?.isStreaming) return;
     const data = state.sessionCache[sid] ?? EMPTY_SESSION;
-    const plan = planRetryRemoval(data.allMessages, data.branchSelections, assistantMsgId);
-    if (!plan) return;
-    patchSession(set, sid, () => ({ allMessages: plan.keptMessages }));
-  },
-
-  selectBranch: (parentId, childId) => {
-    const sid = get().currentSessionId;
-    if (!sid) return;
-    patchSession(set, sid, (d) => ({ branchSelections: { ...d.branchSelections, [parentId]: childId } }));
+    const idx = data.allMessages.findIndex((m) => m.id === messageId || m.dbId === messageId);
+    if (idx < 0) return;
+    patchSession(set, sid, (d) => ({ allMessages: d.allMessages.slice(0, idx) }));
   },
 
   stopStreaming: (sessionId) => {
@@ -749,12 +686,12 @@ export const useChatStore = create<ChatState>()((set, get) => ({
   },
 }));
 
-/** 当前会话视图:messages 为按分支选择派生的活跃路径(allMessages 为权威全量) */
+/** 当前会话视图：单条线性消息链 */
 export function useSessionView() {
   const sid = useChatStore((s) => s.currentSessionId);
   const data = useChatStore((s) => (sid ? s.sessionCache[sid] : undefined));
   return useMemo(
-    () => (data ? viewOf(data) : { messages: [], allMessages: [], branchSelections: {}, loading: false }),
+    () => (data ? viewOf(data) : { messages: [], allMessages: [], loading: false }),
     [data],
   );
 }

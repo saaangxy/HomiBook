@@ -13,8 +13,7 @@ export const sendMessageSchema = z.object({
   sessionId: z.string().optional().describe('会话ID，不传则自动创建新会话'),
   accountBookId: z.string().describe('账本ID'),
   message: z.string().max(5000).default('').describe('消息文本，纯图片时可为空'),
-  parentMessageId: z.string().optional().describe('父消息ID，用于构建对话链'),
-  replaceAssistantDbId: z.string().optional().describe('重试时替换的助手消息ID'),
+  resendFromMessageId: z.string().optional().describe('从该用户消息节点重新发送（移除该消息及其后的全部消息）'),
   attachmentIds: z.array(z.string()).optional().describe('附件ID列表（小票图片等）'),
   enableWebSearch: z.boolean().optional().describe('是否启用网络搜索工具'),
 }).refine((data) => data.message.trim().length > 0 || (data.attachmentIds && data.attachmentIds.length > 0), {
