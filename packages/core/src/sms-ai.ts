@@ -9,6 +9,7 @@
  */
 import type {RecordType} from './types/index.js';
 import {buildAccountLabel, type SmsTransactionCandidate} from './sms-parse.js';
+import {localDateTimeKey} from './datetime.js';
 
 /** 送 AI 解析的一条内容(正文是唯一的敏感字段) */
 export interface SmsAiExtractItem {
@@ -18,7 +19,7 @@ export interface SmsAiExtractItem {
   text: string;
   /** 发件号码 / 通知来源包名 */
   sender: string | null;
-  /** 到达时刻 ISO:正文里读不到时间时用它兜底 */
+  /** 到达时刻(本地日期时间):正文里读不到时间时用它兜底 */
   receivedAt: string;
   channel: 'sms' | 'notification';
 }
@@ -83,7 +84,7 @@ export function toSmsCandidateFromAi(
   const payer = candidate.payer?.trim() || null;
 
   const issued = candidate.date ? new Date(candidate.date) : null;
-  const date = issued && !isNaN(issued.getTime()) ? issued.toISOString() : item.receivedAt;
+  const date = issued && !isNaN(issued.getTime()) ? localDateTimeKey(issued) : item.receivedAt;
 
   const confidence = Math.min(0.95, Math.max(0.2, Number(candidate.confidence) || 0.5));
 

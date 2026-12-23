@@ -11,6 +11,7 @@
  *   3) 账本层面守恒:Σ各账户余额 = Σ期初 + Σ(收入 − 支出)
  */
 import { rawPrisma as prisma } from '../lib/prisma.js'
+import { dateKey } from '../lib/date-time.js'
 import { computeBalanceValue, recordDeltaForAccount, roundMoney, sumsForAccount, type BalanceRecordLike } from '../services/balance.js'
 import { computeAccountBalance } from '../services/account.js'
 import { dayStartOf } from '../lib/date-time.js'
@@ -88,7 +89,7 @@ for (const book of books) {
     console.log(`⚠️  转账缺转入账户 ${brokenTransfers.length} 条(目标账户余额会偏低):`)
     for (const r of brokenTransfers.slice(0, 10)) {
       const from = accounts.find(a => a.id === (r as any).accountId)?.name ?? '?'
-      console.log(`   ${(r as any).date.toISOString().slice(0, 10)} ${String((r as any).amount).padStart(9)} ${from} → (空) | ${((r as any).remark ?? '').slice(0, 30)}`)
+      console.log(`   ${dateKey(new Date((r as any).date))} ${String((r as any).amount).padStart(9)} ${from} → (空) | ${((r as any).remark ?? '').slice(0, 30)}`)
     }
   }
 }

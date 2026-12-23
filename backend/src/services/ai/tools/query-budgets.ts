@@ -1,6 +1,7 @@
 import { prisma } from '../../../app.js'
 import { desensitize } from '../security.js'
 import { buildBudgetRecordWhere, loadBudgetCategorySets, parseTags } from '../../budget.js'
+import { dateKey } from '../../../lib/date-time.js'
 import type { ToolDef, ToolContext } from './types.js'
 
 interface QueryBudgetsArgs {
@@ -74,7 +75,7 @@ export const queryBudgetsTool: ToolDef = {
           ownerName: b.owner ? (b.owner.nickname || b.owner.email) : null,
           period: b.type === 'FIXED'
             ? `${b.year}-${String(b.month).padStart(2, '0')}`
-            : `${b.startDate ? b.startDate.toISOString().slice(0, 10) : '...'} ~ ${b.endDate ? b.endDate.toISOString().slice(0, 10) : '...'}`,
+            : `${b.startDate ? dateKey(new Date(b.startDate)) : '...'} ~ ${b.endDate ? dateKey(new Date(b.endDate)) : '...'}`,
         }
       }),
     )

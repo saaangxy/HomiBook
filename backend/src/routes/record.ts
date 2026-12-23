@@ -22,7 +22,7 @@ import {buildRecordWhere, formatRecord, computeBalance, refreshAccountBalance} f
 import {attachmentIdsOfRecords, cleanupOrphanAttachments} from '../services/attachment.js'
 import {matchGroupsForAnchor, matchOffsetGroups} from '../services/offset-match.js'
 import {textSimilarity} from '../services/text-similarity.js'
-import {monthKey, dateKey, dayStart, dayEnd, parseDayStart} from '../lib/date-time.js'
+import {monthKey, dateKey, dayStart, dayEnd, parseDayStart, dateTimeKey} from '../lib/date-time.js'
 
 const RECORD_INCLUDE = {
     account: {select: {id: true, name: true, type: true}},
@@ -1167,7 +1167,7 @@ export async function recordRoutes(app: FastifyInstance) {
                 id: r.id,
                 type: r.type,
                 amount: r.amount,
-                date: r.date.toISOString(),
+                date: dateTimeKey(r.date),
                 accountId: r.accountId,
                 ownerId: r.ownerId,
                 // 备注用于「同额巧合」时的优先排序(不参与过滤)
@@ -1257,7 +1257,7 @@ export async function recordRoutes(app: FastifyInstance) {
             id: r.id,
             type: r.type,
             amount: r.amount,
-            date: r.date.toISOString(),
+            date: dateTimeKey(r.date),
             accountId: r.accountId,
             ownerId: r.ownerId,
             remark: r.remark ?? r.payer ?? '',

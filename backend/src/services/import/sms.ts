@@ -8,13 +8,14 @@
  * 纯函数:不碰 DB / 文件系统,便于单测。
  */
 import { isRecordType } from '@homibook/core'
+import { dateTimeKey } from '../../lib/date-time.js'
 import type { ParsedRow } from './shared.js'
 
 /** 移动端提交的短信候选(与 core SmsTransactionCandidate 对齐;raw 原文默认不上送) */
 export interface SmsCandidateInput {
   /** 来源消息 id(Android 短信 _id):「已处理」标记与跨渠道去重 */
   sourceId?: string
-  /** 账单时区 ISO(core sms-parse 产出) */
+  /** 本地日期时间(core sms-parse 产出) */
   date: string
   type: string
   /** 入参为正数;方向由 type 表达 */
@@ -94,7 +95,7 @@ export function smsCandidatesToRows(candidates: SmsCandidateInput[]): SmsRowsRes
     const remark = [c.remark?.trim(), ...notes].filter(Boolean).join(' ｜ ')
 
     rows.push({
-      date: date.toISOString(),
+      date: dateTimeKey(date),
       type,
       amount,
       accountName,

@@ -26,6 +26,7 @@ import {
   loadHolidayMap,
 } from './recurring-schedule.js'
 import { runRecurringTick as runRecurringTickEngine, scheduleInputOf } from './recurring-engine.js'
+import { dateTimeKey } from '../lib/date-time.js'
 
 interface CronLike {
   schedule(cronExpression: string, fn: () => void): { stop(): void }
@@ -177,7 +178,8 @@ export function startScheduler(client: any = prisma, cronLib: CronLike = cron) {
   for (const preset of BACKUP_SCHEDULES) {
     const state = backupSettings.schedules[preset.key]
     if (state.enabled && !state.nextRunAt) {
-      updateBackupSchedule(preset.key, { nextRunAt: computeNextRunAt(preset.cron)?.toISOString() ?? null })
+      const next = computeNextRunAt(preset.cron)
+      updateBackupSchedule(preset.key, { nextRunAt: next ? dateTimeKey(next) : null })
     }
   }
   // 启动补跑：服务启动时若已有启用档位错过执行时间（nextRunAt <= now），立即补一次
@@ -234,15 +236,17 @@ async function tickAutoBackup(): Promise<TaskOutcome> {
 
       const next = state.nextRunAt ? new Date(state.nextRunAt) : null
       if (!next || Number.isNaN(next.getTime())) {
+        const computed = computeNextRunAt(preset.cron)
         settings = updateBackupSchedule(preset.key, {
-          nextRunAt: computeNextRunAt(preset.cron)?.toISOString() ?? null,
+          nextRunAt: computed ? dateTimeKey(computed) : null,
         })
         continue
       }
       if (Date.now() < next.getTime()) continue
 
       // 先算好下一次，避免备份耗时跨过多个周期
-      const nextRunAt = computeNextRunAt(preset.cron)?.toISOString() ?? null
+      const computedNext = computeNextRunAt(preset.cron)
+      const nextRunAt = computedNext ? dateTimeKey(computedNext) : null
 
       try {
         const meta = await createSnapshot({
@@ -265,7 +269,7 @@ async function tickAutoBackup(): Promise<TaskOutcome> {
         // 被其他备份/恢复任务占用：不推进周期，下一分钟再试
         if (e?.statusCode === 409) continue
         failed++
-        const at = new Date().toISOString()
+        const at = dateTimeKey(new Date())
         settings = updateBackupSchedule(preset.key, {
           nextRunAt,
           lastRunAt: at,

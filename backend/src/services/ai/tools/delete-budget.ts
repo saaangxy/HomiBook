@@ -1,5 +1,6 @@
 import { prisma } from '../../../app.js'
 import { BUDGET_TYPE_LABELS } from '@homibook/core'
+import { dateKey } from '../../../lib/date-time.js'
 import { desensitize, ToolError } from '../security.js'
 import { genericPreview, type ConfirmPreview } from '../runtime/preview-format.js'
 import type { PreviewScope } from '../runtime/preview-scope.js'
@@ -26,7 +27,7 @@ export const deleteBudgetTool: ToolDef = {
 
     const typeLabel = budget.type === 'FIXED' ? BUDGET_TYPE_LABELS.FIXED : BUDGET_TYPE_LABELS.FREE
     const period = budget.type === 'FREE'
-      ? `${budget.startDate?.toISOString().slice(0, 10) || '?'} ~ ${budget.endDate?.toISOString().slice(0, 10) || '?'}`
+      ? `${budget.startDate ? dateKey(new Date(budget.startDate)) : '?'} ~ ${budget.endDate ? dateKey(new Date(budget.endDate)) : '?'}`
       : `${budget.year}年${String(budget.month).padStart(2, '0')}月`
 
     const fields: { label: string; value: string }[] = [

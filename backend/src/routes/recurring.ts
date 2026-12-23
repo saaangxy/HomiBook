@@ -3,6 +3,7 @@ import {prisma} from '../app.js'
 import {authenticate, assertIsMember} from '../middleware/auth.js'
 import {z} from 'zod'
 import {zSchema} from '../lib/schema-helpers.js'
+import {parseCalendarDay, dateTimeKey} from '../lib/date-time.js'
 import {
   createRecurringSchema,
   listRecurringSchema,
@@ -69,12 +70,12 @@ function recurringBodySchema(schema: z.ZodType) {
 function serializeExecution(e: any) {
   return {
     ...e,
-    scheduledFor: new Date(e.scheduledFor).toISOString(),
-    nextRetryAt: e.nextRetryAt ? new Date(e.nextRetryAt).toISOString() : null,
-    startedAt: e.startedAt ? new Date(e.startedAt).toISOString() : null,
-    finishedAt: e.finishedAt ? new Date(e.finishedAt).toISOString() : null,
-    createdAt: new Date(e.createdAt).toISOString(),
-    updatedAt: new Date(e.updatedAt).toISOString(),
+    scheduledFor: dateTimeKey(e.scheduledFor),
+    nextRetryAt: e.nextRetryAt ? dateTimeKey(e.nextRetryAt) : null,
+    startedAt: e.startedAt ? dateTimeKey(e.startedAt) : null,
+    finishedAt: e.finishedAt ? dateTimeKey(e.finishedAt) : null,
+    createdAt: dateTimeKey(e.createdAt),
+    updatedAt: dateTimeKey(e.updatedAt),
   }
 }
 
@@ -187,7 +188,10 @@ export async function recurringRoutes(app: FastifyInstance) {
       throw Object.assign(new Error('缺少参数'), { statusCode: 400 })
     }
 
-    const start = new Date(startDate)
+    const start = parseCalendarDay(startDate)
+    if (!start) {
+      throw Object.assign(new Error('开始日期格式错误（应为 YYYY-MM-DD）'), { statusCode: 400 })
+    }
     const calc = calcEqualInstallment(total, annualRate, months)
     const plan = method === 'EQUAL_PRINCIPAL'
       ? generateEqualPrincipalPlan(total, annualRate, months, start)
@@ -217,15 +221,7 @@ export async function recurringRoutes(app: FastifyInstance) {
     const parsedQuery = z.object({ limit: z.coerce.number().int().min(1).max(100).default(20) }).safeParse(req.query)
     const limit = parsedQuery.success ? parsedQuery.data.limit : 20
     const rows = await listRecurringExecutions(id, limit, prisma)
-    return rows.map((e: any) => ({
-      ...e,
-      scheduledFor: new Date(e.scheduledFor).toISOString(),
-      nextRetryAt: e.nextRetryAt ? new Date(e.nextRetryAt).toISOString() : null,
-      startedAt: e.startedAt ? new Date(e.startedAt).toISOString() : null,
-      finishedAt: e.finishedAt ? new Date(e.finishedAt).toISOString() : null,
-      createdAt: new Date(e.createdAt).toISOString(),
-      updatedAt: new Date(e.updatedAt).toISOString(),
-    }))
+    return rows.map((e: any) => serializeExecution(e))
   })
 
   // 手动重试某条执行记录
@@ -245,15 +241,7 @@ export async function recurringRoutes(app: FastifyInstance) {
     await assertIsMember(exec.recurringTransaction.accountBookId, (req as any).user.id as string)
     const updated = await retryRecurringExecution(executionId, prisma)
     if (!updated) return null
-    return {
-      ...updated,
-      scheduledFor: new Date(updated.scheduledFor).toISOString(),
-      nextRetryAt: updated.nextRetryAt ? new Date(updated.nextRetryAt).toISOString() : null,
-      startedAt: updated.startedAt ? new Date(updated.startedAt).toISOString() : null,
-      finishedAt: updated.finishedAt ? new Date(updated.finishedAt).toISOString() : null,
-      createdAt: new Date(updated.createdAt).toISOString(),
-      updatedAt: new Date(updated.updatedAt).toISOString(),
-    }
+    return serializeExecution(updated)
   })
 
   // 预览周期规则未来 10 次执行时间（用于自定义 Cron 编辑）
@@ -281,7 +269,7 @@ export async function recurringRoutes(app: FastifyInstance) {
       holidays,
     )
     if (times.length === 0) return reply.status(400).send({ message: 'Cron 表达式无效' })
-    return { times: times.map((d) => d.toISOString()) }
+    return { times: times.map((d) => dateTimeKey(d)) }
   })
 
   // 获取还款计划
@@ -420,6 +408,11 @@ export async function recurringRoutes(app: FastifyInstance) {
     const userId = (req as any).user.id as string
     await assertIsMember(data.accountBookId, userId)
 
+    const loanStartDate = data.loanStartDate ? parseCalendarDay(data.loanStartDate) : null
+    if (data.recurringType === 'LOAN' && (!data.loanStartDate || !loanStartDate)) {
+      return reply.status(400).send({ message: '贷款开始日期格式错误（应为 YYYY-MM-DD）' })
+    }
+
     const tags = ensureFixedTag(data.tags || [])
     let monthlyPayment = data.amount
     let finalType = data.type
@@ -471,7 +464,7 @@ export async function recurringRoutes(app: FastifyInstance) {
         loanRemainingAmount: data.loanTotalAmount,
         loanInterestRate: data.loanInterestRate,
         loanInterestMethod: data.loanInterestMethod,
-        loanStartDate: data.loanStartDate ? new Date(data.loanStartDate) : null,
+        loanStartDate,
         loanTermMonths: data.loanTermMonths,
         loanMonthlyPayment: data.recurringType === 'LOAN' ? monthlyPayment : null,
         nextGenerateAt: nextGenerate,
@@ -485,7 +478,7 @@ export async function recurringRoutes(app: FastifyInstance) {
 
     // 贷款类型：生成还款计划
     if (data.recurringType === 'LOAN') {
-      const startDate = new Date(data.loanStartDate!)
+      const startDate = loanStartDate as Date
       const plan = data.loanInterestMethod === 'EQUAL_PRINCIPAL'
         ? generateEqualPrincipalPlan(data.loanTotalAmount!, data.loanInterestRate!, data.loanTermMonths!, startDate)
         : generateEqualInstallmentPlan(data.loanTotalAmount!, data.loanInterestRate!, data.loanTermMonths!, startDate)

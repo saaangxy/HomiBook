@@ -17,7 +17,7 @@ export interface OffsetRow {
   id: string
   type: string
   amount: number
-  /** ISO 日期 */
+  /** 本地日期时间(可被 new Date 解析) */
   date: string
   accountId: string
   ownerId: string

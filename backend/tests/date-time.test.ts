@@ -7,6 +7,7 @@ import {
   monthKey,
   parseDayStart,
   parseDayEnd,
+  parseCalendarDay,
 } from '../src/lib/date-time.js'
 
 // 业务时区 = 运行环境本地时区(部署由 TZ 环境变量控制)。
@@ -68,5 +69,19 @@ describe('date-time(回归:东八区机器上与旧 +08:00 硬编码行为等价
 
   itCST('monthKey:本地月末晚间 UTC 时刻归次月', () => {
     expect(monthKey(new Date('2026-05-31T20:00:00Z'))).toBe('2026-06')
+  })
+
+  it('parseCalendarDay:日期字符串与历史 ISO 都归一到业务时区当日 00:00', () => {
+    const fromDate = parseCalendarDay('2026-12-23')
+    expect(fromDate).not.toBeNull()
+    expect([fromDate!.getFullYear(), fromDate!.getMonth(), fromDate!.getDate(), fromDate!.getHours()]).toEqual([2026, 11, 23, 0])
+
+    // 历史客户端把本地日期转成 UTC ISO 再提交（如 +8 时区会变成前一天 16:00Z），仍应还原为 12-23
+    const localMidnight = new Date(2026, 11, 23, 0, 0, 0)
+    const fromIso = parseCalendarDay(localMidnight.toISOString())
+    expect(fromIso).not.toBeNull()
+    expect(dateKey(fromIso!)).toBe('2026-12-23')
+    expect(parseCalendarDay('2026-02-30')).toBeNull()
+    expect(parseCalendarDay('not-a-date')).toBeNull()
   })
 })

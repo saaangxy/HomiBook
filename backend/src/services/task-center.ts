@@ -1,5 +1,7 @@
 import { CronExpressionParser } from 'cron-parser'
 
+import { dateTimeKey } from '../lib/date-time.js'
+
 export type TaskTrigger = 'SCHEDULE' | 'MANUAL'
 export type TaskRunStatus = 'SUCCESS' | 'FAILED'
 
@@ -167,10 +169,10 @@ function toExecutionView(row: any): TaskExecutionView {
     status: row.status,
     summary: row.summary ?? null,
     error: row.error ?? null,
-    startedAt: new Date(row.startedAt).toISOString(),
-    finishedAt: new Date(row.finishedAt).toISOString(),
+    startedAt: dateTimeKey(row.startedAt),
+    finishedAt: dateTimeKey(row.finishedAt),
     durationMs: row.durationMs,
-    createdAt: new Date(row.createdAt).toISOString(),
+    createdAt: dateTimeKey(row.createdAt),
   }
 }
 
@@ -342,7 +344,7 @@ export function createTaskCenter(options: TaskCenterOptions): TaskCenter {
           cron: def.cron,
           enabled: true,
           running: state.running,
-          nextRunAt: next ? next.toISOString() : null,
+          nextRunAt: next ? dateTimeKey(next) : null,
           lastExecution: last ? toExecutionView(last) : null,
         })
       }
@@ -414,7 +416,7 @@ export function createTaskCenter(options: TaskCenterOptions): TaskCenter {
       }
       all.sort((a, b) => a.at.getTime() - b.at.getTime())
       return all.slice(0, safeLimit).map((item) => ({
-        at: item.at.toISOString(),
+        at: dateTimeKey(item.at),
         taskKey: item.taskKey,
         taskName: item.taskName,
         label: item.label,

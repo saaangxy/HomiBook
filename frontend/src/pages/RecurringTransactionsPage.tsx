@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import dayjs from 'dayjs'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -221,7 +222,7 @@ export function RecurringTransactionsPage() {
       setFormLoanTotal(rt.loanTotalAmount ? String(rt.loanTotalAmount) : '')
       setFormLoanRate(rt.loanInterestRate ? String(rt.loanInterestRate) : '')
       setFormLoanMethod(rt.loanInterestMethod as 'EQUAL_INSTALLMENT' | 'EQUAL_PRINCIPAL' || 'EQUAL_INSTALLMENT')
-      setFormLoanStartDate(rt.loanStartDate ? rt.loanStartDate.slice(0, 10) : '')
+      setFormLoanStartDate(rt.loanStartDate ? dayjs(rt.loanStartDate).format('YYYY-MM-DD') : '')
       setFormLoanTermMonths(rt.loanTermMonths ? String(rt.loanTermMonths) : '')
       // 从 cron 解析还款日: 0 0 <day> * *
       const parts = rt.cron.split(' ')
@@ -245,7 +246,7 @@ export function RecurringTransactionsPage() {
         total,
         annualRate: rate || 0,
         months,
-        startDate: new Date(formLoanStartDate).toISOString(),
+        startDate: formLoanStartDate,
         method: formLoanMethod,
       })
       setLoanPreview(preview)
@@ -329,7 +330,7 @@ export function RecurringTransactionsPage() {
             loanTotalAmount: loanTotal,
             loanInterestRate: loanRate || 0,
             loanInterestMethod: formLoanMethod,
-            loanStartDate: new Date(formLoanStartDate).toISOString(),
+            loanStartDate: formLoanStartDate,
             loanTermMonths: loanTerm,
             generateAll: formLoanGenerateAll,
           })
@@ -597,7 +598,7 @@ export function RecurringTransactionsPage() {
                           setFormScheduleRule({ kind: 'daily', hour: 0, minute: 0 })
                           setFormHolidayPolicy('NONE')
                         } else if (t === 'LOAN') {
-                          const day = formLoanStartDate ? new Date(formLoanStartDate).getDate() : 1
+                          const day = formLoanStartDate ? dayjs(formLoanStartDate).date() : 1
                           setFormLoanDay(day)
                           setFormCron(`0 0 ${day} * *`)
                         }
@@ -794,7 +795,7 @@ export function RecurringTransactionsPage() {
                 </div>
                 <div>
                   <Label className="text-xs text-muted-foreground mb-1 block">开始日期</Label>
-                  <DatePicker value={formLoanStartDate} onChange={(v) => { setFormLoanStartDate(v); setLoanPreview(null); const d = v ? new Date(v).getDate() : 1; setFormLoanDay(d); setFormCron(`0 0 ${d} * *`) }} />
+                  <DatePicker value={formLoanStartDate} onChange={(v) => { setFormLoanStartDate(v); setLoanPreview(null); const d = v ? dayjs(v).date() : 1; setFormLoanDay(d); setFormCron(`0 0 ${d} * *`) }} />
                 </div>
 
                 {/* 全部生成开关 */}
@@ -837,7 +838,7 @@ export function RecurringTransactionsPage() {
                       <span>总利息: {formatMoney(loanPreview.totalInterest)}</span>
                       {formLoanGenerateAll && (
                         <span className="text-primary">
-                          将立即生成 {loanPreview.plan.filter(p => new Date(p.dueDate) <= new Date()).length} 期历史流水
+                          将立即生成 {loanPreview.plan.filter(p => !dayjs(p.dueDate).isAfter(dayjs())).length} 期历史流水
                         </span>
                       )}
                     </div>

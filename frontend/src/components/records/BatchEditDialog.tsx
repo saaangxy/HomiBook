@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import dayjs from 'dayjs'
 import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger, } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
@@ -79,7 +80,7 @@ export function BatchEditDialog({ open, selectedIds, records, currentBookId, acc
     if (selectedIds.length === 0) return
 
     const data: any = {}
-    if (batchDate) data.date = new Date(batchDate).toISOString()
+    if (batchDate) data.date = dayjs(batchDate).format('YYYY-MM-DD')
     if (batchType) data.type = batchType
     if (batchType === 'TRANSFER' || (!batchType && records.filter(r => selectedIds.includes(r.id)).every(r => r.type === 'TRANSFER'))) {
       if (batchFromAccountId) {

@@ -1,6 +1,7 @@
 import { prisma } from '../../../app.js'
 import { checkEnums, desensitize, ToolError } from '../security.js'
 import { loadHolidayMap, parseScheduleRule } from '../../recurring-schedule.js'
+import { dateKey } from '../../../lib/date-time.js'
 import { nextGenerateAtFor } from '../../recurring-engine.js'
 import type { ToolDef, ToolContext } from './types.js'
 import { RECURRING_TYPES, type RecurringType } from '@homibook/core'
@@ -66,7 +67,7 @@ export const queryRecurringTool: ToolDef = {
         loanRemainingAmount: r.loanRemainingAmount,
         loanInterestRate: r.loanInterestRate,
         loanInterestMethod: r.loanInterestMethod,
-        loanStartDate: r.loanStartDate?.toISOString().slice(0, 10),
+        loanStartDate: r.loanStartDate ? dateKey(r.loanStartDate) : null,
         loanTermMonths: r.loanTermMonths,
         loanMonthlyPayment: r.loanMonthlyPayment,
       })),

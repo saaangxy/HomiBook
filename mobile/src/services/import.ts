@@ -3,6 +3,7 @@
  * 复刻 web 端 frontend/src/api/import-export.ts 的能力。
  */
 import { Platform } from 'react-native';
+import dayjs from 'dayjs';
 import { http, uploadFileNative, getCredential, getBaseUrl, saveFileToSafDirectory, safDirLabel } from './http';
 import { showToast } from '@/components/chrome/Toast';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -268,7 +269,7 @@ export async function exportRecordsCsv(filters: ExportFilters, mode: ExportMode)
   if (filters.dateTo) qs.set('dateTo', filters.dateTo);
 
   const url = `${getBaseUrl()}/api/records/export?${qs.toString()}`;
-  const fileName = `records_export_${new Date().toISOString().slice(0, 10)}.csv`;
+  const fileName = `records_export_${dayjs().format('YYYY-MM-DD')}.csv`;
   const res = await downloadToCache(url, fileName, cred.value);
   if (res.status < 200 || res.status >= 300) throw new Error(`导出失败(${res.status})`);
 

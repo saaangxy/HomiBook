@@ -1,3 +1,4 @@
+import dayjs from 'dayjs'
 import { api, notifyUnauthorized } from './http'
 import { IMPORT_AI_SOURCES } from '@homibook/core'
 
@@ -286,7 +287,7 @@ export const importExportApi = {
     const blob = await res.blob()
     const a = document.createElement('a')
     a.href = URL.createObjectURL(blob)
-    a.download = `records_export_${new Date().toISOString().slice(0, 10)}.csv`
+    a.download = `records_export_${dayjs().format('YYYY-MM-DD')}.csv`
     a.click()
   },
 }

@@ -12,6 +12,7 @@ import {
 } from '../schemas/chat.js'
 import {INJECT_ROLE, summarizeInjection} from '../services/ai/context-inject.js'
 import {zSchema} from '../lib/schema-helpers.js'
+import {dateTimeKey} from '../lib/date-time.js'
 import {z} from 'zod'
 import type {ChatInjection} from '@homibook/core'
 import {loadAIConfig} from '../services/ai/chat/session.js'
@@ -342,7 +343,7 @@ export async function chatRoutes(app: FastifyInstance) {
       const item: ChatInjection = {
         id: inj.id,
         parentMessageId: inj.parentMessageId,
-        createdAt: inj.createdAt.toISOString(),
+        createdAt: dateTimeKey(inj.createdAt),
         summary: summarizeInjection(inj.content),
       }
       const list = injectionsByUserMessage.get(inj.parentMessageId)

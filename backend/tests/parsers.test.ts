@@ -45,16 +45,16 @@ describe('detectEncoding', () => {
 });
 
 describe('parseDateStr', () => {
-  it('标准日期时间 → UTC ISO(+08:00 偏移)', () => {
-    expect(parseDateStr('2024-01-15 10:30:00')).toBe('2024-01-15T02:30:00.000Z');
+  it('标准日期时间 → 本地日期时间(时刻等价 +08:00 解析)', () => {
+    expect(new Date(parseDateStr('2024-01-15 10:30:00')!).toISOString()).toBe('2024-01-15T02:30:00.000Z');
   });
 
   it('斜杠与单位数月日', () => {
-    expect(parseDateStr('2024/1/5')).toBe('2024-01-04T16:00:00.000Z');
+    expect(new Date(parseDateStr('2024/1/5')!).toISOString()).toBe('2024-01-04T16:00:00.000Z');
   });
 
   it('中文日期格式', () => {
-    expect(parseDateStr('2024年1月15日 10时30分')).toBe('2024-01-15T02:30:00.000Z');
+    expect(new Date(parseDateStr('2024年1月15日 10时30分')!).toISOString()).toBe('2024-01-15T02:30:00.000Z');
   });
 
   it('空串返回 null', () => {
@@ -394,7 +394,7 @@ describe('parseWechatXlsx', () => {
     expect(r.rows).toHaveLength(1);
     const row = r.rows[0];
     expect(row.type).toBe('EXPENSE');
-    expect(row.date).toBe('2024-01-15T02:30:00.000Z');
+    expect(new Date(row.date).toISOString()).toBe('2024-01-15T02:30:00.000Z');
     expect(row.amount).toBe(25);
     expect(row.accountName).toBe('招商银行');
     expect(row.payer).toBe('美团');
@@ -402,17 +402,17 @@ describe('parseWechatXlsx', () => {
     expect(row.tags).toEqual(['导入', '微信']);
   });
 
-  it('Excel 序列号日期(北京墙上时间语义) → UTC ISO', () => {
+  it('Excel 序列号日期(北京墙上时间语义) → 本地日期时间(时刻等价)', () => {
     // serial 45306 = 2024-01-15 00:00 北京时间 → UTC 前一日 16:00
     const r = parseWechatXlsx(wechatXlsx([WX_HEADER, wxRow({ time: 45306, paymentMethod: '招商银行' })]));
-    expect(r.rows[0].date).toBe('2024-01-14T16:00:00.000Z');
+    expect(new Date(r.rows[0].date).toISOString()).toBe('2024-01-14T16:00:00.000Z');
   });
 
   it('含时间成分的 Excel 序列号与字符串路径一致(无 8 小时偏移)', () => {
     // serial 45306.4375 = 2024-01-15 10:30 北京时间 = 02:30 UTC
     const serial = parseWechatXlsx(wechatXlsx([WX_HEADER, wxRow({ time: 45306.4375, paymentMethod: '招商银行' })]));
     const str = parseWechatXlsx(wechatXlsx([WX_HEADER, wxRow({ time: '2024-01-15 10:30:00', paymentMethod: '招商银行' })]));
-    expect(serial.rows[0].date).toBe('2024-01-15T02:30:00.000Z');
+    expect(new Date(serial.rows[0].date).toISOString()).toBe('2024-01-15T02:30:00.000Z');
     expect(serial.rows[0].date).toBe(str.rows[0].date);
   });
 

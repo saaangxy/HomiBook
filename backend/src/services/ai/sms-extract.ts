@@ -25,9 +25,10 @@ import {
 import { prisma } from '../../app.js'
 import { loadUserProviderConfig } from './security.js'
 import { createModel, DEFAULT_BASE_URLS, type ProviderType } from './providers.js'
+import { dateTimeKey } from '../../lib/date-time.js'
 
 /** 逐字节固定的系统提示词:静态内容可命中前缀缓存(与聊天链路同一考虑) */
-const SYSTEM_PROMPT = `你是银行/支付短信与通知的字段抽取器。输入是一个 JSON 数组,每项含 i(序号)、sender(发件号码或应用包名)、receivedAt(到达时间 ISO)、text(原文)。
+const SYSTEM_PROMPT = `你是银行/支付短信与通知的字段抽取器。输入是一个 JSON 数组,每项含 i(序号)、sender(发件号码或应用包名)、receivedAt(到达时间)、text(原文)。
 
 任务:判断每项是否为「一笔真实的资金交易」,并抽取字段。只输出 JSON 数组,不要解释、不要 markdown 代码块。
 
@@ -117,7 +118,7 @@ export function sanitizeSmsAiItem(
   if (typeof raw.date === 'string' && raw.date.trim()) {
     const d = new Date(raw.date.trim())
     if (isNaN(d.getTime())) notes.push('时间无法解析已置空')
-    else date = d.toISOString()
+    else date = dateTimeKey(d)
   }
 
   const cardTailRaw = trimTo(raw.cardTail, 8)

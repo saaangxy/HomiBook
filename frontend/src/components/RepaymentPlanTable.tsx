@@ -7,6 +7,7 @@ import {
   TableCell,
 } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
+import dayjs from 'dayjs'
 import type { RepaymentPlan } from '@/api/recurring'
 import { formatMoney } from '@homibook/core'
 
@@ -45,7 +46,7 @@ export function RepaymentPlanTable({ plans }: Props) {
             <TableRow key={p.id || p.period}>
               <TableCell className="text-xs py-1.5">{p.period}</TableCell>
               <TableCell className="text-xs py-1.5">
-                {new Date(p.dueDate).toLocaleDateString('zh-CN')}
+                {dayjs(p.dueDate).format('YYYY-MM-DD')}
               </TableCell>
               <TableCell className="text-xs py-1.5 text-right">{formatMoney(p.totalPayment)}</TableCell>
               <TableCell className="text-xs py-1.5 text-right">{formatMoney(p.principal)}</TableCell>
@@ -54,7 +55,7 @@ export function RepaymentPlanTable({ plans }: Props) {
               <TableCell className="text-xs py-1.5 text-right">{formatMoney(p.remainingPrincipal)}</TableCell>
               <TableCell className="py-1.5 whitespace-nowrap">
                 {(() => {
-                  const isPastDue = new Date(p.dueDate) <= new Date()
+                  const isPastDue = !dayjs(p.dueDate).isAfter(dayjs())
                   if (p.status === 'GENERATED') {
                     return <Badge className="text-[10px] bg-[#22c55e]/10 text-[#22c55e] whitespace-nowrap">已生成</Badge>
                   }

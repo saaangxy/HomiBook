@@ -70,21 +70,27 @@ export function parseScheduleRule(raw: unknown): RecurringScheduleRule | null {
     return { kind: 'cron', expr: r.expr.trim() }
   }
   if (r.kind === 'daily') {
-    if (!isIntIn(r.hour, 0, 23) || !isIntIn(r.minute, 0, 59)) return null
-    return { kind: 'daily', hour: r.hour, minute: r.minute }
+    const hour = coerceIntIn(r.hour, 0, 23)
+    const minute = coerceIntIn(r.minute, 0, 59)
+    if (hour === null || minute === null) return null
+    return { kind: 'daily', hour, minute }
   }
   if (r.kind === 'weekly') {
-    if (!isIntIn(r.intervalWeeks, 1, 52)) return null
-    if (!isIntIn(r.hour, 0, 23) || !isIntIn(r.minute, 0, 59)) return null
+    const intervalWeeks = coerceIntIn(r.intervalWeeks, 1, 52)
+    const hour = coerceIntIn(r.hour, 0, 23)
+    const minute = coerceIntIn(r.minute, 0, 59)
+    if (intervalWeeks === null || hour === null || minute === null) return null
     if (!Array.isArray(r.weekdays) || r.weekdays.length === 0) return null
-    const weekdays = r.weekdays.filter((d: unknown) => isIntIn(d, 0, 6))
+    const weekdays = r.weekdays
+      .map((d: unknown) => coerceIntIn(d, 0, 6))
+      .filter((d: number | null): d is number => d !== null)
     if (weekdays.length === 0) return null
     const rule: RecurringScheduleRule = {
       kind: 'weekly',
-      intervalWeeks: r.intervalWeeks,
+      intervalWeeks,
       weekdays: [...new Set<number>(weekdays)].sort((a, b) => a - b),
-      hour: r.hour,
-      minute: r.minute,
+      hour,
+      minute,
     }
     if (typeof r.anchorDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(r.anchorDate)) {
       rule.anchorDate = r.anchorDate
@@ -92,41 +98,60 @@ export function parseScheduleRule(raw: unknown): RecurringScheduleRule | null {
     return rule
   }
   if (r.kind === 'monthly') {
-    if (!isIntIn(r.hour, 0, 23) || !isIntIn(r.minute, 0, 59)) return null
-    // 兼容旧版单 day 结构，自动归一为数组
+    const hour = coerceIntIn(r.hour, 0, 23)
+    const minute = coerceIntIn(r.minute, 0, 59)
+    if (hour === null || minute === null) return null
+    // 兼容旧版单 day 结构，自动归一为数组（LLM 可能把数字写成字符串）
     const rawDays = Array.isArray(r.days) ? r.days : r.day !== undefined ? [r.day] : []
-    const days = rawDays.filter((d: unknown) => d === 'last' || isIntIn(d, 1, 31))
+    const days: (number | 'last')[] = []
+    for (const d of rawDays) {
+      if (d === 'last') {
+        days.push('last')
+      } else {
+        const n = coerceIntIn(d, 1, 31)
+        if (n !== null) days.push(n)
+      }
+    }
     if (days.length === 0) return null
     const unique = [...new Set<number | 'last'>(days)]
     const sorted = [
       ...unique.filter((d): d is number => typeof d === 'number').sort((a, b) => a - b),
       ...(unique.includes('last') ? ['last' as const] : []),
     ]
-    return { kind: 'monthly', days: sorted, hour: r.hour, minute: r.minute }
+    return { kind: 'monthly', days: sorted, hour, minute }
   }
   if (r.kind === 'yearly') {
-    if (!isIntIn(r.hour, 0, 23) || !isIntIn(r.minute, 0, 59)) return null
-    // 兼容旧版单 month/day 结构，自动归一为数组
-    const months = Array.isArray(r.months)
-      ? r.months.filter((m: unknown) => isIntIn(m, 1, 12))
-      : isIntIn(r.month, 1, 12) ? [r.month] : []
-    const days = Array.isArray(r.days)
-      ? r.days.filter((d: unknown) => isIntIn(d, 1, 31))
-      : isIntIn(r.day, 1, 31) ? [r.day] : []
+    const hour = coerceIntIn(r.hour, 0, 23)
+    const minute = coerceIntIn(r.minute, 0, 59)
+    if (hour === null || minute === null) return null
+    // 兼容旧版单 month/day 结构，自动归一为数组（LLM 可能把数字写成字符串）
+    const monthsRaw = Array.isArray(r.months) ? r.months : r.month !== undefined ? [r.month] : []
+    const daysRaw = Array.isArray(r.days) ? r.days : r.day !== undefined ? [r.day] : []
+    const months = monthsRaw
+      .map((m: unknown) => coerceIntIn(m, 1, 12))
+      .filter((m: number | null): m is number => m !== null)
+    const days = daysRaw
+      .map((d: unknown) => coerceIntIn(d, 1, 31))
+      .filter((d: number | null): d is number => d !== null)
     if (months.length === 0 || days.length === 0) return null
     return {
       kind: 'yearly',
       months: [...new Set<number>(months)].sort((a, b) => a - b),
       days: [...new Set<number>(days)].sort((a, b) => a - b),
-      hour: r.hour,
-      minute: r.minute,
+      hour,
+      minute,
     }
   }
   return null
 }
 
-function isIntIn(value: unknown, min: number, max: number): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
+/** 数字或纯数字字符串都转成整数；非法/越界返回 null（容忍 LLM 把数字输出成字符串） */
+function coerceIntIn(value: unknown, min: number, max: number): number | null {
+  let n: number | null = null
+  if (typeof value === 'number') n = value
+  else if (typeof value === 'string' && /^-?\d+$/.test(value.trim())) n = Number(value.trim())
+  if (n === null || !Number.isInteger(n) || n < min || n > max) return null
+  return n
 }
 
 export function serializeScheduleRule(rule: RecurringScheduleRule): string {

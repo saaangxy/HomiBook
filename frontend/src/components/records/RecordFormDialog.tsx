@@ -119,7 +119,7 @@ export function RecordFormDialog({ open, editRecord, currentBookId, accounts, mu
         accountBookId: currentBookId,
         type: formType,
         amount: parseFloat(formAmount),
-        date: new Date(formDate).toISOString(),
+        date: dayjs(formDate).format('YYYY-MM-DDTHH:mm:ss'),
         accountId: formType === 'TRANSFER' ? formFromAccountId : formAccountId,
         fromAccountId: formType === 'TRANSFER' ? formFromAccountId : undefined,
         toAccountId: formType === 'TRANSFER' ? formToAccountId : undefined,
@@ -144,7 +144,7 @@ export function RecordFormDialog({ open, editRecord, currentBookId, accounts, mu
       await recordApi.update(editRecord.id, {
         type: formType,
         amount: parseFloat(formAmount),
-        date: new Date(formDate).toISOString(),
+        date: dayjs(formDate).format('YYYY-MM-DDTHH:mm:ss'),
         accountId: formType === 'TRANSFER' ? formFromAccountId : formAccountId,
         fromAccountId: formType === 'TRANSFER' ? formFromAccountId : undefined,
         toAccountId: formType === 'TRANSFER' ? formToAccountId : undefined,

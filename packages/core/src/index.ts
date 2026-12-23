@@ -1,6 +1,7 @@
 // @homibook/core —— homibook 三端共享纯逻辑与类型
 export * from './types/index.js';
 export * from './format.js';
+export * from './datetime.js';
 export * from './ai/sse.js';
 export * from './ai/stream-delta.js';
 export * from './ai/content-parser.js';

@@ -1,6 +1,7 @@
 import path from 'path'
 import fs from 'fs'
 import { isSafeSegment } from './uploadZip.js'
+import { dateTimeKey } from './date-time.js'
 
 /**
  * PetX 形象包（Codex pet 精灵图）的存储约定。
@@ -102,7 +103,7 @@ export function readPackMeta(userId: string, packId: string): PetxPackMeta | nul
         ? meta.tags.filter((t): t is string => typeof t === 'string').slice(0, 8)
         : undefined,
       size: Number(meta.size) || 0,
-      createdAt: meta.createdAt || new Date(0).toISOString(),
+      createdAt: meta.createdAt || dateTimeKey(new Date(0)),
     }
   } catch {
     return null
@@ -117,7 +118,7 @@ export function listUserPacks(userId: string): PetxPackMeta[] {
     .filter((d) => d.isDirectory() && !d.name.startsWith('.'))
     .map((d) => readPackMeta(userId, d.name))
     .filter((m): m is PetxPackMeta => !!m)
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
 }
 
 /** 静态资源地址（无 Authorization 头，依赖不可猜测的 userId + packId） */

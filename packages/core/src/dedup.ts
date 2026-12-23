@@ -3,6 +3,7 @@
  * 分组 key 的字段顺序(日期 → 类型 → 账户 → 交易方 → 金额 → 归属人)与解析必须一致。
  */
 import { RECORD_TYPES, type RecordType } from './types/index.js';
+import { localDateTimeKey } from './datetime.js';
 
 export type DedupDatePrecision = 'exact' | 'minute' | 'date' | null;
 
@@ -78,8 +79,8 @@ export function buildDuplicateKey(r: DedupKeyRecord, f: DedupMatchFields): strin
 
   if (f.date) {
     if (f.date === 'exact') {
-      // 精确到秒:完整时间戳用 ISO(UTC) 表示最稳,与时区无关
-      parts.push(r.date instanceof Date ? r.date.toISOString() : new Date(r.date).toISOString());
+      // 精确到秒:统一用本地时区日期时间键(不带时区后缀),与展示/其余日期口径一致
+      parts.push(localDateTimeKey(r.date));
     } else if (f.date === 'minute') {
       // 同一分钟:两条记录常因相差几秒而躲过「精确」,同一天又太宽 —— 分钟正好卡住「同一笔」
       parts.push(localStamp(r.date, 'minute'));
@@ -103,7 +104,7 @@ export interface DedupKeyParseOptions {
   accountDisplay?: Map<string, string>;
   /** 归属人 id → 显示名称 */
   ownerNames?: Map<string, string>;
-  /** 精确日期的展示格式化(缺省 ISO → "YYYY-MM-DD HH:mm:ss") */
+  /** 精确日期的展示格式化(缺省 → 本地时间 "YYYY-MM-DD HH:mm:ss") */
   formatDateTime?: (iso: string) => string;
 }
 
@@ -112,7 +113,7 @@ export function parseDuplicateGroupKey(key: string, fields: DedupMatchFields, op
   const parts = key.split('||');
   const labels: string[] = [];
   let idx = 0;
-  // 缺省按**本地时间**格式化(「精确」精度的 key 存的是 ISO/UTC,直接截断会显示 UTC 时间)
+  // 缺省按**本地时间**格式化(「精确」精度的 key 存本地日期时间,历史 key 可能是 UTC ISO)
   const fmt = opts?.formatDateTime ?? ((iso: string) => {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return iso.replace('T', ' ').slice(0, 19);

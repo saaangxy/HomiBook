@@ -14,6 +14,7 @@
 import { prisma } from '../../app.js'
 import { MEMORY_TYPE_LABELS, type ChatInjection, type InjectionSummary } from '@homibook/core'
 import { estimateTokens } from './token-estimate.js'
+import { dateTimeKey } from '../../lib/date-time.js'
 
 /** 注入消息的角色标记(存 ChatMessage.role;对外消息接口需过滤,避免渲染成用户消息) */
 export const INJECT_ROLE = 'inject'
@@ -542,7 +543,7 @@ export async function persistInjectionIfChanged(params: {
     return {
       id: created.id,
       parentMessageId: params.userMessageId,
-      createdAt: created.createdAt.toISOString(),
+      createdAt: dateTimeKey(created.createdAt),
       summary: summarizeInjection(plan.text),
     }
   } catch (err) {

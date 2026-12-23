@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import dayjs from 'dayjs';
 import { RECORD_TYPE_LABELS as TYPE_LABELS, RECORD_TYPE_TEXT_CLASS, RECORD_TYPE_BG_CLASS } from '@/lib/record-type'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -221,7 +222,7 @@ export function CalendarPage() {
         accountBookId: currentBookId,
         type: formType,
         amount,
-        date: new Date(selectedDate + 'T12:00:00').toISOString(),
+        date: dayjs(selectedDate).format('YYYY-MM-DD'),
         accountId: formType === 'TRANSFER' ? formFromAccountId : formAccountId,
         fromAccountId: formType === 'TRANSFER' ? formFromAccountId : undefined,
         toAccountId: formType === 'TRANSFER' ? formToAccountId : undefined,

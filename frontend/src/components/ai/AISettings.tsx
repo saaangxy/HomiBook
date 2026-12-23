@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
+import dayjs from 'dayjs'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -333,7 +334,7 @@ export function AIAssistantSettings() {
       })
       setConfigs(prev => prev.map(c =>
         c.id === config.id
-          ? { ...c, testStatus: res.success ? 'pass' : 'fail', lastTestedAt: new Date().toISOString() }
+          ? { ...c, testStatus: res.success ? 'pass' : 'fail', lastTestedAt: dayjs().format('YYYY-MM-DD HH:mm:ss') }
           : c
       ))
       if (res.success) {
@@ -344,7 +345,7 @@ export function AIAssistantSettings() {
     } catch (err: any) {
       setConfigs(prev => prev.map(c =>
         c.id === config.id
-          ? { ...c, testStatus: 'fail', lastTestedAt: new Date().toISOString() }
+          ? { ...c, testStatus: 'fail', lastTestedAt: dayjs().format('YYYY-MM-DD HH:mm:ss') }
           : c
       ))
       toast.error(err?.message || '测试请求失败')

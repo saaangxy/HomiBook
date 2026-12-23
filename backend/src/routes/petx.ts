@@ -5,6 +5,7 @@ import crypto from 'crypto'
 import { pipeline } from 'stream/promises'
 import unzipper from 'unzipper'
 import { authenticate } from '../middleware/auth.js'
+import { dateTimeKey } from '../lib/date-time.js'
 import { ZipArchive } from 'archiver'
 import {
   ensureDir, isSafeSegment, isZipDecodeError, moveDir, normalizeZipPath, safeJoin, walkFiles,
@@ -247,7 +248,7 @@ async function installFromZip(userId: string, zipPath: string): Promise<PetxPack
         ? pet.tags.filter((t): t is string => typeof t === 'string').slice(0, 8)
         : undefined,
       size: extracted,
-      createdAt: new Date().toISOString(),
+      createdAt: dateTimeKey(new Date()),
     }
     fs.writeFileSync(path.join(tempDir, 'meta.json'), JSON.stringify(meta, null, 2))
     await moveDir(tempDir, finalDir)

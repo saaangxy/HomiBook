@@ -923,7 +923,7 @@ export async function importExportRoutes(app: FastifyInstance) {
     })
 
     const csv = [header, ...csvRows].join('\n')
-    const filename = `records_export_${new Date().toISOString().slice(0, 10)}.csv`
+    const filename = `records_export_${dateKey(new Date())}.csv`
 
     reply.header('Content-Type', 'text/csv; charset=utf-8')
     reply.header('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`)

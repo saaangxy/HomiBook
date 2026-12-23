@@ -1,11 +1,13 @@
 import { memo, useState } from 'react';
 import { Pressable, View } from 'react-native';
-import { Paperclip } from 'lucide-react-native';
+import { Hash, Paperclip } from 'lucide-react-native';
+import * as Clipboard from 'expo-clipboard';
 import type { RecordItem } from '@/types';
 import { useTheme, haptics } from '@/theme';
 import { Text } from '@/components/ui/Text';
 import { Badge } from '@/components/ui/Badge';
 import { AttachmentViewer } from '@/components/ui/AttachmentViewer';
+import { showToast } from '@/components/chrome/Toast';
 import { formatMoney } from '@/lib/format';
 import { RECORD_TYPE_LABELS as TYPE_LABEL } from '@homibook/core';
 import { useRecords } from '@/stores/records';
@@ -16,14 +18,26 @@ import { accountLabel, isMultiOwnerAccounts } from '@homibook/core';
 interface RecordRowProps {
   record: RecordItem;
   showDivider?: boolean;
+  /** 列表展示「复制ID」按钮（仅流水管理列表启用） */
+  showCopyId?: boolean;
 }
 
 // 流水卡片:商家/标题(粗体) + 类型|分类|账户(浅灰) + 备注(浅灰) + 右侧金额
 // 有附件时在标题旁显示回形针角标,点击直接弹出附件查看器(网格展示/预览/下载)
 // memo:流水列表 cell 内可能挂十几次,父级重渲染(筛选/汇总变化)时按 record 引用跳过
-export const RecordRow = memo(function RecordRow({ record, showDivider = false }: RecordRowProps) {
+export const RecordRow = memo(function RecordRow({ record, showDivider = false, showCopyId = false }: RecordRowProps) {
   const { colors } = useTheme();
   const [viewerOpen, setViewerOpen] = useState(false);
+  const handleCopyId = async (e?: { stopPropagation?: () => void }) => {
+    e?.stopPropagation?.();
+    try {
+      await Clipboard.setStringAsync(record.id);
+      haptics.tap();
+      showToast('流水 ID 已复制');
+    } catch {
+      showToast('复制失败');
+    }
+  };
   const isIncome = record.type === 'INCOME';
   const isTransfer = record.type === 'TRANSFER';
   const amountColor = isTransfer ? colors.transfer : isIncome ? colors.income : colors.expense;
@@ -69,6 +83,21 @@ export const RecordRow = memo(function RecordRow({ record, showDivider = false }
                 {attCount > 1 && (
                   <Text style={{ fontSize: 10, color: colors.mutedForeground }}>{attCount}</Text>
                 )}
+              </Pressable>
+            )}
+            {showCopyId && (
+              <Pressable
+                hitSlop={8}
+                onPress={handleCopyId}
+                style={{
+                  marginLeft: 'auto',
+                  flexDirection: 'row', alignItems: 'center', gap: 2,
+                  paddingHorizontal: 6, paddingVertical: 2, borderRadius: 999,
+                  backgroundColor: colors.muted,
+                }}
+              >
+                <Hash size={11} color={colors.mutedForeground} />
+                <Text style={{ fontSize: 10, color: colors.mutedForeground }}>复制ID</Text>
               </Pressable>
             )}
           </View>

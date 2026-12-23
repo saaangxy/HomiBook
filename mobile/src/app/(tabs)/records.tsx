@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dayjs from 'dayjs';
 import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useIsFocused } from 'expo-router';
 import { ArrowUpRight, ArrowDownRight, ArrowLeftRight, SlidersHorizontal, X, Copy, Trash2, CopyMinus, FileUp, Download, Save, Share2, ChevronDown, ChevronUp, Undo2 } from 'lucide-react-native';
@@ -79,7 +80,7 @@ const DayCard = memo(function DayCard({ date, records, index, onClone, onDelete,
               ]}
             >
               <Pressable onPress={() => onOpen(r)}>
-                <RecordRow record={r} />
+                <RecordRow record={r} showCopyId />
               </Pressable>
             </SwipeRow>
             {i < records.length - 1 && <View style={{ height: 14 }} />}
@@ -133,6 +134,7 @@ export default function RecordsScreen() {
   // 空值统一走 core 的 filter-params:空 → undefined(字段不出现),后端才当成「不设条件」。
   const query = useMemo(() => {
     return {
+      recordId: optionalText(filters.recordId),
       types: optionalList(filters.types),
       dateFrom: optionalText(filters.dateFrom),
       dateTo: optionalText(filters.dateTo),
@@ -186,6 +188,7 @@ export default function RecordsScreen() {
     if (!bookId) return;
     try {
       setSummary(await fetchSummary(bookId, {
+        recordId: query.recordId,
         type: optionalList(query.types)?.join(','),
         accountId: query.accountId,
         toAccountId: query.toAccountId,
@@ -247,7 +250,7 @@ export default function RecordsScreen() {
       return true;
     });
     const g = f.reduce<Record<string, RecordItem[]>>((acc, r) => {
-      const day = r.date.slice(0, 10);
+      const day = dayjs(r.date).format('YYYY-MM-DD');
       (acc[day] ??= []).push(r);
       return acc;
     }, {});
@@ -324,6 +327,9 @@ export default function RecordsScreen() {
 
   // 活跃条件胶囊(点 × 单个移除)
   const activeChips: { key: string; label: string; onClear: () => void }[] = [
+    ...(filters.recordId.trim()
+      ? [{ key: 'recordId', label: `流水ID: ${filters.recordId.trim()}`, onClear: () => setFilters((f) => ({ ...f, recordId: '' })) }]
+      : []),
     ...filters.types.map((t) => ({
       key: `t-${t}`,
       label: TYPE_LABEL[t],
@@ -402,7 +408,7 @@ export default function RecordsScreen() {
 
         {/* 汇总条:四项整合为一行,减少纵向空间占用 */}
         <FadeInView>
-          <View style={[{ flexDirection: 'row', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 16, marginBottom: 16, overflow: 'hidden' }, glassCardStyle(palette)]}>
+          <View style={[{ flexDirection: 'row', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderRadius: 16, marginBottom: 16, overflow: 'hidden' }, glassCardStyle(palette)]}>
             {summaryCards.map(({ label, value, icon: Icon, color }, i) => (
               <View
                 key={label}

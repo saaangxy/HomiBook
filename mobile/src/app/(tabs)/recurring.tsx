@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import dayjs from 'dayjs';
 import { ActivityIndicator, Dimensions, FlatList, Keyboard, Pressable, RefreshControl, ScrollView, Switch, TextInput, View } from 'react-native';
 import { Plus, ArrowUpRight, ArrowDownRight, ArrowLeftRight, Trash2, FileText, Pencil, History } from 'lucide-react-native';
 import { useTheme, alpha } from '@/theme';
@@ -49,7 +50,9 @@ const TYPE_KEYS: RecordType[] = [...RECORD_TYPES];
 const TYPE_ICON = { INCOME: ArrowUpRight, EXPENSE: ArrowDownRight, TRANSFER: ArrowLeftRight } as const;
 const TYPE_COLOR: Record<RecordType, 'income' | 'expense' | 'transfer'> = { INCOME: 'income', EXPENSE: 'expense', TRANSFER: 'transfer' };
 
-const fmtDateTime = (s?: string | null) => (s ? new Date(s).toLocaleString('zh-CN') : '-');
+const fmtDateTime = (s?: string | null) => (s ? dayjs(s).format('YYYY/M/D HH:mm:ss') : '-');
+/** 列表卡片用的紧凑时间：去掉秒，避免窄屏把「下次执行」挤成两行 */
+const fmtScheduleTime = (s?: string | null) => (s ? dayjs(s).format('YYYY/MM/DD HH:mm') : '-');
 
 /**
  * 贷款列表摘要:总还款(本息合计 = 全部期次月供之和)与剩余本息(未还期次月供之和)。
@@ -275,7 +278,7 @@ export default function RecurringScreen() {
       setLoanTotal(t.loanTotalAmount ? String(t.loanTotalAmount) : '');
       setLoanRate(t.loanInterestRate ? String(t.loanInterestRate) : '');
       setLoanMethod(t.loanInterestMethod ?? 'EQUAL_INSTALLMENT');
-      setLoanStartDate(t.loanStartDate ? t.loanStartDate.slice(0, 10) : '');
+      setLoanStartDate(t.loanStartDate ? dayjs(t.loanStartDate).format('YYYY-MM-DD') : '');
       setLoanTermMonths(t.loanTermMonths ? String(t.loanTermMonths) : '');
       // 从 cron 解析还款日: 0 0 <day> * *
       setLoanDay(Math.min(31, parseInt(t.cron.split(' ')[2]) || 1));
@@ -295,7 +298,7 @@ export default function RecurringScreen() {
       setScheduleRule({ kind: 'daily', hour: 0, minute: 0 });
       setHolidayPolicy('NONE');
     } else {
-      const d = loanStartDate ? new Date(loanStartDate).getDate() : 1;
+      const d = loanStartDate ? dayjs(loanStartDate).date() : 1;
       setLoanDay(d);
       setCron(`0 0 ${d} * *`);
     }
@@ -316,7 +319,7 @@ export default function RecurringScreen() {
     if (!total || !months || !loanStartDate) return;
     setPreviewLoading(true);
     try {
-      const preview = await loanPreviewApi({ total, annualRate: rate || 0, months, startDate: new Date(loanStartDate).toISOString(), method: loanMethod });
+      const preview = await loanPreviewApi({ total, annualRate: rate || 0, months, startDate: loanStartDate, method: loanMethod });
       setLoanPreview(preview);
     } catch (e) {
       setFormError(e instanceof Error ? e.message : '贷款预览失败');
@@ -460,7 +463,7 @@ export default function RecurringScreen() {
             loanTotalAmount: lTotal,
             loanInterestRate: lRate || 0,
             loanInterestMethod: loanMethod,
-            loanStartDate: new Date(loanStartDate).toISOString(),
+            loanStartDate,
             loanTermMonths: lTerm,
             generateAll: loanGenerateAll,
           });
@@ -483,7 +486,7 @@ export default function RecurringScreen() {
 
   const opBtn = {
     flexDirection: 'row' as const, alignItems: 'center' as const, gap: 4,
-    paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: colors.muted,
+    paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: colors.muted,
   };
   const inputStyle = {
     backgroundColor: colors.elevated, borderWidth: 1, borderColor: colors.border, borderRadius: 14,
@@ -511,7 +514,7 @@ export default function RecurringScreen() {
   const planRow = (p: Pick<RepaymentPlan, 'period' | 'dueDate' | 'totalPayment' | 'principal' | 'interest' | 'remainingPrincipal'> & { interestLeft?: number }) => (
     <View key={`${p.period}-${p.dueDate}`} style={{ flexDirection: 'row', alignItems: 'center', paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: colors.hairline }}>
       <Text numberOfLines={1} style={{ width: PLAN_COLS.period, fontSize: 11, color: colors.foreground }}>#{p.period}</Text>
-      <Text numberOfLines={1} style={{ width: PLAN_COLS.due, fontSize: 11, color: colors.mutedForeground }}>{p.dueDate.slice(0, 10)}</Text>
+      <Text numberOfLines={1} style={{ width: PLAN_COLS.due, fontSize: 11, color: colors.mutedForeground }}>{dayjs(p.dueDate).format('YYYY-MM-DD')}</Text>
       <Text numberOfLines={1} style={{ width: PLAN_COLS.total, fontSize: 11, color: colors.foreground, textAlign: 'right' }}>{formatMoneyShort(p.totalPayment)}</Text>
       <Text numberOfLines={1} style={{ width: PLAN_COLS.principal, fontSize: 11, color: colors.primary, textAlign: 'right' }}>{formatMoneyShort(p.principal)}</Text>
       <Text numberOfLines={1} style={{ width: PLAN_COLS.interest, fontSize: 11, color: colors.expense, textAlign: 'right' }}>{formatMoneyShort(p.interest)}</Text>
@@ -565,8 +568,8 @@ export default function RecurringScreen() {
                             ? `${t.accountName || '-'} → ${t.toAccountName || '-'}`
                             : `${t.categoryCode || '未分类'} · ${t.accountName || '-'}`}
                         </Text>
-                        <Text variant="muted" style={{ fontSize: 11, marginTop: 1 }} numberOfLines={1}>
-                          {describeRecurringSchedule(t)}{t.nextGenerateAt ? ` · 下次 ${fmtDateTime(t.nextGenerateAt)}` : ''}
+                        <Text variant="muted" style={{ fontSize: 11, marginTop: 1 }} numberOfLines={2}>
+                          {describeRecurringSchedule(t)}{t.nextGenerateAt ? ` · 下次 ${fmtScheduleTime(t.nextGenerateAt)}` : ''}
                         </Text>
                       </View>
                       {t.recurringType !== 'LOAN' && (
@@ -576,34 +579,42 @@ export default function RecurringScreen() {
                       )}
                     </View>
                     {loanSum && !!t.loanTotalAmount && (
-                      <Text variant="muted" style={{ fontSize: 11, marginTop: 8 }}>
-                        贷款总额 {formatMoney(t.loanTotalAmount)} · 总还款 {formatMoney(loanSum.totalRepay)} · 利率{t.loanInterestRate ?? 0}% · 剩余(本息) {formatMoney(loanSum.remainingRepay)} · {t.loanTermMonths}期
-                      </Text>
+                      <View style={{ marginTop: 8, gap: 2 }}>
+                        <Text variant="muted" style={{ fontSize: 11 }}>
+                          贷款总额 {formatMoney(t.loanTotalAmount)} · 总还款 {formatMoney(loanSum.totalRepay)}
+                        </Text>
+                        <Text variant="muted" style={{ fontSize: 11 }}>
+                          利率 {t.loanInterestRate ?? 0}% · 剩余(本息) {formatMoney(loanSum.remainingRepay)} · {t.loanTermMonths}期
+                        </Text>
+                      </View>
                     )}
-                    <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10 }}>
-                      <Switch value={t.active} onValueChange={() => toggle(t)} trackColor={{ true: colors.primary }} thumbColor="#fff" />
-                      <Text style={{ fontSize: 12, marginLeft: 6, color: t.active ? colors.primary : colors.mutedForeground, fontWeight: '500' }}>{t.active ? '已启用' : '已停用'}</Text>
-                      <View style={{ flex: 1 }} />
-                      {t.recurringType === 'LOAN' && (
-                        <Pressable onPress={() => openPlan(t)} style={opBtn} disabled={planLoadingId === t.id}>
-                          {planLoadingId === t.id
-                            ? <ActivityIndicator size="small" color={colors.foreground} />
-                            : <FileText size={13} color={colors.foreground} />}
-                          <Text style={{ fontSize: 12, color: colors.foreground }}>还款计划</Text>
+                    <View style={{ marginTop: 10, gap: 8 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+                        <Switch value={t.active} onValueChange={() => toggle(t)} trackColor={{ true: colors.primary }} thumbColor="#fff" />
+                        <Text style={{ fontSize: 12, marginLeft: 6, color: t.active ? colors.primary : colors.mutedForeground, fontWeight: '500' }}>{t.active ? '已启用' : '已停用'}</Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                        {t.recurringType === 'LOAN' && (
+                          <Pressable onPress={() => openPlan(t)} style={opBtn} disabled={planLoadingId === t.id}>
+                            {planLoadingId === t.id
+                              ? <ActivityIndicator size="small" color={colors.foreground} />
+                              : <FileText size={13} color={colors.foreground} />}
+                            <Text style={{ fontSize: 12, color: colors.foreground }}>还款计划</Text>
+                          </Pressable>
+                        )}
+                        <Pressable onPress={() => void openHistory(t)} style={opBtn}>
+                          <History size={13} color={colors.foreground} />
+                          <Text style={{ fontSize: 12, color: colors.foreground }}>执行记录</Text>
                         </Pressable>
-                      )}
-                      <Pressable onPress={() => void openHistory(t)} style={[opBtn, { marginLeft: 6 }]}>
-                        <History size={13} color={colors.foreground} />
-                        <Text style={{ fontSize: 12, color: colors.foreground }}>执行记录</Text>
-                      </Pressable>
-                      <Pressable onPress={() => openEdit(t)} style={[opBtn, { marginLeft: 6 }]}>
-                        <Pencil size={13} color={colors.foreground} />
-                        <Text style={{ fontSize: 12, color: colors.foreground }}>编辑</Text>
-                      </Pressable>
-                      <Pressable onPress={() => remove(t)} style={[opBtn, { marginLeft: 6 }]}>
-                        <Trash2 size={13} color={colors.expense} />
-                        <Text style={{ fontSize: 12, color: colors.expense }}>删除</Text>
-                      </Pressable>
+                        <Pressable onPress={() => openEdit(t)} style={opBtn}>
+                          <Pencil size={13} color={colors.foreground} />
+                          <Text style={{ fontSize: 12, color: colors.foreground }}>编辑</Text>
+                        </Pressable>
+                        <Pressable onPress={() => remove(t)} style={opBtn}>
+                          <Trash2 size={13} color={colors.expense} />
+                          <Text style={{ fontSize: 12, color: colors.expense }}>删除</Text>
+                        </Pressable>
+                      </View>
                     </View>
                   </Card>
                 </FadeInView>
@@ -744,7 +755,7 @@ export default function RecurringScreen() {
                 onChange={(v) => {
                   setLoanStartDate(v);
                   setLoanPreview(null);
-                  const d = v ? new Date(v).getDate() : 1;
+                  const d = v ? dayjs(v).date() : 1;
                   setLoanDay(d);
                   setCron(`0 0 ${d} * *`);
                 }}
@@ -773,7 +784,7 @@ export default function RecurringScreen() {
                       </View>
                       {loanGenerateAll && (
                         <Text style={{ fontSize: 11, color: colors.primary, marginTop: 4 }}>
-                          将立即生成 {loanPreview.plan.filter((p) => new Date(p.dueDate) <= new Date()).length} 期历史流水
+                          将立即生成 {loanPreview.plan.filter((p) => !dayjs(p.dueDate).isAfter(dayjs())).length} 期历史流水
                         </Text>
                       )}
                       {/* 预览表同样横向滚动(列宽见 PLAN_COLS),纵向滚动 nestedScrollEnabled 交给内层 */}

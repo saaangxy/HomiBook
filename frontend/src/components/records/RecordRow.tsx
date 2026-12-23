@@ -10,7 +10,8 @@ import {
 import { DatePicker } from '@/components/ui/date-picker'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { TagCombobox } from '@/components/TagCombobox'
-import { Paperclip, Pencil, Copy, Trash2, Undo2 } from 'lucide-react'
+import { Paperclip, Pencil, Copy, Hash, Trash2, Undo2 } from 'lucide-react'
+import { toast } from 'sonner'
 import dayjs from 'dayjs'
 import type { RecordItem, RecordType } from '@/api/record'
 import type { AccountItem } from '@/api/account'
@@ -100,12 +101,21 @@ export function RecordRow(props: RecordRowProps) {
 
   const change = (field: string, value: string) => onEditChange(record.id, field, value)
 
+  const handleCopyId = async () => {
+    try {
+      await navigator.clipboard.writeText(record.id)
+      toast.success('流水 ID 已复制')
+    } catch {
+      toast.error('复制失败')
+    }
+  }
+
   // ---- 编辑器渲染（table / card 共用） ----
   const renderDate = () =>
     editMode ? (
       <DatePicker value={getEditValue('date')} onChange={(v) => v && change('date', v)} className="h-8 px-2 flex-1 min-w-0" compact />
     ) : (
-      <span className="text-xs">{new Date(record.date).toLocaleDateString('zh-CN')}</span>
+      <span className="text-xs">{dayjs(record.date).format('YYYY-MM-DD')}</span>
     )
 
   const renderType = () =>
@@ -244,6 +254,16 @@ export function RecordRow(props: RecordRowProps) {
 
   const renderActions = () => (
     <div className="flex items-center justify-end gap-0.5">
+      <Button
+        aria-label="复制流水ID"
+        title={`复制流水ID：${record.id}`}
+        variant="ghost"
+        size="icon"
+        className="h-7 w-7"
+        onClick={handleCopyId}
+      >
+        <Hash size={13} />
+      </Button>
       {record.attachments?.length > 0 && (
         <Button aria-label="设置附件查看器" variant="ghost" size="icon" className="h-7 w-7" onClick={() => onViewAttachments(record.attachments)}>
           <Paperclip size={13} />
@@ -347,7 +367,7 @@ export function RecordRow(props: RecordRowProps) {
             {/* 第一行：复选框 + 日期 + 类型 + 金额 */}
             <div className="flex items-center gap-2">
               {checkbox}
-              <span className="text-xs text-muted-foreground">{new Date(record.date).toLocaleDateString('zh-CN')}</span>
+              <span className="text-xs text-muted-foreground">{dayjs(record.date).format('YYYY-MM-DD')}</span>
               <Badge className={`text-[10px] ${TYPE_COLORS[record.type]}`}>{TYPE_LABELS[record.type]}</Badge>
               {record.offsetAt && (
                 <Badge className="text-[10px] bg-muted text-muted-foreground" title="已平账:不计入收支统计与账户余额">

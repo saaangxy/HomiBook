@@ -253,7 +253,7 @@ describe('任务中心：状态查询', () => {
     expect(tasks[0]).toMatchObject({
       key: 'task.a', name: 'A', description: '描述', enabled: true, running: false,
     })
-    expect(tasks[0].nextRunAt).toBe(new Date(current.getTime() + MINUTE).toISOString())
+    expect(new Date(tasks[0].nextRunAt!).getTime()).toBe(current.getTime() + MINUTE)
     expect(tasks[0].lastExecution?.summary).toBe('第 3 次')
 
     const all = await center.listExecutions('task.a', 10)

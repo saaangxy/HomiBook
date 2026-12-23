@@ -31,6 +31,18 @@ export function parseStrictDay(raw: string): Date | null {
   return date
 }
 
+/**
+ * 解析「日历日期」入参（贷款开始日期等）：
+ * - 'YYYY-MM-DD'：严格按业务时区当日 00:00 解析
+ * - 历史 ISO 字符串：先换算到业务时区日历日，再取当日 00:00（避免 UTC 偏移导致日期少一天）
+ */
+export function parseCalendarDay(raw: string): Date | null {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return parseStrictDay(raw)
+  const parsed = new Date(raw)
+  if (Number.isNaN(parsed.getTime())) return null
+  return parseStrictDay(dateKey(parsed))
+}
+
 /** 任意时刻 → 其所在业务时区日的 00:00(UTC 时刻),用于"按日对齐"基准点(如余额调整);setHours 按 DST 正确处理 */
 export function dayStartOf(date: Date): Date {
   const d = new Date(date)
@@ -46,6 +58,16 @@ export function dateKey(date: Date): string {
 /** 任意时刻 → 业务时区月份键 YYYY-MM(统计分桶) */
 export function monthKey(date: Date): string {
   return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}`
+}
+
+/**
+ * 任意时刻 → 业务时区本地日期时间键 YYYY-MM-DDTHH:mm:ss(不带时区后缀)。
+ * 供接口返回/本地存储使用,避免 toISOString 的 UTC 偏移;
+ * 同格式字符串可被 new Date()/dayjs() 按本地时区解析回同一时刻。
+ */
+export function dateTimeKey(input: Date | string | number): string {
+  const date = input instanceof Date ? input : new Date(input)
+  return `${dateKey(date)}T${pad2(date.getHours())}:${pad2(date.getMinutes())}:${pad2(date.getSeconds())}`
 }
 
 /** 日期过滤起始:'YYYY-MM-DD' 锚定业务时区当日起点;带时间/时区的字符串原样解析 */

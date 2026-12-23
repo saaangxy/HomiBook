@@ -204,7 +204,7 @@ export function listSnapshots(): BackupSnapshotMeta[] {
     if (!fs.existsSync(snapshotZipPath(id))) continue
     list.push(meta)
   }
-  return list.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+  return list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
 }
 
 /** 读取快照并确认 zip 存在 */
@@ -226,7 +226,7 @@ export function deleteSnapshotFiles(id: string): void {
 export function pruneScheduledSnapshots(frequency: BackupFrequency, retention: number): number {
   const scheduled = listSnapshots()
     .filter((m) => m.trigger === 'SCHEDULED' && m.schedule === frequency && m.status === 'SUCCESS')
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
 
   const limit = clampRetention(retention)
   const expired = scheduled.slice(limit)

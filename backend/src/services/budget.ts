@@ -23,8 +23,8 @@ export function mapBudget(b: any) {
   return {
     ...rest,
     tags: parseTags(b.tags),
-    startDate: b.startDate ? (b.startDate instanceof Date ? b.startDate.toISOString() : b.startDate) : null,
-    endDate: b.endDate ? (b.endDate instanceof Date ? b.endDate.toISOString() : b.endDate) : null,
+    startDate: b.startDate ? dateKey(new Date(b.startDate)) : null,
+    endDate: b.endDate ? dateKey(new Date(b.endDate)) : null,
     ownerName: owner ? (owner.nickname || owner.email || null) : null,
   }
 }

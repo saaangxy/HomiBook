@@ -27,8 +27,8 @@ describe('smsCandidatesToRows', () => {
 
     expect(errors).toEqual([]);
     expect(rows).toHaveLength(1);
+    expect(new Date(rows[0].date).toISOString()).toBe('2026-09-17T04:58:00.000Z');
     expect(rows[0]).toMatchObject({
-      date: '2026-09-17T04:58:00.000Z',
       type: 'EXPENSE',
       amount: 100,
       accountName: '中国农业银行(5172)',

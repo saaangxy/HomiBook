@@ -133,7 +133,7 @@ export function Calendar({
           const isToday = isSameDay(day, today)
           return (
             <button
-              key={day.toISOString()}
+              key={dayjs(day).format('YYYY-MM-DD')}
               type="button"
               onClick={() => handleSelect(day)}
               className={cn(

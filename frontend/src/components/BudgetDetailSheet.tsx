@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import dayjs from 'dayjs';
 import {
   Sheet, SheetContent, SheetHeader, SheetTitle, } from '@/components/ui/sheet'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -511,7 +512,7 @@ export function BudgetDetailSheet({ budget, bookId, onClose }: Props) {
                       <TableBody>
                         {records.map((r) => (
                           <TableRow key={r.id}>
-                            <TableCell className="text-xs whitespace-nowrap py-2">{r.date?.slice(0, 10)}</TableCell>
+                            <TableCell className="text-xs whitespace-nowrap py-2">{r.date ? dayjs(r.date).format('YYYY-MM-DD') : '-'}</TableCell>
                             <TableCell className="text-xs whitespace-nowrap py-2">{r.account?.name}</TableCell>
                             <TableCell className="text-xs whitespace-nowrap py-2">{r.categoryCode || '-'}</TableCell>
                             <TableCell className="text-xs whitespace-nowrap py-2">{r.ownerName}</TableCell>

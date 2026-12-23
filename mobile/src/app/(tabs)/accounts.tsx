@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import dayjs from 'dayjs';
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, TextInput, View } from 'react-native';
 import { useIsFocused } from 'expo-router';
 import { Plus, CreditCard, Wallet, MessageCircle, Banknote, TrendingUp, Landmark, Archive, RotateCcw, Trash2, SlidersHorizontal, Pencil } from 'lucide-react-native';
@@ -203,7 +204,7 @@ export default function AccountsScreen() {
     const amt = parseFloat(adjustBalance);
     if (isNaN(amt)) return;
     await createAdjustmentApi(editing.id, {
-      date: new Date().toISOString().slice(0, 10),
+      date: dayjs().format('YYYY-MM-DD'),
       balanceAfter: amt,
       remark: adjustRemark.trim() || undefined,
     });

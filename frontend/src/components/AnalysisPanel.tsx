@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
+import dayjs from 'dayjs'
 import ReactECharts from 'echarts-for-react'
 import type { EChartsOption } from 'echarts'
 import { Card, CardContent } from '@/components/ui/card'
@@ -409,7 +410,7 @@ export function AnalysisPanel({ bookId, dateFrom, dateTo, accountId, ownerId, ta
                 <TableBody>
                   {detailRecords.map((r) => (
                     <TableRow key={r.id}>
-                      <TableCell className="text-xs whitespace-nowrap py-2">{r.date?.slice(0, 10)}</TableCell>
+                      <TableCell className="text-xs whitespace-nowrap py-2">{r.date ? dayjs(r.date).format('YYYY-MM-DD') : '-'}</TableCell>
                       <TableCell className="text-xs whitespace-nowrap py-2">{detailAccountName(r)}</TableCell>
                       <TableCell className="text-xs whitespace-nowrap py-2">{r.categoryCode || '-'}</TableCell>
                       <TableCell className="text-xs whitespace-nowrap py-2">{r.ownerName}</TableCell>

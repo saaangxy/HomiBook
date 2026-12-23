@@ -6,6 +6,7 @@ import { pipeline } from 'stream/promises'
 import unzipper from 'unzipper'
 import { prisma } from '../app.js'
 import { authenticate, requireAdmin } from '../middleware/auth.js'
+import { dateTimeKey } from '../lib/date-time.js'
 import {
   ensureDir, isSafeSegment, isZipDecodeError, moveDir, normalizeZipPath, safeJoin, walkFiles,
 } from '../lib/uploadZip.js'
@@ -201,7 +202,7 @@ function readMeta(dir: string): Live2DModelMeta | null {
       entry: meta.entry,
       variants: variants.length > 0 ? variants : [{ name: '默认', entry: meta.entry }],
       size: Number(meta.size) || 0,
-      createdAt: meta.createdAt || new Date().toISOString(),
+      createdAt: meta.createdAt || dateTimeKey(new Date()),
     }
   } catch {
     return null
@@ -220,7 +221,7 @@ function listModels(userId: string): Live2DModelMeta[] {
       const previewVersion = previewVersionOf(userId, meta.id)
       return previewVersion > 0 ? { ...meta, previewVersion } : meta
     })
-    .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
 }
 
 // ==== 模型预览图（前端渲染后回传，列表直接按 URL 加载） ====
@@ -978,7 +979,7 @@ export async function live2dRoutes(app: FastifyInstance) {
         entry: defaultVariant.entry,
         variants,
         size: extracted,
-        createdAt: new Date().toISOString(),
+        createdAt: dateTimeKey(new Date()),
       }
       fs.writeFileSync(path.join(finalDir, 'meta.json'), JSON.stringify(meta, null, 2))
 
@@ -1026,7 +1027,7 @@ export async function live2dRoutes(app: FastifyInstance) {
     const info = (kind: Live2DVersion) => {
       try {
         const stat = fs.statSync(coreFilePath(kind))
-        return { installed: stat.isFile(), size: stat.size, updatedAt: stat.mtime.toISOString() }
+        return { installed: stat.isFile(), size: stat.size, updatedAt: dateTimeKey(stat.mtime) }
       } catch {
         return { installed: false, size: 0, updatedAt: '' }
       }

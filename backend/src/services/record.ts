@@ -5,6 +5,8 @@ import { computeBalanceValue } from './balance.js'
 // ---- 过滤器参数 ----
 
 export interface RecordFilter {
+  /** 流水ID精确匹配，逗号分隔支持多个 */
+  recordId?: string
   type?: string
   accountId?: string
   /** 转账的转入账户(转账记录的 accountId 存的是源账户,两者需分开筛) */
@@ -58,6 +60,7 @@ export function buildRecordWhere(
   else if (filter.offsetState === 'offset') where.offsetAt = { not: null }
   else if (!opts.includeOffsetDefault) where.offsetAt = null
 
+  if (filter.recordId) applyMultiSelect(where, 'id', filter.recordId)
   if (filter.type) applyMultiSelect(where, 'type', filter.type)
   if (filter.accountId) applyMultiSelect(where, 'accountId', filter.accountId)
   // 转账的 accountId 存的是源账户,「转入账户」是另一列,单独筛(toAccountId 只有转账记录有值)

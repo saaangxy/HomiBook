@@ -4,6 +4,7 @@ import path from 'path'
 import type { FastifyReply } from 'fastify'
 import { rawPrisma } from '../../app.js'
 import { APP_VERSION } from '../../version.js'
+import { dateTimeKey } from '../../lib/date-time.js'
 import { BACKUP_FORMAT_VERSION, MODULE_FILES, assertValidModules, sanitizeTablesData } from './modules.js'
 
 // 附件物理存储目录（与 record.ts 上传逻辑保持一致）
@@ -195,7 +196,7 @@ export function buildBackupManifest(opts: {
     appVersion: APP_VERSION,
     provider: (process.env.DATABASE_PROVIDER || 'sqlite').toLowerCase(),
     scope,
-    exportedAt: new Date().toISOString(),
+    exportedAt: dateTimeKey(new Date()),
     exportScope: bookIds && bookIds.length > 0 ? 'books' : 'all',
     bookIds: bookIds ?? [],
     modules: scope === 'full' ? modules : ['attachments'],

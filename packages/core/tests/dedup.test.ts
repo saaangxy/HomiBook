@@ -16,6 +16,7 @@ import {
   planDuplicateMergeBatch,
   summarizeDedupScopeFilter,
   summarizeDuplicateMerge,
+  localDateTimeKey,
 } from '../src';
 import type { DedupKeyRecord, DedupMatchFields, DedupScopeFilter, DuplicateMergeRecord } from '../src';
 
@@ -107,7 +108,7 @@ describe('buildDuplicateKey', () => {
 
   it('全字段开启(date 精确到秒,含归属人)', () => {
     expect(buildDuplicateKey(rec, ALL_ON)).toBe(
-      '2024-01-15T02:30:00.000Z||EXPENSE||acc1||张三||12.50||owner1',
+      `${localDateTimeKey(rec.date)}||EXPENSE||acc1||张三||12.50||owner1`,
     );
   });
 

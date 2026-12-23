@@ -5,7 +5,11 @@ import {
   normalizeEpochMs,
   parseTransactionSms,
   screenSms,
+  localDateTimeKey,
 } from '../src';
+
+/** 期望的 UTC 时刻 → 当前实现输出的本地时间字符串(断言与运行时区无关) */
+const local = (iso: string) => localDateTimeKey(new Date(iso));
 
 // 样本来源标注:
 // - 「真实样本」为用户提供的脱敏短信,字段期望值按实际银行格式锁定;
@@ -64,8 +68,8 @@ describe('parseTransactionSms · 农业银行转账支出(真实样本)', () => 
     expect(c).toMatchObject({
       bankName: '中国农业银行',
       cardTail: '5172',
-      // 09月17日12:58 → +08:00 → UTC(与导入管线 parseDateStr 一致)
-      date: '2026-09-17T04:58:00.000Z',
+      // 09月17日12:58(账单时区 +08:00)→ 本地日期时间
+      date: local('2026-09-17T04:58:00.000Z'),
       amount: 100,
       type: 'EXPENSE',
       tradeKind: '转支',
@@ -81,7 +85,7 @@ describe('parseTransactionSms · 农业银行转账支出(真实样本)', () => 
   });
 
   it('sourceId 缺省时用 时间|金额|尾号 指纹兜底(保证可做「已处理」标记)', () => {
-    expect(c?.sourceId).toBe('2026-09-17T04:58:00.000Z|100.00|5172');
+    expect(c?.sourceId).toBe(`${local('2026-09-17T04:58:00.000Z')}|100.00|5172`);
   });
 
   it('显式 sourceId 优先', () => {
@@ -179,7 +183,7 @@ describe('农行「尾号为5172」句式(真实样本)', () => {
       accountName: '中国农业银行(5172)',
       amount: 1,
       type: 'INCOME',
-      date: '2026-09-21T01:34:00.000Z',
+      date: local('2026-09-21T01:34:00.000Z'),
     });
   });
 
@@ -302,8 +306,8 @@ describe('建设银行 · 动账提醒(真实样本)', () => {
     expect(c).toMatchObject({
       type: 'INCOME',
       amount: 1,
-      // 15时32分 → +08:00 → UTC
-      date: '2026-06-14T07:32:00.000Z',
+      // 15时32分(账单时区 +08:00)→ 本地日期时间
+      date: local('2026-06-14T07:32:00.000Z'),
       bankName: '中国建设银行',
       cardTail: '4640',
       // 只写方向不写业务类型:方向词本身作为源分类,分类映射才有可命中的键
@@ -320,7 +324,7 @@ describe('建设银行 · 动账提醒(真实样本)', () => {
       bankName: '中国建设银行',
       cardTail: '4640',
       accountName: '中国建设银行(4640)',
-      date: '2026-06-14T07:32:00.000Z',
+      date: local('2026-06-14T07:32:00.000Z'),
       tradeKind: '收入',
       remark: '短信 中国建设银行(4640) 收入',
       confidence: 0.95,
@@ -334,7 +338,7 @@ describe('建设银行 · 动账提醒(真实样本)', () => {
       receivedAt: RECEIVED_AT,
       now: NOW,
     });
-    expect(c?.date).toBe('2026-06-14T07:32:00.000Z');
+    expect(c?.date).toBe(local('2026-06-14T07:32:00.000Z'));
   });
 });
 
@@ -361,8 +365,8 @@ describe('工商银行 · 动账通知(真实样本)', () => {
     expect(c).toMatchObject({
       type: 'INCOME',
       amount: 0.01,
-      // 8月27日16:28 → +08:00 → UTC
-      date: '2026-08-27T08:28:00.000Z',
+      // 8月27日16:28(账单时区 +08:00)→ 本地日期时间
+      date: local('2026-08-27T08:28:00.000Z'),
       bankName: '中国工商银行',
       cardTail: '9287',
       tradeKind: '收入',
@@ -401,7 +405,7 @@ describe('parseTransactionSms · 通用句式(占位样本)', () => {
       type: 'INCOME',
       amount: 200,
       cardTail: '1234',
-      date: '2026-09-17T02:00:00.000Z',
+      date: local('2026-09-17T02:00:00.000Z'),
       balance: 1000,
       // 句式里只写了方向(收入),方向词即源分类
       tradeKind: '收入',
@@ -418,7 +422,7 @@ describe('parseTransactionSms · 通用句式(占位样本)', () => {
       type: 'EXPENSE',
       amount: 88,
       cardTail: '5678',
-      date: '2026-09-17T06:30:00.000Z',
+      date: local('2026-09-17T06:30:00.000Z'),
       balance: 2000,
       payer: null,
       // 裸金额锚点 + 无符号方向:「金额可信、方向靠关键词」的中间档
@@ -432,7 +436,7 @@ describe('parseTransactionSms · 通用句式(占位样本)', () => {
       receivedAt: '2026-01-01T01:00:00.000Z',
       now: new Date('2026-01-01T01:00:00.000Z'),
     });
-    expect(c?.date).toBe('2025-12-31T15:30:00.000Z');
+    expect(c?.date).toBe(local('2025-12-31T15:30:00.000Z'));
   });
 
   it('正文无日期 → 用短信到达时刻', () => {
@@ -440,7 +444,7 @@ describe('parseTransactionSms · 通用句式(占位样本)', () => {
       text: '【中国农业银行】您尾号5172账户向xx完成转支交易人民币-30.00。',
       receivedAt: '2026-09-17T05:00:00.000Z',
     });
-    expect(c?.date).toBe('2026-09-17T05:00:00.000Z');
+    expect(c?.date).toBe(local('2026-09-17T05:00:00.000Z'));
   });
 
   it('只有日期没有时分 → 取正午(避免时区把日期推前/后一天)', () => {
@@ -449,7 +453,7 @@ describe('parseTransactionSms · 通用句式(占位样本)', () => {
       receivedAt: '2026-09-17T05:00:00.000Z',
       now: new Date('2026-09-17T05:00:00.000Z'),
     });
-    expect(c?.date).toBe('2026-09-17T04:00:00.000Z');
+    expect(c?.date).toBe(local('2026-09-17T04:00:00.000Z'));
   });
 
   it('无银行前缀、无方向依据 → 方向按支出兜底但置信度明显偏低(交人工确认)', () => {

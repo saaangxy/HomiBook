@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
+import dayjs from 'dayjs';
 import { useSearchParams } from 'react-router-dom'
 import { RECORD_TYPE_LABELS as TYPE_LABELS, RECORD_TYPE_TEXT_CLASS } from '@/lib/record-type'
 import { RecordFormDialog } from '@/components/records/RecordFormDialog'
@@ -52,6 +53,7 @@ import {
 import { toast } from 'sonner'
 
 interface FilterState {
+  recordId: string        // 流水ID精确匹配，逗号分隔支持多个
   types: string[]         // 多选类型 INCOME/EXPENSE/TRANSFER
   accountIds: string[]    // 多选账户(转账时是源账户)
   toAccountIds: string[]  // 多选转账转入账户(转账记录的 accountId 存的是源账户)
@@ -108,6 +110,7 @@ function filterValueLabel(key: keyof FilterState, value: string[] | string, acco
       })
       return `归属人: ${labels.join(', ')}`
     }
+    case 'recordId': return `流水ID: ${v}`
     case 'dateFrom': return `${v} 起`
     case 'dateTo': return `至 ${v}`
     case 'payer': return `交易方: ${v}`
@@ -138,6 +141,7 @@ export function RecordsPage() {
 
   // 筛选
   const [filters, setFilters] = useState<FilterState>({
+    recordId: '',
     types: [],
     accountIds: [],
     toAccountIds: [],
@@ -264,6 +268,7 @@ export function RecordsPage() {
     try {
       setSummary(await recordApi.summary({
         bookId: currentBookId,
+        recordId: optionalText(filters.recordId),
         type: optionalList(filters.types)?.join(','),
         accountId: optionalList(filters.accountIds)?.join(','),
         toAccountId: optionalList(filters.toAccountIds)?.join(','),
@@ -280,7 +285,7 @@ export function RecordsPage() {
         offsetState: offsetState || undefined,
       }))
     } catch { /* ignore */ }
-  }, [currentBookId, offsetState, filters.types, filters.accountIds, filters.toAccountIds, filters.categoryCodes, filters.dateFrom, filters.dateTo, filters.ownerIds, filters.payer, filters.amountFrom, filters.amountTo, filters.remark, filters.tags])
+  }, [currentBookId, offsetState, filters.recordId, filters.types, filters.accountIds, filters.toAccountIds, filters.categoryCodes, filters.dateFrom, filters.dateTo, filters.ownerIds, filters.payer, filters.amountFrom, filters.amountTo, filters.remark, filters.tags])
 
   // 加载列表
   const loadRecords = useCallback(async () => {
@@ -292,6 +297,7 @@ export function RecordsPage() {
         bookId: currentBookId,
         page,
         pageSize,
+        recordId: optionalText(filters.recordId),
         type: optionalList(filters.types)?.join(','),
         accountId: optionalList(filters.accountIds)?.join(','),
         toAccountId: optionalList(filters.toAccountIds)?.join(','),
@@ -320,7 +326,7 @@ export function RecordsPage() {
   useEffect(() => { loadSummary() }, [loadSummary])
 
   const resetFilters = () => {
-    const empty: FilterState = { types: [], accountIds: [], toAccountIds: [], categoryCodes: [], dateFrom: '', dateTo: '', ownerIds: [], payer: '', amountFrom: '', amountTo: '', remark: '', tags: [] }
+    const empty: FilterState = { recordId: '', types: [], accountIds: [], toAccountIds: [], categoryCodes: [], dateFrom: '', dateTo: '', ownerIds: [], payer: '', amountFrom: '', amountTo: '', remark: '', tags: [] }
     setFilters(empty)
     setDraftFilters({ ...empty })
     // 平账状态不在 FilterState 里,要单独清掉,否则「重置」看起来没生效
@@ -468,7 +474,7 @@ export function RecordsPage() {
       await Promise.all(
         Array.from(editChanges.entries()).map(([id, changes]) => {
           const data: any = {}
-          if ('date' in changes) data.date = new Date(changes.date).toISOString()
+          if ('date' in changes) data.date = dayjs(changes.date).format('YYYY-MM-DD')
           if ('amount' in changes) data.amount = parseFloat(changes.amount)
           if ('type' in changes) data.type = changes.type
           if ('categoryCode' in changes) data.categoryCode = changes.categoryCode || null
@@ -1006,6 +1012,28 @@ export function RecordsPage() {
                 onChange={(v) => setDraftFilters((p) => ({ ...p, ownerIds: v }))}
                 placeholder="全部成员"
               />
+            </div>
+
+            {/* 流水 ID 精确查询 */}
+            <div>
+              <Label className="text-xs text-muted-foreground mb-1.5 block">流水 ID</Label>
+              <div className="relative">
+                <Input
+                  aria-label="流水 ID"
+                  placeholder="精确匹配流水 ID，逗号分隔可多个"
+                  value={draftFilters.recordId}
+                  onChange={(e) => setDraftFilters((p) => ({ ...p, recordId: e.target.value }))}
+                  className="bg-background border-border h-9 text-sm pr-8 font-mono"
+                />
+                {draftFilters.recordId && (
+                  <button
+                    className="absolute right-2 top-1/2 -translate-y-1/2 h-5 w-5 rounded-full opacity-50 hover:opacity-100 flex items-center justify-center"
+                    onClick={() => setDraftFilters((p) => ({ ...p, recordId: '' }))}
+                  >
+                    <X size={14} />
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* 交易方 */}

@@ -81,6 +81,19 @@ describe('结构化周期规则', () => {
     })
   })
 
+  it('parseScheduleRule 容错数字字符串（LLM 常把数字输出成字符串）', () => {
+    expect(parseScheduleRule({ kind: 'monthly', days: ['28'], hour: '10', minute: '0' })).toEqual({
+      kind: 'monthly', days: [28], hour: 10, minute: 0,
+    })
+    expect(parseScheduleRule({ kind: 'yearly', months: ['3', '6', 9], days: ['15'], hour: '9', minute: '0' })).toEqual({
+      kind: 'yearly', months: [3, 6, 9], days: [15], hour: 9, minute: 0,
+    })
+    expect(parseScheduleRule({ kind: 'weekly', intervalWeeks: '2', weekdays: ['1', 3], hour: '8', minute: '30' })).toEqual({
+      kind: 'weekly', intervalWeeks: 2, weekdays: [1, 3], hour: 8, minute: 30,
+    })
+    expect(parseScheduleRule({ kind: 'daily', hour: '8', minute: '5' })).toEqual({ kind: 'daily', hour: 8, minute: 5 })
+  })
+
   it('每天规则：当天时间已过取次日', () => {
     const rule = { kind: 'daily' as const, hour: 8, minute: 0 }
     expect(computeNextTrigger({ rule, cron: '', holidayPolicy: 'NONE' }, local(2026, 5, 1, 7, 59))).toEqual(local(2026, 5, 1, 8, 0))

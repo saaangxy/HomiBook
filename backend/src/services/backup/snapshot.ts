@@ -7,6 +7,7 @@ import {
   type BackupTrigger,
 } from '@homibook/core'
 import { APP_VERSION } from '../../version.js'
+import { dateTimeKey } from '../../lib/date-time.js'
 import { writeBackupZip } from './export.js'
 import { assertValidModules } from './modules.js'
 import { importBackup } from './import.js'
@@ -75,7 +76,7 @@ async function createSnapshotUnlocked(opts: CreateSnapshotOptions): Promise<Back
     id,
     filename: `${id}.zip`,
     size,
-    createdAt: new Date().toISOString(),
+    createdAt: dateTimeKey(new Date()),
     trigger: opts.trigger,
     ...(opts.schedule ? { schedule: opts.schedule } : {}),
     status: 'SUCCESS',

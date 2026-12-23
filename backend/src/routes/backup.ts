@@ -8,6 +8,7 @@ import { z } from 'zod'
 import { prisma } from '../app.js'
 import { authenticate, requireAdmin } from '../middleware/auth.js'
 import { zSchema } from '../lib/schema-helpers.js'
+import { dateTimeKey } from '../lib/date-time.js'
 import { exportBackup } from '../services/backup/export.js'
 import { importBackup, inspectBackup } from '../services/backup/import.js'
 import { createSnapshot, restoreSnapshot } from '../services/backup/snapshot.js'
@@ -225,10 +226,11 @@ export async function backupRoutes(app: FastifyInstance) {
       const prev = current.schedules[preset.key]
       const enabled = next.enabled ?? prev.enabled
       // 关闭时清空；新开启或缺少下次时间时按固定 cron 重算
+      const computedNextRunAt = !enabled ? null : computeNextRunAt(preset.cron)
       const nextRunAt = !enabled
         ? null
         : (!prev.enabled || !prev.nextRunAt)
-          ? computeNextRunAt(preset.cron)?.toISOString() ?? null
+          ? (computedNextRunAt ? dateTimeKey(computedNextRunAt) : null)
           : prev.nextRunAt
       schedules[preset.key] = { ...prev, ...next, enabled, nextRunAt }
     }

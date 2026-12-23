@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import dayjs from 'dayjs';
 import { Keyboard, Modal, Platform, Pressable, TextInput, View, ScrollView, ActivityIndicator } from 'react-native';
 import { router } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -120,12 +121,10 @@ export default function ServerScreen() {
   const handleExport = async () => {
     setExportConfirming(false);
     try {
-      const pad = (n: number) => String(n).padStart(2, '0');
-      const now = new Date();
-      const fileName = `homibook-servers-${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}.json`;
+      const fileName = `homibook-servers-${dayjs().format('YYYYMMDD-HHmmss')}.json`;
       // 导出格式:kind 标识数据类型,导入时校验;list 为完整服务器配置(含凭据)
       const payload = JSON.stringify(
-        { app: 'homibook', kind: 'servers', version: 1, exportedAt: now.toISOString(), list: servers },
+        { app: 'homibook', kind: 'servers', version: 1, exportedAt: dayjs().format('YYYY-MM-DD HH:mm:ss'), list: servers },
         null,
         2,
       );

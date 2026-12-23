@@ -1,5 +1,6 @@
 import { prisma } from '../app.js'
 import { normalizeRecordType } from '@homibook/core'
+import { dateTimeKey } from '../lib/date-time.js'
 import { ensureFixedTag } from './recurring.js'
 import {
   computeNextTrigger,
@@ -228,9 +229,9 @@ async function attemptOccurrence(
         })
       }
     } catch (recordErr) {
-      console.error(`[Recurring] 记录失败状态出错(${rt.id} @ ${scheduledFor.toISOString()}):`, recordErr)
+      console.error(`[Recurring] 记录失败状态出错(${rt.id} @ ${dateTimeKey(scheduledFor)}):`, recordErr)
     }
-    console.error(`[Recurring] 生成失败(${rt.id} @ ${scheduledFor.toISOString()} 第 ${attempt} 次):`, errText)
+    console.error(`[Recurring] 生成失败(${rt.id} @ ${dateTimeKey(scheduledFor)} 第 ${attempt} 次):`, errText)
     return { alreadyDone: false, failed: true, generated: false }
   }
 }

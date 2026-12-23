@@ -57,6 +57,8 @@ export const recordApi = {
     bookId: string
     page?: number
     pageSize?: number
+    /** 流水ID精确匹配，逗号分隔支持多个 */
+    recordId?: string
     type?: string        // 逗号分隔多选
     accountId?: string
     /** 转账的转入账户(逗号分隔多选,仅转账记录有效) */
@@ -78,6 +80,8 @@ export const recordApi = {
 
   summary: (params: {
     bookId: string
+    /** 流水ID精确匹配，逗号分隔支持多个 */
+    recordId?: string
     type?: string
     accountId?: string
     /** 转账的转入账户(逗号分隔多选,仅转账记录有效) */

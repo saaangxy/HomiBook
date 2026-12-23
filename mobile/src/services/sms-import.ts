@@ -12,6 +12,7 @@ import {
   type SmsTransactionCandidate,
 } from '@homibook/core';
 import { http } from './http';
+import dayjs from 'dayjs';
 import { getPendingNotifications, hasSmsPermission, listSms, type NativeSmsRecord } from './txn-reader';
 import { getSmsFilterRules, loadSmsFilterRules } from './sms-rules';
 import type { ImportPreviewResult } from './import';
@@ -292,7 +293,7 @@ async function collectSms(opts: ScanOptions): Promise<Collected> {
       if (!screen.reason.startsWith('exclude:') && screen.reason !== 'empty') {
         unrecognized.push({
           sourceId: sms.id, text: sms.body, sender: sms.address,
-          receivedAt: new Date(sms.date).toISOString(), channel: 'sms',
+          receivedAt: dayjs(sms.date).format('YYYY-MM-DDTHH:mm:ss'), channel: 'sms',
         });
       }
       continue;
@@ -308,7 +309,7 @@ async function collectSms(opts: ScanOptions): Promise<Collected> {
     if (!parsed) {
       unrecognized.push({
         sourceId: sms.id, text: sms.body, sender: sms.address,
-        receivedAt: new Date(sms.date).toISOString(), channel: 'sms',
+        receivedAt: dayjs(sms.date).format('YYYY-MM-DDTHH:mm:ss'), channel: 'sms',
       });
       continue;
     }
@@ -389,7 +390,7 @@ async function collectNotifications(opts: ScanOptions): Promise<Collected> {
       if (!screen.reason.startsWith('exclude:') && screen.reason !== 'empty') {
         unrecognized.push({
           sourceId: n.key, text, sender: n.source,
-          receivedAt: new Date(n.postedAt).toISOString(), channel: 'notification',
+          receivedAt: dayjs(n.postedAt).format('YYYY-MM-DDTHH:mm:ss'), channel: 'notification',
         });
       }
       continue;
@@ -410,7 +411,7 @@ async function collectNotifications(opts: ScanOptions): Promise<Collected> {
       logScan('通知解析失败', { key: n.key.slice(0, 16), text });
       unrecognized.push({
         sourceId: n.key, text, sender: n.source,
-        receivedAt: new Date(n.postedAt).toISOString(), channel: 'notification',
+        receivedAt: dayjs(n.postedAt).format('YYYY-MM-DDTHH:mm:ss'), channel: 'notification',
       });
       continue;
     }

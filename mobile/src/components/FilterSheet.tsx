@@ -13,6 +13,7 @@ import type { RecordType } from '@/types';
 import { accountLabel, isMultiOwnerAccounts } from '@homibook/core';
 
 export interface RecordFilters {
+  recordId: string; // 流水ID精确匹配，逗号分隔支持多个
   types: RecordType[];
   accountIds: string[];
   /** 转账的转入账户(转账记录的 accountId 存的是源账户,两者分开筛) */
@@ -28,6 +29,7 @@ export interface RecordFilters {
 }
 
 export const emptyFilters: RecordFilters = {
+  recordId: '',
   types: [],
   accountIds: [],
   toAccountIds: [],
@@ -43,6 +45,7 @@ export const emptyFilters: RecordFilters = {
 /** 活跃条件计数(日期/金额各计 1) */
 export function countActiveFilters(f: RecordFilters): number {
   return (
+    (f.recordId.trim() ? 1 : 0) +
     f.types.length +
     f.accountIds.length +
     f.toAccountIds.length +
@@ -160,7 +163,7 @@ export function FilterSheet({ visible, initial, onApply, onClose }: FilterSheetP
           <TextureSurface
             style={{ flexShrink: 1, paddingHorizontal: 20, paddingTop: 10, paddingBottom: Math.max(insets.bottom + 12, 24) }}
             imageStyle={{ borderTopLeftRadius: palette.radius.sheet, borderTopRightRadius: palette.radius.sheet }}
-          >
+          >
           <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: colors.muted, alignSelf: 'center', marginBottom: 10 }} />
           <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
             <Text style={{ fontSize: 17, fontWeight: '700' }}>筛选流水</Text>
@@ -262,6 +265,18 @@ export function FilterSheet({ visible, initial, onApply, onClose }: FilterSheetP
               <Text variant="muted">—</Text>
               <TextInput value={draft.maxAmount} onChangeText={(v) => setDraft((d) => ({ ...d, maxAmount: v }))} placeholder="最高" placeholderTextColor={colors.mutedForeground} keyboardType="decimal-pad" style={[inputStyle, { flex: 1 }]} />
             </View>
+
+            {/* 流水 ID 精确查询 */}
+            <Text variant="label">流水 ID（精确匹配）</Text>
+            <TextInput
+              value={draft.recordId}
+              onChangeText={(v) => setDraft((d) => ({ ...d, recordId: v }))}
+              placeholder="粘贴流水 ID，逗号分隔可多个"
+              placeholderTextColor={colors.mutedForeground}
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={[inputStyle, { marginBottom: 12, fontFamily: 'monospace' }]}
+            />
 
             {/* 关键词 */}
             <Text variant="label">关键词(交易方 / 备注)</Text>

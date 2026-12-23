@@ -2,6 +2,7 @@ import { parse } from 'csv-parse/sync'
 import iconv from 'iconv-lite'
 import * as XLSX from 'xlsx'
 import { IMPORT_AI_SOURCES } from '@homibook/core'
+import { dateTimeKey } from '../../lib/date-time.js'
 import type { ParsedRow } from './shared.js'
 
 /** 能自动识别来源的账单(与 AI 导入工具支持的来源同源,见 core IMPORT_AI_SOURCES) */
@@ -94,7 +95,7 @@ function parseDateStr(raw: string): string | null {
   const pad = (n: string, len = 2) => n.padStart(len, '0')
   const date = new Date(`${pad(y, 4)}-${pad(m)}-${pad(d)}T${pad(h)}:${pad(min)}:${pad(s)}+08:00`)
   if (isNaN(date.getTime())) return null
-  return date.toISOString()
+  return dateTimeKey(date)
 }
 
 // ---- 支付宝 ----
@@ -296,7 +297,7 @@ export function resolveWechatAccountName(name: string) {
 function excelSerialToISO(serial: number): string {
   const excelEpoch = Date.UTC(1899, 11, 30)
   // Excel 序列号是无时区的墙上时间(北京时间语义),须减 8h 转 UTC,与字符串路径 +08:00 解析保持一致
-  return new Date(excelEpoch + serial * 86400000 - 8 * 3600000).toISOString()
+  return dateTimeKey(new Date(excelEpoch + serial * 86400000 - 8 * 3600000))
 }
 
 export function parseWechatXlsx(buffer: Buffer): { rows: ParsedRow[]; errors: string[] } {
@@ -353,7 +354,7 @@ export function parseWechatXlsx(buffer: Buffer): { rows: ParsedRow[]; errors: st
       } else {
         const parsed = new Date(String(tradeTimeRaw) + '+08:00')
         if (!isNaN(parsed.getTime())) {
-          date = parsed.toISOString()
+          date = dateTimeKey(parsed)
         } else {
           errors.push(`第${rowIndex}行: 日期格式无法解析`)
           continue

@@ -37,6 +37,8 @@ export const listRecordsSchema = z.object({
   bookId: z.string().min(1).describe('账本ID'),
   page: z.coerce.number().int().min(1).default(1).describe('页码，从1开始'),
   pageSize: z.coerce.number().int().min(1).max(100).default(20).describe('每页条数，最大100'),
+  /** 按流水ID精确查询，逗号分隔支持多个ID */
+  recordId: z.string().optional().describe('流水ID，精确匹配，逗号分隔可多个'),
   type: z.string().optional().describe('流水类型，逗号分隔多选，如 INCOME,EXPENSE'),
   accountId: z.string().optional().describe('账户ID，逗号分隔多选'),
   toAccountId: z.string().optional().describe('转账转入账户ID，逗号分隔多选（仅转账记录有效）'),

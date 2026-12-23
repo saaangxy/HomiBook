@@ -89,6 +89,8 @@ export interface RecordQuery {
   pageSize?: number;
   dateFrom?: string;
   dateTo?: string;
+  /** 流水ID精确匹配，逗号分隔支持多个 */
+  recordId?: string;
   types?: string[]; // 逗号分隔多选
   accountId?: string;
   /** 转账的转入账户(逗号分隔多选,仅转账记录有效) */
@@ -114,6 +116,7 @@ export async function fetchRecords(bookId: string, opts?: RecordQuery): Promise<
         pageSize: opts?.pageSize ?? 100,
         dateFrom: opts?.dateFrom || undefined,
         dateTo: opts?.dateTo || undefined,
+        recordId: opts?.recordId,
         type: opts?.types?.length ? opts.types.join(',') : undefined,
         accountId: opts?.accountId,
         toAccountId: opts?.toAccountId,
@@ -147,6 +150,7 @@ export async function fetchRecordsPaged(bookId: string, opts?: RecordQuery): Pro
         pageSize: opts?.pageSize ?? 20,
         dateFrom: opts?.dateFrom || undefined,
         dateTo: opts?.dateTo || undefined,
+        recordId: opts?.recordId,
         type: opts?.types?.length ? opts.types.join(',') : undefined,
         accountId: opts?.accountId,
         toAccountId: opts?.toAccountId,
@@ -184,6 +188,8 @@ export async function fetchSummary(bookId: string, opts?: {
   toAccountId?: string;
   /** 金额区间 / 关键词(摘要备注):流水页顶部汇总要跟随这些筛选,与列表同一套条件 */
   amountFrom?: number; amountTo?: number; remark?: string;
+  /** 流水ID精确匹配，逗号分隔支持多个 */
+  recordId?: string;
 }): Promise<RecordSummary> {
   const res = await http.get<CoreSummary>('/api/records/summary', {
     query: {
@@ -192,6 +198,7 @@ export async function fetchSummary(bookId: string, opts?: {
       pageSize: 1,
       dateFrom: opts?.dateFrom,
       dateTo: opts?.dateTo,
+      recordId: opts?.recordId,
       type: opts?.type,
       categoryCode: opts?.categoryCode,
       accountId: opts?.accountId,

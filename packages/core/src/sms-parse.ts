@@ -9,6 +9,7 @@
  * 不在解析层做静默归一化(与工具入参校验同一原则)。
  */
 import type { RecordType } from './types/index.js';
+import { localDateTimeKey } from './datetime.js';
 
 // ── 批量上限 ──
 // 客户端与服务端必须**同源**:客户端读得比服务端愿意收的多,预览/导入就会在中间被挡掉。
@@ -187,11 +188,11 @@ function beijingParts(date: Date) {
   };
 }
 
-/** 北京墙上时间 → ISO(UTC)。跨年推断基准 = 短信到达时刻(缺失则取 now) */
-function buildIso(year: number, month: number, day: number, hour: number, minute: number): string {
-  return new Date(
+/** 北京墙上时间 → 本地日期时间(不带时区后缀)。跨年推断基准 = 短信到达时刻(缺失则取 now) */
+function buildLocalDateTime(year: number, month: number, day: number, hour: number, minute: number): string {
+  return localDateTimeKey(new Date(
     `${pad2(year).padStart(4, '0')}-${pad2(month)}-${pad2(day)}T${pad2(hour)}:${pad2(minute)}:00+08:00`,
-  ).toISOString();
+  ));
 }
 
 // ── 类型 ──
@@ -214,7 +215,7 @@ export interface SmsTransactionCandidate {
   bankName: string | null;
   /** 卡尾号:账户匹配的首选依据(账户名里通常带尾号) */
   cardTail: string | null;
-  /** 账单时区(+08:00)ISO,与导入管线 parseDateStr 产出一致 */
+  /** 本地日期时间 YYYY-MM-DDTHH:mm:ss(由账单时区 +08:00 解析得到),与导入管线一致 */
   date: string;
   /** 恒为正数,方向看 type */
   amount: number;
@@ -332,7 +333,7 @@ function extractAmount(text: string): { amount: number; signed: boolean; anchor:
 function extractDate(text: string, ref: Date): string | null {
   const full = DATETIME_FULL_RE.exec(text);
   if (full) {
-    return buildIso(
+    return buildLocalDateTime(
       Number(full[1]), Number(full[2]), Number(full[3]),
       Number(full[4]), minuteOf(full[5], full[7]),
     );
@@ -341,7 +342,7 @@ function extractDate(text: string, ref: Date): string | null {
   const refParts = beijingParts(ref);
   const md = DATETIME_MD_RE.exec(text);
   if (md) {
-    return buildIso(
+    return buildLocalDateTime(
       inferYear(refParts, Number(md[1]), Number(md[2])), Number(md[1]), Number(md[2]),
       Number(md[3]), minuteOf(md[4], md[6]),
     );
@@ -350,12 +351,12 @@ function extractDate(text: string, ref: Date): string | null {
   const fullDay = DATE_FULL_RE.exec(text);
   if (fullDay) {
     // 无时分:取正午,避免 ±时区把日期推前/后一天
-    return buildIso(Number(fullDay[1]), Number(fullDay[2]), Number(fullDay[3]), 12, 0);
+    return buildLocalDateTime(Number(fullDay[1]), Number(fullDay[2]), Number(fullDay[3]), 12, 0);
   }
 
   const mdDay = DATE_MD_RE.exec(text);
   if (mdDay) {
-    return buildIso(inferYear(refParts, Number(mdDay[1]), Number(mdDay[2])), Number(mdDay[1]), Number(mdDay[2]), 12, 0);
+    return buildLocalDateTime(inferYear(refParts, Number(mdDay[1]), Number(mdDay[2])), Number(mdDay[1]), Number(mdDay[2]), 12, 0);
   }
 
   return null;
@@ -437,7 +438,7 @@ export function parseTransactionSms(input: ParseSmsInput): SmsTransactionCandida
   const detail = DETAIL_BRACE_RE.exec(raw)?.[1]?.trim() || null;
 
   const textDate = extractDate(raw, ref);
-  const date = textDate ?? ref.toISOString();
+  const date = textDate ?? localDateTimeKey(ref);
 
   const accountLabel = buildAccountLabel(bankName, cardTail);
   const remark = [

@@ -14,7 +14,7 @@ const item: SmsAiExtractItem = {
 const run = (raw: Record<string, unknown>) => sanitizeSmsAiItem(raw, item)
 
 describe('sanitizeSmsAiItem', () => {
-  it('合法输出 → 全字段保留,时间转 ISO', () => {
+  it('合法输出 → 全字段保留,时间转本地日期时间', () => {
     const c = run({
       i: 1,
       isTransaction: true,
@@ -28,12 +28,12 @@ describe('sanitizeSmsAiItem', () => {
       remark: '代扣 10 元',
       confidence: 0.9,
     })
+    expect(c.date && new Date(c.date).toISOString()).toBe('2026-09-05T10:54:00.000Z')
     expect(c).toMatchObject({
       sourceId: 'sms:9',
       isTransaction: true,
       amount: 10,
       type: 'EXPENSE',
-      date: '2026-09-05T10:54:00.000Z',
       bankName: '中国农业银行',
       cardTail: '9671',
       tradeKind: '代扣',
