@@ -44,6 +44,8 @@ import { Spinner } from '@/components/ui/spinner'
 import { DictCombobox } from '@/components/DictCombobox'
 import { TagCombobox } from '@/components/TagCombobox'
 import { BudgetDetailSheet } from '@/components/BudgetDetailSheet'
+import { TideProgress } from '@/components/ui/tide-progress'
+import { budgetTone } from '@/lib/budget-tone'
 import { DatePicker } from '@/components/ui/date-picker'
 import { useBookStore } from '../stores/book'
 import { useIsMobile } from '@/hooks/use-mobile'
@@ -114,12 +116,13 @@ function DimensionSummaryCard({ title, groups }: { title: string; groups: Dimens
                   ¥{g.actual.toFixed(0)} / ¥{g.amount.toFixed(0)} · {percent.toFixed(0)}%
                 </span>
               </div>
-              <div className="h-1.5 bg-muted rounded-full overflow-hidden">
-                <div
-                  className={`h-full rounded-full ${percent > 100 ? 'bg-[#ef4444]' : percent > 80 ? 'bg-primary' : 'bg-[#22c55e]'}`}
-                  style={{ width: `${Math.min(percent, 100)}%` }}
-                />
-              </div>
+              <TideProgress
+                percent={percent}
+                tone={budgetTone(percent)}
+                showLabel={false}
+                className="h-4 w-full"
+                ariaLabel={`${title} ${g.name} 使用进度`}
+              />
             </div>
           )
         })}
@@ -129,22 +132,14 @@ function DimensionSummaryCard({ title, groups }: { title: string; groups: Dimens
 }
 
 function UsageBar({ percent, remaining }: { percent: number; remaining: number }) {
-  let color = 'bg-[#22c55e]'
-  if (percent > 100) color = 'bg-[#ef4444]'
-  else if (percent > 80) color = 'bg-primary'
-  else if (percent > 60) color = 'bg-[#eab308]'
-
   return (
     <div className="flex items-center gap-2">
-      <div className="flex-1 h-2 bg-muted rounded-full overflow-hidden">
-        <div
-          className={`h-full rounded-full transition-all ${color}`}
-          style={{ width: `${Math.min(percent, 100)}%` }}
-        />
-      </div>
-      <span className={`text-xs tabular-nums w-11 text-right ${percent > 100 ? 'text-[#ef4444]' : 'text-muted-foreground'}`}>
-        {percent.toFixed(0)}%
-      </span>
+      <TideProgress
+        percent={percent}
+        tone={budgetTone(percent)}
+        className="h-4 min-w-[84px] flex-1"
+        ariaLabel="预算使用进度"
+      />
       <span className={`text-xs tabular-nums w-20 text-right ${remaining < 0 ? 'text-[#ef4444]' : 'text-muted-foreground'}`}>
         {remaining < 0 ? `超支 ¥${Math.abs(remaining).toFixed(2)}` : `剩余 ¥${remaining.toFixed(2)}`}
       </span>

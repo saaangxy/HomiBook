@@ -21,6 +21,8 @@ import { accountApi, type AccountItem } from '../api/account'
 import { budgetApi, type BudgetItem } from '../api/budget'
 
 import { RECORD_TYPE_BADGE_CLASS } from '@/lib/record-type'
+import { TideProgress } from '@/components/ui/tide-progress'
+import { budgetTone } from '@/lib/budget-tone'
 import * as React from "react";
 
 /** 首页可管理的卡片(顺序即展示顺序) */
@@ -456,22 +458,21 @@ export function HomePage() {
             ) : (
               <div className="space-y-3">
                 {budgets.slice(0, 5).map((b) => {
-                  const pct = b.amount > 0 ? Math.min(100, (b.actualAmount / b.amount) * 100) : 0
-                  const over = b.amount > 0 && b.actualAmount >= b.amount
+                  const percent = b.amount > 0 ? (b.actualAmount / b.amount) * 100 : 0
                   return (
                     <div key={b.id}>
                       <div className="mb-1 flex items-center justify-between text-xs">
                         <span className="truncate">{b.name}</span>
-                        <span className="shrink-0 tabular-nums text-muted-foreground">
+                        <span className={`shrink-0 tabular-nums ${percent > 100 ? 'text-[#ef4444]' : 'text-muted-foreground'}`}>
                           ¥{b.actualAmount.toFixed(0)} / {b.amount.toFixed(0)}
                         </span>
                       </div>
-                      <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-                        <div
-                          className={`h-full rounded-full ${over ? 'bg-[#ef4444]' : pct > 85 ? 'bg-[#f97316]' : 'bg-primary'}`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
+                      <TideProgress
+                        percent={percent}
+                        tone={budgetTone(percent)}
+                        className="h-4 w-full"
+                        ariaLabel={`${b.name} 预算使用进度`}
+                      />
                     </div>
                   )
                 })}
@@ -711,9 +712,13 @@ export function HomePage() {
                             ¥{c.amount.toFixed(2)} <span className="text-muted-foreground">· {pct.toFixed(0)}%</span>
                           </span>
                         </div>
-                        <div className="h-1.5 overflow-hidden rounded-full bg-muted">
-                          <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
-                        </div>
+                        <TideProgress
+                          percent={pct}
+                          tone="primary"
+                          showLabel={false}
+                          className="h-4 w-full"
+                          ariaLabel={`${c.categoryName || '未分类'} 占比`}
+                        />
                       </div>
                     )
                   })}

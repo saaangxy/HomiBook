@@ -22,6 +22,8 @@ import type { BudgetItem } from '@/api/budget'
 import { useBudgetFilterParams } from '@/hooks/useBudgetFilterParams'
 import { useChartTheme, type ChartTheme, generateChartColors } from '@/hooks/useChartTheme'
 import { DictCombobox } from '@/components/DictCombobox'
+import { TideProgress } from '@/components/ui/tide-progress'
+import { budgetTone } from '@/lib/budget-tone'
 import { DatePicker } from '@/components/ui/date-picker'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -570,7 +572,12 @@ export function BudgetDetailSheet({ budget, bookId, onClose }: Props) {
                     </div>
                     <div className="rounded-md border p-3 text-center">
                       <div className="text-xs text-muted-foreground mb-1">使用率</div>
-                      <div className="text-sm font-bold">{percent.toFixed(0)}%</div>
+                      <TideProgress
+                        percent={percent}
+                        tone={budgetTone(percent)}
+                        className="h-4 w-full"
+                        ariaLabel="预算使用率"
+                      />
                     </div>
                   </div>
 
