@@ -10,10 +10,11 @@ import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Spinner } from '@/components/ui/spinner'
+import { CopyIcon } from '@/components/ui/copy-icon'
 import { mcpApi, type McpInfo, type McpToolInfo } from '@/api/mcp'
 import { settingsApi } from '@/api/settings'
 import { useAuthStore } from '@/stores/auth'
-import { Plug, Copy, Check, ShieldCheck, Wrench } from 'lucide-react'
+import { Plug, ShieldCheck, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
 
 /** 工具能力清单 */
@@ -54,6 +55,7 @@ export function MCPSettings() {
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [copied, setCopied] = useState(false)
+  const [endpointCopied, setEndpointCopied] = useState(false)
 
   useEffect(() => {
     mcpApi.info()
@@ -193,12 +195,15 @@ export function MCPSettings() {
                   size="icon"
                   variant="outline"
                   className="h-9 w-9 shrink-0"
+                  aria-label={endpointCopied ? '已复制' : '复制地址'}
                   onClick={() => {
                     navigator.clipboard.writeText(endpoint)
                     toast.success('地址已复制')
+                    setEndpointCopied(true)
+                    setTimeout(() => setEndpointCopied(false), 1600)
                   }}
                 >
-                  <Copy size={14} />
+                  <CopyIcon copied={endpointCopied} size={14} />
                 </Button>
               </div>
               <p className="text-xs text-muted-foreground">
@@ -225,9 +230,10 @@ export function MCPSettings() {
                   size="icon"
                   variant="outline"
                   className="absolute top-2 right-2 h-8 w-8"
+                  aria-label={copied ? '已复制' : '复制配置'}
                   onClick={copySnippet}
                 >
-                  {copied ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
+                  <CopyIcon copied={copied} size={14} />
                 </Button>
               </div>
 

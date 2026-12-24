@@ -3999,3 +3999,137 @@ nav {
   90% { scale: 0.985 1.015; translate: 0 0; }
   100% { scale: 1 1; translate: 0 0; }
 }
+
+/* ==================== UI Moments 原创动效（MIT） ==================== */
+
+/* 加载动效 · 潮环：旋转圆弧像潮水一样涨落 */
+@property --um-tide-sweep {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 10%;
+}
+.um-tide-ring {
+  position: relative;
+  display: block;
+  flex: none;
+  width: var(--um-size, 24px);
+  height: var(--um-size, 24px);
+}
+.um-tide-ring .track,
+.um-tide-ring .arc {
+  position: absolute;
+  inset: 12%;
+  border-radius: 50%;
+  border: calc(var(--um-size, 24px) * 0.08) solid currentColor;
+}
+.um-tide-ring .track {
+  opacity: 0.16;
+}
+.um-tide-ring .arc {
+  -webkit-mask: conic-gradient(#000 var(--um-tide-sweep), transparent 0);
+  mask: conic-gradient(#000 var(--um-tide-sweep), transparent 0);
+  animation:
+    um-tide-sweep var(--um-period, 1.6s) cubic-bezier(0.55, 0.1, 0.35, 0.95) infinite,
+    um-tide-turn calc(var(--um-period, 1.6s) * 1.5) linear infinite;
+}
+@keyframes um-tide-sweep {
+  0%, 100% { --um-tide-sweep: 8%; }
+  50% { --um-tide-sweep: 72%; }
+}
+@keyframes um-tide-turn {
+  to { transform: rotate(1turn); }
+}
+
+/* 复制按钮：图标变形为描边对勾 + 文案上滑切换 */
+.copy-morph-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+}
+.copy-morph-icon svg {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition:
+    scale 0.35s cubic-bezier(0.3, 1.45, 0.5, 1),
+    opacity 0.2s,
+    stroke-dashoffset 0.35s cubic-bezier(0.16, 1, 0.3, 1) 0.1s;
+}
+.copy-morph-icon .copy-morph-check {
+  stroke-width: 2.2;
+  stroke-dasharray: 16;
+  stroke-dashoffset: 16;
+}
+.copy-morph-icon[data-done] {
+  color: #22c55e;
+}
+.copy-morph-icon[data-done] .copy-morph-clip {
+  scale: 0.4;
+  opacity: 0;
+}
+.copy-morph-icon[data-done] .copy-morph-check {
+  stroke-dashoffset: 0;
+}
+.copy-swap {
+  display: inline-grid;
+  overflow: hidden;
+}
+.copy-swap > * {
+  grid-area: 1 / 1;
+  transition:
+    translate 0.4s cubic-bezier(0.3, 1.45, 0.5, 1),
+    opacity 0.25s;
+}
+.copy-swap > :last-child {
+  translate: 0 110%;
+  opacity: 0;
+}
+.copy-swap[data-done] > :first-child {
+  translate: 0 -110%;
+  opacity: 0;
+}
+.copy-swap[data-done] > :last-child {
+  translate: 0 0;
+  opacity: 1;
+}
+
+/* 密码强度分段条：逐段点亮 */
+.pw-strength-seg {
+  transition: transform 0.35s cubic-bezier(0.16, 1, 0.3, 1), background-color 0.3s;
+}
+.pw-strength-label {
+  transition: color 0.3s;
+}
+
+/* 标签 chip 弹入 */
+.tag-chip {
+  animation: um-chip-in 0.38s cubic-bezier(0.3, 1.45, 0.5, 1);
+}
+@keyframes um-chip-in {
+  from {
+    scale: 0.6;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .um-tide-ring .arc {
+    animation: none;
+  }
+  .copy-morph-icon svg,
+  .copy-swap > * {
+    transition: none;
+  }
+  .pw-strength-seg,
+  .pw-strength-label {
+    transition: none;
+  }
+  .tag-chip {
+    animation: none;
+  }
+}

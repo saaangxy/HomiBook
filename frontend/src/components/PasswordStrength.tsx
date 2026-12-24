@@ -9,6 +9,8 @@ interface CheckItem {
   met: boolean
 }
 
+const SEGMENTS = [0, 1, 2, 3]
+
 function getChecks(password: string): CheckItem[] {
   return [
     { label: '至少 8 位字符', met: password.length >= 8 },
@@ -18,11 +20,11 @@ function getChecks(password: string): CheckItem[] {
   ]
 }
 
-function getStrength(password: string): { level: string; color: string; width: string } {
+function getStrength(password: string): { level: string; color: string; score: number } {
   const met = getChecks(password).filter((c) => c.met).length
-  if (met <= 1) return { level: '低', color: '#ef4444', width: '25%' }
-  if (met <= 3) return { level: '中', color: '#f59e0b', width: '60%' }
-  return { level: '高', color: '#22c55e', width: '100%' }
+  if (met <= 1) return { level: '低', color: '#ef4444', score: met }
+  if (met <= 3) return { level: '中', color: '#f59e0b', score: met }
+  return { level: '高', color: '#22c55e', score: met }
 }
 
 export function PasswordStrength({ password }: PasswordStrengthProps) {
@@ -33,15 +35,39 @@ export function PasswordStrength({ password }: PasswordStrengthProps) {
 
   return (
     <div className="space-y-1.5">
-      {/* 强度条 */}
+      {/* 分段强度条：逐段点亮（UI Moments 密码强度效果） */}
       <div className="flex items-center gap-2">
-        <div className="flex-1 h-1 rounded-full" style={{ backgroundColor: 'hsl(var(--muted))' }}>
-          <div
-            className="h-full rounded-full transition-all duration-300"
-            style={{ width: strength.width, backgroundColor: strength.color }}
-          />
+        <div
+          className="grid flex-1 grid-cols-4 gap-1.5"
+          role="progressbar"
+          aria-label="密码强度"
+          aria-valuemin={0}
+          aria-valuemax={4}
+          aria-valuenow={strength.score}
+          aria-valuetext={strength.level}
+        >
+          {SEGMENTS.map((index) => (
+            <span
+              key={index}
+              className="h-1 overflow-hidden rounded-sm"
+              style={{ backgroundColor: 'hsl(var(--muted))' }}
+            >
+              <span
+                className="pw-strength-seg block h-full w-full rounded-sm"
+                style={{
+                  backgroundColor: strength.color,
+                  transform: index < strength.score ? 'scaleX(1)' : 'scaleX(0)',
+                  transformOrigin: 'left',
+                  transitionDelay: `${index * 50}ms`,
+                }}
+              />
+            </span>
+          ))}
         </div>
-        <span className="text-xs font-medium" style={{ color: strength.color }}>
+        <span
+          className="pw-strength-label w-4 text-center text-xs font-medium tabular-nums"
+          style={{ color: strength.color }}
+        >
           {strength.level}
         </span>
       </div>

@@ -11,13 +11,14 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from '@/components/ui/alert-dialog'
 import { Label } from '@/components/ui/label'
 import { Spinner } from '@/components/ui/spinner'
+import { CopyIcon } from '@/components/ui/copy-icon'
 import { useBookStore } from '../stores/book'
 import { useAuthStore } from '../stores/auth'
 import { bookApi, type BookItem, type BookMember, type ShareCode, type ShareCodeLookup } from '../api/book'
 import { BOOK_ROLE_LABELS, errorMessage } from '@homibook/core';
 
 
-import { Plus, Users, Settings, Share, Trash2, Copy, LogOut, Shield, ShieldOff } from 'lucide-react'
+import { Plus, Users, Settings, Share, Trash2, LogOut, Shield, ShieldOff } from 'lucide-react'
 
 // 角色标签单一来源 @homibook/core
 const roleLabels: Record<string, string> = BOOK_ROLE_LABELS
@@ -47,6 +48,7 @@ export function BooksPage() {
   const [manageTab, setManageTab] = useState<'members' | 'share'>('members')
   const [members, setMembers] = useState<BookMember[]>([])
   const [shareCodes, setShareCodes] = useState<ShareCode[]>([])
+  const [copiedCode, setCopiedCode] = useState<string | null>(null)
   const [manageLoading, setManageLoading] = useState(false)
   const [addEmail, setAddEmail] = useState('')
   const [addError, setAddError] = useState('')
@@ -182,7 +184,11 @@ export function BooksPage() {
     finally { setDeleting(false) }
   }
 
-  const copyCode = (code: string) => { navigator.clipboard.writeText(code).catch(() => {}) }
+  const copyCode = (code: string) => {
+    navigator.clipboard.writeText(code).catch(() => {})
+    setCopiedCode(code)
+    window.setTimeout(() => setCopiedCode((prev) => (prev === code ? null : prev)), 1600)
+  }
 
   if (loading && books.length === 0) {
     return <Spinner className="py-12" />
@@ -505,8 +511,13 @@ export function BooksPage() {
                             size="sm"
                             onClick={() => copyCode(sc.code)}
                             className="text-xs border-border text-muted-foreground hover:bg-accent rounded-md"
+                            aria-label={copiedCode === sc.code ? '已复制' : '复制分享码'}
                           >
-                            <Copy size={14} /> 复制
+                            <CopyIcon copied={copiedCode === sc.code} size={14} />
+                            <span className="copy-swap" data-done={copiedCode === sc.code ? '' : undefined} aria-hidden="true">
+                              <span>复制</span>
+                              <span>已复制</span>
+                            </span>
                           </Button>
                           <Button
                             variant="outline"

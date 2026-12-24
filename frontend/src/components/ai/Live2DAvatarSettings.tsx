@@ -757,7 +757,7 @@ export function Live2DAvatarSettings({
               disabled={uploading}
               onClick={() => zipInputRef.current?.click()}
             >
-              {uploading ? <Spinner className="mr-1 h-3 w-3" /> : <Upload size={12} className="mr-1" />}
+              {uploading ? <Spinner size="sm" className="mr-1" /> : <Upload size={12} className="mr-1" />}
               {uploadText}
             </Button>
             <input
@@ -840,7 +840,7 @@ export function Live2DAvatarSettings({
                   disabled={coreBusy !== null}
                   onClick={() => item.ref.current?.click()}
                 >
-                  {coreBusy === item.kind ? <Spinner className="mr-1 h-3 w-3" /> : <Upload size={12} className="mr-1" />}
+                  {coreBusy === item.kind ? <Spinner size="sm" className="mr-1" /> : <Upload size={12} className="mr-1" />}
                   上传
                 </Button>
                 {item.ready && (

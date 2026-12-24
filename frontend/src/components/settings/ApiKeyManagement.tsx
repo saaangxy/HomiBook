@@ -35,8 +35,9 @@ import {
   TableCell,
 } from '@/components/ui/table'
 import { Spinner } from '@/components/ui/spinner'
+import { CopyIcon } from '@/components/ui/copy-icon'
 import { apikeyApi, type ApiKeyItem, type ApiKeyCreated } from '@/api/apikey'
-import { Key, Copy, EyeOff, Plus, Trash2, Check } from 'lucide-react'
+import { Key, EyeOff, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 // API Key 管理（所有用户可见）
@@ -136,13 +137,14 @@ export function ApiKeyManagement() {
                   size="icon"
                   variant="outline"
                   className="h-9 w-9 shrink-0"
+                  aria-label={keyCopied ? '已复制' : '复制密钥'}
                   onClick={() => {
                     navigator.clipboard.writeText(createdKey.key)
                     setKeyCopied(true)
                     setTimeout(() => setKeyCopied(false), 2000)
                   }}
                 >
-                  {keyCopied ? <Check size={14} className="text-green-500" /> : <Copy size={14} />}
+                  <CopyIcon copied={keyCopied} size={14} />
                 </Button>
               </div>
               <Button

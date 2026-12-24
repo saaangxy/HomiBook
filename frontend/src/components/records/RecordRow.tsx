@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { RECORD_TYPE_LABELS, RECORD_TYPE_BADGE_CLASS, RECORD_TYPE_TEXT_CLASS } from '@/lib/record-type'
 import { Button } from '@/components/ui/button'
@@ -10,7 +11,8 @@ import {
 import { DatePicker } from '@/components/ui/date-picker'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { TagCombobox } from '@/components/TagCombobox'
-import { Paperclip, Pencil, Copy, Hash, Trash2, Undo2 } from 'lucide-react'
+import { CopyIcon } from '@/components/ui/copy-icon'
+import { Paperclip, Pencil, Copy, Trash2, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import dayjs from 'dayjs'
 import type { RecordItem, RecordType } from '@/api/record'
@@ -59,6 +61,7 @@ export function RecordRow(props: RecordRowProps) {
     onToggleSelect, onEditChange, onOpenEdit, onClone, onDelete, onViewAttachments, onUnoffset,
   } = props
 
+  const [idCopied, setIdCopied] = useState(false)
   const isChanged = editChanges.has(record.id)
   const effectiveType = (editChanges.get(record.id)?.type || record.type) as RecordType
   const catGroup = getCategoryGroup(effectiveType)
@@ -105,6 +108,8 @@ export function RecordRow(props: RecordRowProps) {
     try {
       await navigator.clipboard.writeText(record.id)
       toast.success('流水 ID 已复制')
+      setIdCopied(true)
+      setTimeout(() => setIdCopied(false), 1600)
     } catch {
       toast.error('复制失败')
     }
@@ -262,7 +267,7 @@ export function RecordRow(props: RecordRowProps) {
         className="h-7 w-7"
         onClick={handleCopyId}
       >
-        <Hash size={13} />
+        <CopyIcon copied={idCopied} size={13} />
       </Button>
       {record.attachments?.length > 0 && (
         <Button aria-label="设置附件查看器" variant="ghost" size="icon" className="h-7 w-7" onClick={() => onViewAttachments(record.attachments)}>

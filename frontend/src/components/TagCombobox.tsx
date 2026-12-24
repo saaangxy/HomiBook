@@ -89,7 +89,7 @@ export function TagCombobox({ value, onChange, bookId, placeholder = '选择或�
               <Badge
                 key={tag}
                 variant="secondary"
-                className={cn('gap-1 pr-1', isProtected && 'bg-[#22c55e]/10 text-[#22c55e] hover:bg-[#22c55e]/20')}
+                className={cn('tag-chip gap-1 pr-1', isProtected && 'bg-[#22c55e]/10 text-[#22c55e] hover:bg-[#22c55e]/20')}
               >
                 {tag}
                 {!isProtected && (

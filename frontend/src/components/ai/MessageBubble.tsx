@@ -7,9 +7,10 @@ import { useSessionView, type Message, type MessageBlock } from '@/stores/chat'
 import { parseImportMessage, type ChatInjection } from '@homibook/core'
 import { useAuthStore } from '@/stores/auth'
 import { ToolCallCard, SaveImageHint } from './ToolCallCard'
-import { Brain, ChevronDown, Copy, FileSpreadsheet, FileText, RefreshCw, Pencil, Check, Loader2, Sparkles } from 'lucide-react'
+import { Brain, ChevronDown, FileSpreadsheet, FileText, RefreshCw, Pencil, Loader2, Sparkles } from 'lucide-react'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
+import { CopyIcon } from '@/components/ui/copy-icon'
 
 /** 图片扩展名(与 RecordFormDialog / AttachmentViewer 同一份判定) */
 const IMAGE_EXT_RE = /\.(jpg|jpeg|png|gif|webp|bmp)$/i
@@ -331,9 +332,13 @@ export function MessageBubble({ message, onRetry, onResend, onEditSubmit }: Prop
                 <button
                   className="inline-flex items-center gap-1 px-2 py-1 text-xs text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors"
                   onClick={handleCopy}
+                  aria-label={copied ? '已复制' : '复制'}
                 >
-                  {copied ? <Check size={12} /> : <Copy size={12} />}
-                  {copied ? '已复制' : '复制'}
+                  <CopyIcon copied={copied} size={12} />
+                  <span className="copy-swap" data-done={copied ? '' : undefined} aria-hidden="true">
+                    <span>复制</span>
+                    <span>已复制</span>
+                  </span>
                 </button>
                 {onRetry && (
                   <button
@@ -368,9 +373,13 @@ export function MessageBubble({ message, onRetry, onResend, onEditSubmit }: Prop
             <button
               className="inline-flex items-center gap-1 px-2 py-1 text-xs text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors"
               onClick={handleCopy}
+              aria-label={copied ? '已复制' : '复制'}
             >
-              {copied ? <Check size={12} /> : <Copy size={12} />}
-              {copied ? '已复制' : '复制'}
+              <CopyIcon copied={copied} size={12} />
+              <span className="copy-swap" data-done={copied ? '' : undefined} aria-hidden="true">
+                <span>复制</span>
+                <span>已复制</span>
+              </span>
             </button>
             <button
               className="inline-flex items-center gap-1 px-2 py-1 text-xs text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors"
