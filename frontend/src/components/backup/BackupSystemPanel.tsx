@@ -17,7 +17,6 @@ import { Badge } from '@/components/ui/badge'
 import { Spinner } from '@/components/ui/spinner'
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -25,6 +24,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { HoldConfirmButton } from '@/components/ui/hold-confirm-button'
 import { backupApi } from '@/api/backup'
 import { useAuthStore } from '@/stores/auth'
 import { toast } from 'sonner'
@@ -381,9 +381,7 @@ export function BackupSystemPanel() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction className="bg-[#ef4444] hover:bg-[#dc2626]" onClick={confirmDelete}>
-              确认删除
-            </AlertDialogAction>
+            <HoldConfirmButton onConfirm={confirmDelete}>删除</HoldConfirmButton>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -3,7 +3,6 @@ import { Check, Download, ExternalLink, Image as ImageIcon, Maximize2, Minimize2
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -11,6 +10,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { HoldConfirmButton } from '@/components/ui/hold-confirm-button'
 import { Card } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -1774,12 +1774,7 @@ export function AvatarStudioDialog({
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>取消</AlertDialogCancel>
-          <AlertDialogAction
-            className="bg-[#ef4444] hover:bg-[#dc2626]"
-            onClick={() => void confirmDeletePack()}
-          >
-            删除
-          </AlertDialogAction>
+          <HoldConfirmButton onConfirm={() => void confirmDeletePack()}>删除</HoldConfirmButton>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

@@ -11,7 +11,8 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from '@/components/ui/alert-dialog'
+  AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from '@/components/ui/alert-dialog'
+import { HoldConfirmButton } from '@/components/ui/hold-confirm-button'
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue, } from '@/components/ui/select'
 import {
@@ -1180,9 +1181,7 @@ export function RecordsPage() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction className="bg-[#ef4444] hover:bg-[#dc2626]" onClick={handleDelete}>
-              确认删除
-            </AlertDialogAction>
+            <HoldConfirmButton onConfirm={handleDelete}>删除</HoldConfirmButton>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -1198,9 +1197,7 @@ export function RecordsPage() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction className="bg-[#ef4444] hover:bg-[#dc2626]" onClick={handleBatchDelete}>
-              确认删除
-            </AlertDialogAction>
+            <HoldConfirmButton onConfirm={handleBatchDelete}>删除</HoldConfirmButton>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

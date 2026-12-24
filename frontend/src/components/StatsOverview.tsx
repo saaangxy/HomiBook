@@ -6,7 +6,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { recordApi, type RecordSummary } from '@/api/record'
 import { accountApi, type AccountItem } from '@/api/account'
 import { MultiSelect } from '@/components/ui/multi-select'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { LeafTabs } from '@/components/ui/leaf-tabs'
 import { recurringApi } from '@/api/recurring';
 import { useBookStore } from '@/stores/book'
 import { useChartTheme, type ChartTheme, generateChartColors } from '@/hooks/useChartTheme'
@@ -376,14 +376,12 @@ export function StatsOverview() {
                     <h3 className="text-sm font-semibold">账户余额变化</h3>
                     <div className="ml-auto flex items-center gap-2">
                       {/* 时间范围:后端粒度只支持 daily/monthly,短周期按日、一年按月度 */}
-                      <Select value={balanceRange} onValueChange={(v) => setBalanceRange(v as typeof balanceRange)}>
-                        <SelectTrigger className="h-8 w-24 text-xs"><SelectValue /></SelectTrigger>
-                        <SelectContent>
-                          {BALANCE_RANGES.map((r) => (
-                            <SelectItem key={r.key} value={r.key} className="text-xs">{r.label}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
+                      <LeafTabs
+                        ariaLabel="账户余额时间范围"
+                        value={balanceRange}
+                        onChange={(v) => setBalanceRange(v as typeof balanceRange)}
+                        options={BALANCE_RANGES.map((r) => ({ value: r.key, label: r.label }))}
+                      />
                       {/* 要对比的账户(账户多时多线会挤在一起),默认前 5 个 */}
                       <div className="w-44">
                         <MultiSelect

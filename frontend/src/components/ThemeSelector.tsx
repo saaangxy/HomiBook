@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useThemeContext } from '@/components/ThemeProvider'
 import { creativeThemeIds, themes, type Theme } from '@/themes'
 import { Monitor, Check } from 'lucide-react'
@@ -54,6 +55,75 @@ function ThemePreview({ theme, size }: { theme?: Theme; size: 'sm' | 'md' }) {
   )
 }
 
+interface RingRect {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+/** 测量当前选中卡片相对网格的位置，用于滑动选中环 */
+function useThemeRing(activeId: string) {
+  const gridRef = useRef<HTMLDivElement>(null)
+  const buttonRefs = useRef(new Map<string, HTMLButtonElement>())
+  const [rect, setRect] = useState<RingRect | null>(null)
+
+  const measure = useCallback(() => {
+    const grid = gridRef.current
+    const btn = buttonRefs.current.get(activeId)
+    if (!grid || !btn) {
+      setRect(null)
+      return
+    }
+    const g = grid.getBoundingClientRect()
+    const b = btn.getBoundingClientRect()
+    const next: RingRect = {
+      left: b.left - g.left,
+      top: b.top - g.top,
+      width: b.width,
+      height: b.height,
+    }
+    setRect((prev) =>
+      prev &&
+      prev.left === next.left &&
+      prev.top === next.top &&
+      prev.width === next.width &&
+      prev.height === next.height
+        ? prev
+        : next,
+    )
+  }, [activeId])
+
+  useLayoutEffect(() => {
+    measure()
+  }, [measure])
+
+  useEffect(() => {
+    const grid = gridRef.current
+    if (!grid) return
+    let cancelled = false
+    const safeMeasure = () => {
+      if (!cancelled) measure()
+    }
+    const observer = new ResizeObserver(safeMeasure)
+    observer.observe(grid)
+    window.addEventListener('resize', safeMeasure)
+    document.fonts?.ready.then(safeMeasure).catch(() => {})
+    return () => {
+      cancelled = true
+      observer.disconnect()
+      window.removeEventListener('resize', safeMeasure)
+    }
+  }, [measure])
+
+  const setButtonRef = (id: string) => (el: HTMLButtonElement | null) => {
+    if (el) buttonRefs.current.set(id, el)
+    else buttonRefs.current.delete(id)
+  }
+
+  return { gridRef, setButtonRef, rect }
+}
+
 export function ThemeSelector({ showSystem = true, compact = false, value, onChange }: ThemeSelectorProps) {
   const ctx = useThemeContext()
   // 非受控模式使用 context，受控模式使用外部 props
@@ -67,24 +137,44 @@ export function ThemeSelector({ showSystem = true, compact = false, value, onCha
     ...creativeThemeIds.map(id => ({ id, name: themes[id].name, description: themes[id].description, type: 'creative' as const })),
   ]
 
+  const { gridRef, setButtonRef, rect } = useThemeRing(themeId)
+  const ring = rect ? (
+    <span
+      className={cn('theme-ring', !compact && 'theme-ring-lg')}
+      style={{
+        transform: `translate(${rect.left}px, ${rect.top}px)`,
+        width: rect.width,
+        height: rect.height,
+      }}
+      aria-hidden="true"
+    >
+      {!compact && (
+        <span className="theme-ring-check">
+          <Check strokeWidth={3} />
+        </span>
+      )}
+    </span>
+  ) : null
+
   if (compact) {
     return (
-      <div className="grid grid-cols-2 gap-2">
+      <div ref={gridRef} className="relative grid grid-cols-2 gap-2">
+        {ring}
         {allOptions.map((opt) => {
           const isActive = themeId === opt.id || (opt.id === 'system' && themeId === 'system')
           const t = themes[opt.id]
           return (
             <button
               key={opt.id}
+              ref={setButtonRef(opt.id)}
+              type="button"
               onClick={() => setTheme(opt.id)}
               aria-pressed={isActive}
               className={cn(
-                'flex items-center gap-2 p-2 rounded-[10px] border text-left transition-all',
+                'flex items-center gap-2 p-2 rounded-[10px] border text-left transition-colors',
                 // 选中态不使用 bg-accent/text-accent-foreground：部分主题会把描边按钮/圆角卡片的
                 // 背景强制改成纸面或漆面，导致 accent 前景色与背景同色、文字「消失」
-                isActive
-                  ? 'border-[hsl(var(--ring))] text-foreground shadow-sm'
-                  : 'border-border hover:bg-accent',
+                'border-border hover:bg-accent',
               )}
             >
               {opt.type === 'system' ? (
@@ -95,7 +185,6 @@ export function ThemeSelector({ showSystem = true, compact = false, value, onCha
                 <ThemePreview theme={t} size="sm" />
               )}
               <span className="text-[13px] leading-tight flex-1 whitespace-nowrap">{opt.name}</span>
-              {isActive && <Check size={13} className="text-[hsl(var(--ring))] shrink-0" />}
             </button>
           )
         })}
@@ -104,20 +193,22 @@ export function ThemeSelector({ showSystem = true, compact = false, value, onCha
   }
 
   return (
-    <div className="grid grid-cols-2 gap-3">
+    <div ref={gridRef} className="relative grid grid-cols-2 gap-3">
+      {ring}
       {allOptions.map((opt) => {
         const isActive = themeId === opt.id
         const t = themes[opt.id]
         return (
           <button
             key={opt.id}
+            ref={setButtonRef(opt.id)}
+            type="button"
             onClick={() => setTheme(opt.id)}
+            aria-pressed={isActive}
             className={cn(
-              'flex flex-col gap-2 p-4 rounded-xl border-2 text-left transition-all',
-              // 同上：选中态只改描边与图标，文字保持主题前景色，避免被卡片纹理背景吞掉
-              isActive
-                ? 'border-[hsl(var(--ring))] text-foreground shadow-md'
-                : 'border-border hover:bg-accent hover:border-[hsl(var(--ring))]',
+              'flex flex-col gap-2 p-4 rounded-xl border-2 text-left transition-colors',
+              // 选中态只由滑动环表示，文字保持主题前景色，避免被卡片纹理背景吞掉
+              'border-border hover:bg-accent hover:border-[hsl(var(--ring))]',
             )}
           >
             <div className="flex items-center gap-2.5">
@@ -129,7 +220,6 @@ export function ThemeSelector({ showSystem = true, compact = false, value, onCha
                 <ThemePreview theme={t} size="md" />
               )}
               <span className="font-semibold text-sm">{opt.name}</span>
-              {isActive && <Check size={16} className="text-[hsl(var(--ring))] shrink-0 ml-auto" />}
             </div>
             <p className="text-xs leading-relaxed text-muted-foreground">{opt.description}</p>
           </button>

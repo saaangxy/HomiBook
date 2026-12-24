@@ -24,6 +24,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { HoldConfirmButton } from '@/components/ui/hold-confirm-button'
 import {
   Select,
   SelectContent,
@@ -714,12 +715,7 @@ export function AccountsPage() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-[#ef4444] hover:bg-[#dc2626]"
-              onClick={handleDelete}
-            >
-              确认删除
-            </AlertDialogAction>
+            <HoldConfirmButton onConfirm={handleDelete}>删除</HoldConfirmButton>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

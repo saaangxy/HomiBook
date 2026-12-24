@@ -12,6 +12,7 @@ import { Spinner } from '@/components/ui/spinner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Switch } from '@/components/ui/switch'
 import { DatePicker } from '@/components/ui/date-picker'
+import { StrokeCheckbox } from '@/components/ui/stroke-checkbox'
 import { recordApi, type RecordItem } from '@/api/record'
 import { accountApi, type AccountItem } from '@/api/account'
 import { RECORD_TYPE_LABELS, RECORD_TYPE_TEXT_CLASS } from '@/lib/record-type';
@@ -770,12 +771,11 @@ export function DedupDialog({ open, onOpenChange, bookId, onComplete }: DedupDia
                               <TableHeader>
                                 <TableRow className="hover:bg-transparent">
                                   <TableHead className="text-xs w-8 py-1.5">
-                                    <input
-                                      type="checkbox"
+                                    <StrokeCheckbox
                                       checked={allSelected}
                                       onChange={() => toggleGroup(group)}
                                       disabled={locked}
-                                      className="rounded"
+                                      ariaLabel="全选本组记录"
                                     />
                                   </TableHead>
                                   <TableHead className="text-xs py-1.5">日期</TableHead>
@@ -793,12 +793,11 @@ export function DedupDialog({ open, onOpenChange, bookId, onComplete }: DedupDia
                                 {group.records.map((r, ri) => (
                                   <TableRow key={r.id} className={ri === 0 ? 'bg-[#22c55e]/5' : ''}>
                                     <TableCell className="py-1.5">
-                                      <input
-                                        type="checkbox"
+                                      <StrokeCheckbox
                                         checked={selectedIds.has(r.id)}
                                         onChange={() => toggleRecord(r.id)}
                                         disabled={locked}
-                                        className="rounded"
+                                        ariaLabel="选择记录"
                                       />
                                     </TableCell>
                                     <TableCell className="text-xs py-1.5 whitespace-nowrap">
@@ -823,7 +822,11 @@ export function DedupDialog({ open, onOpenChange, bookId, onComplete }: DedupDia
                                       </div>
                                     </TableCell>
                                     <TableCell className="text-xs py-1.5">
-                                      <div className="max-w-[120px]"><EllipsisText text={r.payer} empty="-" /></div>
+                                      <div className="max-w-[120px]">
+                                        <span className="um-strike" data-struck={selectedIds.has(r.id) ? '' : undefined}>
+                                          <EllipsisText text={r.payer} empty="-" />
+                                        </span>
+                                      </div>
                                     </TableCell>
                                     <TableCell className="text-xs py-1.5 font-mono">
                                       {r.amount.toFixed(2)}
@@ -832,7 +835,11 @@ export function DedupDialog({ open, onOpenChange, bookId, onComplete }: DedupDia
                                       <div className="max-w-[120px]"><EllipsisText text={r.categoryCode} empty="-" /></div>
                                     </TableCell>
                                     <TableCell className="text-xs py-1.5">
-                                      <div className="max-w-[200px]"><EllipsisText text={r.remark} empty="-" /></div>
+                                      <div className="max-w-[200px]">
+                                        <span className="um-strike" data-struck={selectedIds.has(r.id) ? '' : undefined}>
+                                          <EllipsisText text={r.remark} empty="-" />
+                                        </span>
+                                      </div>
                                     </TableCell>
                                     <TableCell className="text-xs py-1.5">
                                       <div className="max-w-[160px]"><EllipsisText text={r.tags?.join(' / ')} empty="-" /></div>

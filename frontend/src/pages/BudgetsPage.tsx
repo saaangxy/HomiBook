@@ -11,7 +11,6 @@ import {
 } from '@/components/ui/dialog'
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -19,6 +18,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { HoldConfirmButton } from '@/components/ui/hold-confirm-button'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -1341,9 +1341,7 @@ export function BudgetsPage() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction className="bg-[#ef4444] hover:bg-[#ef4444]/90" onClick={handleDelete}>
-              删除
-            </AlertDialogAction>
+            <HoldConfirmButton onConfirm={handleDelete}>删除</HoldConfirmButton>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

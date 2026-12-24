@@ -4133,3 +4133,555 @@ nav {
     animation: none;
   }
 }
+
+/* ==================== UI Moments 原创动效 · 第二批 ==================== */
+
+/* 纸飞机发送 */
+.send-plane {
+  display: grid;
+  place-items: center;
+}
+.send-plane svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.send-plane-fly {
+  animation: um-plane-fly 0.26s cubic-bezier(0.5, 0, 0.75, 0) forwards;
+}
+@keyframes um-plane-fly {
+  0% { transform: none; opacity: 1; }
+  20% { transform: translate(-2px, 2px) rotate(8deg); opacity: 1; }
+  100% { transform: translate(16px, -12px) rotate(-14deg) scale(0.5); opacity: 0; }
+}
+
+/* 备份导出 · 下载进度环 */
+.dl-btn {
+  position: relative;
+  overflow: hidden;
+  transition: width 0.45s cubic-bezier(0.3, 1.45, 0.5, 1), background-color 0.3s, color 0.3s, border-color 0.3s;
+}
+.dl-btn[data-state="loading"],
+.dl-btn[data-state="done"] {
+  width: 46px;
+  padding-left: 0;
+  padding-right: 0;
+}
+.dl-btn[data-state="loading"] {
+  opacity: 1;
+}
+.dl-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: opacity 0.2s;
+}
+.dl-btn:not([data-state="idle"]) .dl-label {
+  opacity: 0;
+}
+.dl-btn .dl-ring,
+.dl-btn .dl-check {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s 0.15s;
+}
+.dl-btn .dl-ring {
+  width: 28px;
+  height: 28px;
+  rotate: -90deg;
+  animation: um-dl-spin 1s linear infinite;
+}
+.dl-btn .dl-ring circle {
+  fill: none;
+  stroke-width: 3;
+}
+.dl-btn .dl-ring .track {
+  stroke: hsl(var(--border));
+}
+.dl-btn .dl-ring .bar {
+  stroke: hsl(var(--primary));
+  stroke-linecap: round;
+  stroke-dasharray: 81.7;
+  stroke-dashoffset: 55;
+}
+.dl-btn[data-state="loading"] .dl-ring {
+  opacity: 1;
+}
+.dl-btn[data-state="done"] .dl-ring {
+  animation: none;
+}
+.dl-btn .dl-check {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 18;
+  stroke-dashoffset: 18;
+  transition: opacity 0.2s, stroke-dashoffset 0.35s cubic-bezier(0.16, 1, 0.3, 1) 0.1s;
+}
+.dl-btn[data-state="done"] {
+  background: #22c55e;
+  border-color: #22c55e;
+  color: #fff;
+}
+.dl-btn[data-state="done"] .dl-check {
+  opacity: 1;
+  stroke-dashoffset: 0;
+}
+@keyframes um-dl-spin {
+  to { rotate: 270deg; }
+}
+
+/* 导入步骤条 */
+.um-steps {
+  width: 100%;
+}
+.um-steps-track {
+  position: relative;
+  display: flex;
+  justify-content: space-between;
+}
+.um-steps-track::before,
+.um-steps-line {
+  position: absolute;
+  top: 6px;
+  height: 2px;
+  content: '';
+  border-radius: 2px;
+}
+.um-steps-track::before {
+  left: var(--um-steps-inset);
+  width: var(--um-steps-span);
+  background: hsl(var(--border));
+}
+.um-steps-line {
+  left: var(--um-steps-inset);
+  width: var(--um-steps-fill);
+  background: hsl(var(--primary));
+  transition: width 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.um-step {
+  position: relative;
+  z-index: 1;
+  flex: 1;
+  display: grid;
+  justify-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+.um-step i {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid hsl(var(--border));
+  background: hsl(var(--background));
+  transition: border-color 0.3s, background-color 0.3s;
+}
+.um-step[data-on] i {
+  border-color: hsl(var(--primary));
+  background: hsl(var(--primary));
+}
+.um-step[data-current] i {
+  animation: um-step-pop 0.45s cubic-bezier(0.3, 1.45, 0.5, 1);
+}
+.um-step-label {
+  font-size: 10px;
+  line-height: 1.2;
+  white-space: nowrap;
+  color: hsl(var(--muted-foreground));
+  transition: color 0.3s;
+}
+.um-step[data-on] .um-step-label {
+  color: hsl(var(--foreground));
+}
+.um-step[data-current] .um-step-label {
+  font-weight: 600;
+  color: hsl(var(--primary));
+}
+@keyframes um-step-pop {
+  50% { scale: 1.35; }
+}
+
+/* 统计时间范围 · 翻页标签 */
+.leaf-tabs {
+  position: relative;
+  display: inline-grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+  padding: 3px;
+  border-radius: 10px;
+  background: hsl(var(--muted));
+  perspective: 260px;
+}
+.leaf-tab-leaf {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: 3px;
+  width: calc((100% - 6px) / var(--leaf-count, 2));
+  border-radius: 7px;
+  background: hsl(var(--card));
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+  transform: translateX(calc(var(--leaf-index, 0) * 100%));
+  pointer-events: none;
+}
+.leaf-tabs [role="tab"] {
+  position: relative;
+  z-index: 1;
+  height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: hsl(var(--muted-foreground));
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.25s;
+}
+.leaf-tabs [role="tab"][aria-selected="true"] {
+  color: hsl(var(--foreground));
+  font-weight: 600;
+}
+.leaf-tabs [role="tab"]:hover {
+  color: hsl(var(--foreground));
+}
+.leaf-tabs [role="tab"]:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 1px;
+}
+
+/* 主题卡片滑动选中环 */
+.theme-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 10;
+  border-radius: 10px;
+  border: 2px solid hsl(var(--ring));
+  pointer-events: none;
+  box-sizing: border-box;
+  transition: transform 0.42s cubic-bezier(0.3, 1.45, 0.5, 1), width 0.3s cubic-bezier(0.3, 1.45, 0.5, 1), height 0.3s cubic-bezier(0.3, 1.45, 0.5, 1);
+}
+.theme-ring-lg {
+  border-radius: 12px;
+}
+.theme-ring-check {
+  position: absolute;
+  top: -8px;
+  right: -8px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  box-shadow: 0 2px 6px hsl(var(--foreground) / 0.18);
+}
+.theme-ring-check svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* 墨滴开关 */
+.ink-switch {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: 44px;
+  height: 24px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: hsl(var(--input));
+  overflow: hidden;
+  isolation: isolate;
+  cursor: pointer;
+  transition: background-color 0.25s;
+}
+.ink-switch-fill {
+  position: absolute;
+  inset: 0;
+  background: hsl(var(--primary));
+  clip-path: circle(0 at 12px 50%);
+  pointer-events: none;
+}
+.ink-switch[data-state="checked"] .ink-switch-fill {
+  clip-path: circle(52px at 32px 50%);
+}
+.ink-switch-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: hsl(var(--background));
+  box-shadow: 0 1px 2px hsl(var(--foreground) / 0.2), 0 2px 6px hsl(var(--foreground) / 0.12);
+  transition: translate 0.42s cubic-bezier(0.3, 1.45, 0.5, 1);
+  pointer-events: none;
+}
+.ink-switch-knob::after {
+  position: absolute;
+  inset: 5.5px;
+  content: '';
+  border-radius: 50% 50% 50% 50% / 58% 58% 42% 42%;
+  background: hsl(var(--primary));
+  transition: scale 0.38s cubic-bezier(0.3, 1.45, 0.5, 1) 0.18s;
+}
+.ink-switch[data-state="checked"] .ink-switch-knob {
+  translate: 20px 0;
+}
+.ink-switch[data-state="checked"] .ink-switch-knob::after {
+  scale: 0;
+  transition-delay: 0s;
+  transition-duration: 0.2s;
+}
+.ink-switch-splash i {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  width: 4px;
+  height: 4px;
+  margin: -2px;
+  border-radius: 50%;
+  background: hsl(var(--primary));
+  opacity: 0;
+  pointer-events: none;
+}
+.ink-switch:not(:disabled):hover .ink-switch-knob {
+  box-shadow: 0 1px 2px hsl(var(--foreground) / 0.2), 0 0 0 4px hsl(var(--primary) / 0.14);
+}
+
+/* 破坏性确认 · 长按确认 */
+.hold-confirm-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 8px;
+  background: #ef4444;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 500;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+  transition: width 0.45s cubic-bezier(0.3, 1.45, 0.5, 1), scale 0.2s cubic-bezier(0.3, 1.45, 0.5, 1), background-color 0.3s;
+}
+.hold-confirm-btn[data-holding] {
+  scale: 0.965;
+}
+.hold-confirm-btn[data-done] {
+  width: 42px;
+  padding: 0;
+}
+.hold-confirm-fill {
+  position: absolute;
+  inset: 0;
+  background: rgb(255 255 255 / 0.28);
+  transform-origin: left center;
+  transform: scaleX(0);
+  pointer-events: none;
+}
+.hold-confirm-label {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  transition: opacity 0.2s, filter 0.2s;
+}
+.hold-confirm-btn[data-done] .hold-confirm-label {
+  opacity: 0;
+  filter: blur(3px);
+}
+.hold-confirm-btn .hold-confirm-check {
+  position: absolute;
+  z-index: 1;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 24;
+  stroke-dashoffset: 24;
+  opacity: 0;
+  transition: stroke-dashoffset 0.4s cubic-bezier(0.16, 1, 0.3, 1) 0.15s, opacity 0.2s;
+}
+.hold-confirm-btn[data-done] .hold-confirm-check {
+  opacity: 1;
+  stroke-dashoffset: 0;
+}
+
+/* 划线勾选 */
+.um-check {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  vertical-align: middle;
+}
+.um-check input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.um-check-box {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 1.6px solid hsl(var(--muted-foreground));
+  border-radius: 5px;
+  transition: background-color 0.25s, border-color 0.25s;
+}
+.um-check-box svg {
+  width: 12px;
+  height: 12px;
+  fill: none;
+  stroke: hsl(var(--primary-foreground));
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 18;
+  stroke-dashoffset: 18;
+  transition: stroke-dashoffset 0.3s cubic-bezier(0.16, 1, 0.3, 1) 0.05s;
+}
+.um-check input:checked + .um-check-box {
+  background: hsl(var(--primary));
+  border-color: hsl(var(--primary));
+  animation: um-check-pop 0.4s cubic-bezier(0.3, 1.45, 0.5, 1);
+}
+.um-check input:checked + .um-check-box svg {
+  stroke-dashoffset: 0;
+}
+.um-check input:focus-visible + .um-check-box {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 3px;
+}
+.um-check input:disabled + .um-check-box {
+  opacity: 0.5;
+}
+.um-check:has(input:disabled) {
+  cursor: not-allowed;
+}
+@keyframes um-check-pop {
+  0% { scale: 0.7; }
+  60% { scale: 1.15; }
+  100% { scale: 1; }
+}
+.um-strike {
+  position: relative;
+  display: inline-block;
+  max-width: 100%;
+  transition: color 0.3s;
+}
+.um-strike::after {
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  top: 52%;
+  height: 1.6px;
+  content: '';
+  border-radius: 2px;
+  background: currentColor;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.38s cubic-bezier(0.16, 1, 0.3, 1) 0.12s;
+  pointer-events: none;
+}
+.um-strike[data-struck] {
+  color: hsl(var(--muted-foreground));
+}
+.um-strike[data-struck]::after {
+  transform: scaleX(1);
+}
+
+/* AI 思考等待 · 呼吸球 */
+.breath-orb {
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: var(--orb-size, 24px);
+  height: var(--orb-size, 24px);
+}
+.breath-orb span {
+  position: absolute;
+  border-radius: 50%;
+  animation: um-orb-breathe 8s ease-in-out infinite;
+}
+.breath-orb .core {
+  inset: 26%;
+  background: currentColor;
+}
+.breath-orb .ring {
+  inset: 8%;
+  border: 1.5px solid color-mix(in srgb, currentColor 38%, transparent);
+  animation-delay: -0.25s;
+}
+.breath-orb .ring-2 {
+  inset: -4%;
+  border: 1.5px solid color-mix(in srgb, currentColor 16%, transparent);
+  animation-delay: -0.5s;
+}
+@keyframes um-orb-breathe {
+  0%, 100% { scale: 0.62; }
+  50% { scale: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .send-plane-fly,
+  .dl-btn .dl-ring,
+  .um-step[data-current] i,
+  .breath-orb span,
+  .um-check input:checked + .um-check-box {
+    animation: none;
+  }
+  .dl-btn,
+  .dl-label,
+  .dl-btn .dl-ring,
+  .dl-btn .dl-check,
+  .um-steps-line,
+  .um-step i,
+  .um-step-label,
+  .leaf-tabs [role="tab"],
+  .theme-ring,
+  .ink-switch,
+  .ink-switch-knob,
+  .ink-switch-knob::after,
+  .hold-confirm-btn,
+  .hold-confirm-label,
+  .hold-confirm-btn .hold-confirm-check,
+  .um-check-box,
+  .um-check-box svg,
+  .um-strike,
+  .um-strike::after {
+    transition: none;
+  }
+}

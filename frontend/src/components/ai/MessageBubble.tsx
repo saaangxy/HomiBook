@@ -7,10 +7,11 @@ import { useSessionView, type Message, type MessageBlock } from '@/stores/chat'
 import { parseImportMessage, type ChatInjection } from '@homibook/core'
 import { useAuthStore } from '@/stores/auth'
 import { ToolCallCard, SaveImageHint } from './ToolCallCard'
-import { Brain, ChevronDown, FileSpreadsheet, FileText, RefreshCw, Pencil, Loader2, Sparkles } from 'lucide-react'
+import { Brain, ChevronDown, FileSpreadsheet, FileText, RefreshCw, Pencil, Sparkles } from 'lucide-react'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 import { CopyIcon } from '@/components/ui/copy-icon'
+import { BreathOrb } from '@/components/ui/breath-orb'
 
 /** 图片扩展名(与 RecordFormDialog / AttachmentViewer 同一份判定) */
 const IMAGE_EXT_RE = /\.(jpg|jpeg|png|gif|webp|bmp)$/i
@@ -269,8 +270,8 @@ export function MessageBubble({ message, onRetry, onResend, onEditSubmit }: Prop
           <div className="space-y-2 min-w-0 w-full">
             {/* 加载状态：流式但还没有任何 block */}
             {isEmpty && (
-              <div className="bg-muted/60 rounded-2xl rounded-tl-md px-4 py-3 text-sm flex items-center gap-2 text-muted-foreground">
-                <Loader2 size={14} className="animate-spin" />
+              <div className="bg-muted/60 rounded-2xl rounded-tl-md px-4 py-2.5 text-sm flex items-center gap-2.5 text-muted-foreground">
+                <BreathOrb size={22} className="text-primary" />
                 思考中...
               </div>
             )}

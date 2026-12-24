@@ -11,6 +11,7 @@ import {
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Spinner } from '@/components/ui/spinner'
+import { StepTrack } from '@/components/ui/step-track'
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip'
 import { importExportApi, type UnmatchedAccount, type UnmatchedCategory, type ParsedImportRow, type DictEntry } from '@/api/import-export'
 import { ACCOUNT_TYPE_LABELS, type AccountItem, type AccountType } from '@/api/account'
@@ -49,6 +50,25 @@ const SOURCE_LABELS: Record<string, string> = {
   wechat: '微信',
   jd: '京东',
   csv: '其他文件',
+}
+
+const IMPORT_STEP_LABELS = ['选择来源', '上传文件', '列映射', '预览数据', '确认导入', '导入完成']
+const IMPORT_STEP_INDEX: Record<Step, number> = {
+  source: 0,
+  upload: 1,
+  columnMapping: 2,
+  preview: 3,
+  confirm: 4,
+  result: 5,
+}
+
+function ImportStepHeader({ title, step }: { title: string; step: Step }) {
+  return (
+    <DialogHeader className="shrink-0 border-b border-border px-6 py-3 pr-10">
+      <DialogTitle>{title}</DialogTitle>
+      <StepTrack steps={IMPORT_STEP_LABELS} current={IMPORT_STEP_INDEX[step]} className="pt-1" />
+    </DialogHeader>
+  )
 }
 
 
@@ -727,9 +747,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
         {/* Step 1: 选择来源 */}
         {step === 'source' && (
           <>
-            <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-10">
-              <DialogTitle>导入流水</DialogTitle>
-            </DialogHeader>
+            <ImportStepHeader title="导入流水" step="source" />
             <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 flex flex-col gap-3">
               <p className="text-sm text-muted-foreground">选择导入来源</p>
               {[
@@ -778,9 +796,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
         {/* Step 2: 上传文件 */}
         {step === 'upload' && (
           <>
-            <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-10">
-              <DialogTitle>上传{SOURCE_LABELS[source]}交易明细</DialogTitle>
-            </DialogHeader>
+            <ImportStepHeader title={`上传${SOURCE_LABELS[source]}交易明细`} step="upload" />
             <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 flex flex-col gap-4">
               {error && (
                 <Alert variant="destructive">
@@ -852,9 +868,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
         {/* Step 2.5: 列映射 (仅CSV) */}
         {step === 'columnMapping' && (
           <>
-            <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-10">
-              <DialogTitle>配置列映射 - 其他文件</DialogTitle>
-            </DialogHeader>
+            <ImportStepHeader title="配置列映射 - 其他文件" step="columnMapping" />
             <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 flex flex-col gap-4">
               {error && (
                 <Alert variant="destructive">
@@ -1058,9 +1072,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
         {/* Step 3: 预览 */}
         {step === 'preview' && (
           <>
-            <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-10">
-              <DialogTitle>预览数据</DialogTitle>
-            </DialogHeader>
+            <ImportStepHeader title="预览数据" step="preview" />
             <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 flex flex-col gap-4">
               {error && (
                 <Alert variant="destructive">
@@ -1676,9 +1688,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
           const transferSum = records.filter(r => r.type === 'TRANSFER').reduce((s, r) => s + r.amount, 0) + resolvedUnrecognized.filter(r => r.type === 'TRANSFER').reduce((s, r) => s + r.amount, 0)
           return (
             <>
-              <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-10">
-                <DialogTitle>确认导入</DialogTitle>
-              </DialogHeader>
+              <ImportStepHeader title="确认导入" step="confirm" />
               <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-4">
                 {error && (
                   <Alert variant="destructive">
@@ -1942,9 +1952,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
         {/* Step 5: 结果 */}
         {step === 'result' && (
           <>
-            <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-10">
-              <DialogTitle>导入完成</DialogTitle>
-            </DialogHeader>
+            <ImportStepHeader title="导入完成" step="result" />
             <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 flex flex-col items-center justify-center gap-4">
               <div className="w-16 h-16 rounded-full bg-[#22c55e]/10 flex items-center justify-center">
                 <CheckCircle size={36} className="text-[#22c55e]" />

@@ -1,20 +1,11 @@
-import { useState, useEffect } from 'react'
-import { Check, ChevronsUpDown, Plus, X } from 'lucide-react'
+import { useState, useEffect, useRef, type KeyboardEvent } from 'react'
+import { Check, Plus, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import {
-  Command,
-  CommandEmpty,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from '@/components/ui/command'
-import {
   Popover,
+  PopoverAnchor,
   PopoverContent,
-  PopoverTrigger,
 } from '@/components/ui/popover'
 import { Spinner } from '@/components/ui/spinner'
 import { budgetApi } from '@/api/budget'
@@ -30,6 +21,7 @@ interface Props {
   compact?: boolean
 }
 
+/** 标签输入：已选 chip + 内联输入 + 下拉建议/创建（UI Moments Chip Input · MIT） */
 export function TagCombobox({ value, onChange, bookId, placeholder = '选择或输入标签...', disabled, protectedTags = [], compact }: Props) {
   const [open, setOpen] = useState(false)
   const [budgetTags, setBudgetTags] = useState<string[]>([])
@@ -37,6 +29,8 @@ export function TagCombobox({ value, onChange, bookId, placeholder = '选择或�
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [search, setSearch] = useState('')
+  const [highlight, setHighlight] = useState(-1)
+  const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     if (!bookId) return
@@ -63,128 +57,210 @@ export function TagCombobox({ value, onChange, bookId, placeholder = '选择或�
   // 分组：预算标签 vs 流水已有标签（去重）
   const budgetFiltered = filtered.filter((t) => budgetTags.includes(t) && !value.includes(t))
   const recordFiltered = filtered.filter((t) => !budgetTags.includes(t) && !value.includes(t))
+  const suggestions = [
+    ...budgetFiltered.map((tag) => ({ tag, group: 'budget' as const })),
+    ...recordFiltered.map((tag) => ({ tag, group: 'record' as const })),
+  ]
 
-  const isNewTag = search.trim() && !allTags.includes(search.trim()) && !value.includes(search.trim())
+  const isNewTag = Boolean(search.trim() && !allTags.includes(search.trim()) && !value.includes(search.trim()))
+
+  const focusInput = () => {
+    requestAnimationFrame(() => inputRef.current?.focus())
+  }
 
   const addTag = (tag: string) => {
-    if (!value.includes(tag)) {
-      onChange([...value, tag])
-    }
+    const next = tag.trim()
+    if (!next) return
+    if (!value.includes(next)) onChange([...value, next])
     setSearch('')
-    setOpen(false)
+    setHighlight(-1)
+    setOpen(true)
+    focusInput()
   }
 
   const removeTag = (tag: string) => {
+    if (protectedTags.includes(tag)) return
     onChange(value.filter((t) => t !== tag))
+    setOpen(true)
+    focusInput()
+  }
+
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return
+    if (e.key === 'ArrowDown' && suggestions.length > 0) {
+      e.preventDefault()
+      setHighlight((h) => (h + 1) % suggestions.length)
+      return
+    }
+    if (e.key === 'ArrowUp' && suggestions.length > 0) {
+      e.preventDefault()
+      setHighlight((h) => (h <= 0 ? suggestions.length - 1 : h - 1))
+      return
+    }
+    if (e.key === 'Enter' || e.key === ',' || e.key === '，') {
+      e.preventDefault()
+      if (e.key === 'Enter' && highlight >= 0 && suggestions[highlight]) {
+        addTag(suggestions[highlight].tag)
+      } else if (search.trim()) {
+        addTag(search.trim())
+      }
+      return
+    }
+    if (e.key === 'Backspace' && !search) {
+      const lastRemovable = [...value].reverse().find((t) => !protectedTags.includes(t))
+      if (lastRemovable) removeTag(lastRemovable)
+      return
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      setOpen(false)
+    }
   }
 
   return (
-    <div className={compact ? 'space-y-0.5' : 'space-y-2'}>
-      {/* 已选标签 */}
-      {value.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
+    <Popover open={open} onOpenChange={(next) => { if (!disabled) setOpen(next) }}>
+      <PopoverAnchor asChild>
+        <div
+          onClick={() => {
+            if (disabled) return
+            inputRef.current?.focus()
+            setOpen(true)
+          }}
+          className={cn(
+            'flex w-full flex-wrap items-center gap-1.5 rounded-lg border border-[hsl(var(--input))] bg-transparent px-2 transition-colors',
+            'focus-within:border-[hsl(var(--ring))] focus-within:ring-1 focus-within:ring-[hsl(var(--ring))]',
+            compact ? 'min-h-7 py-1 text-xs' : 'min-h-10 py-1.5',
+            disabled && 'pointer-events-none opacity-50',
+          )}
+        >
           {value.map((tag) => {
             const isProtected = protectedTags.includes(tag)
             return (
               <Badge
                 key={tag}
                 variant="secondary"
-                className={cn('tag-chip gap-1 pr-1', isProtected && 'bg-[#22c55e]/10 text-[#22c55e] hover:bg-[#22c55e]/20')}
+                className={cn(
+                  'tag-chip gap-1 px-2 pr-1 font-normal',
+                  compact ? 'h-5 text-[11px]' : 'h-6 text-xs',
+                  isProtected && 'bg-[#22c55e]/10 text-[#22c55e] hover:bg-[#22c55e]/20',
+                )}
               >
                 {tag}
                 {!isProtected && (
                   <button
-                    className="ml-0.5 rounded-full hover:bg-muted-foreground/20 p-0.5"
-                    onClick={() => removeTag(tag)}
+                    type="button"
+                    aria-label={`移除标签 ${tag}`}
+                    className="ml-0.5 rounded-full p-0.5 transition-transform hover:bg-muted-foreground/20 active:scale-90"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      removeTag(tag)
+                    }}
                     disabled={disabled}
                   >
-                    <X size={10} />
+                    <X size={compact ? 9 : 10} />
                   </button>
                 )}
               </Badge>
             )
           })}
-        </div>
-      )}
-
-      {/* 输入选择器 */}
-      <Popover open={open} onOpenChange={setOpen}>
-        <PopoverTrigger asChild>
-          <Button
-            variant="outline"
-            role="combobox"
+          <input
+            ref={inputRef}
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value)
+              setHighlight(-1)
+              if (!open) setOpen(true)
+            }}
+            onFocus={() => { if (!disabled) setOpen(true) }}
+            onKeyDown={handleKeyDown}
+            placeholder={value.length === 0 ? placeholder : '继续输入...'}
             disabled={disabled}
-            className={cn('w-full justify-between bg-background border-border', compact ? 'h-7 text-xs' : 'h-auto min-h-9')}
-          >
-            <span className="text-muted-foreground">{placeholder}</span>
-            <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
-          </Button>
-        </PopoverTrigger>
-        <PopoverContent className="w-full p-0" align="start">
-          <Command shouldFilter={false}>
-            <CommandInput
-              placeholder="搜索或输入新标签..."
-              value={search}
-              onValueChange={setSearch}
-            />
-            <CommandList>
-              {loading && (
-                <div className="py-6 flex justify-center">
-                  <Spinner />
+            aria-label="标签输入"
+            className={cn(
+              'min-w-[72px] flex-1 bg-transparent outline-none placeholder:text-muted-foreground',
+              compact ? 'h-5 text-xs' : 'h-6 text-sm',
+            )}
+          />
+        </div>
+      </PopoverAnchor>
+      <PopoverContent
+        className="w-[var(--radix-popover-trigger-width)] p-0"
+        align="start"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+        onInteractOutside={() => setOpen(false)}
+      >
+        <div className="max-h-52 overflow-y-auto py-1" onWheel={(e) => e.stopPropagation()}>
+          {loading ? (
+            <div className="py-6 flex justify-center">
+              <Spinner />
+            </div>
+          ) : error ? (
+            <div className="py-4 text-center text-sm text-muted-foreground">{error}</div>
+          ) : (
+            <>
+              {suggestions.length === 0 && !isNewTag && (
+                <div className="py-4 text-center text-sm text-muted-foreground">无匹配标签</div>
+              )}
+              {budgetFiltered.length > 0 && (
+                <div>
+                  <div className="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground">预算标签</div>
+                  {budgetFiltered.map((tag, i) => (
+                    <button
+                      key={tag}
+                      type="button"
+                      onMouseDown={(e) => e.preventDefault()}
+                      onMouseEnter={() => setHighlight(i)}
+                      onClick={() => addTag(tag)}
+                      className={cn(
+                        'flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-accent cursor-pointer',
+                        highlight === i && 'bg-accent',
+                      )}
+                    >
+                      <Check className="h-4 w-4 opacity-0" />
+                      {tag}
+                    </button>
+                  ))}
                 </div>
               )}
-              {error && (
-                <CommandEmpty>{error}</CommandEmpty>
-              )}
-              {!loading && !error && (
-                <>
-                  <CommandEmpty>
-                    {isNewTag ? (
+              {recordFiltered.length > 0 && (
+                <div>
+                  <div className="px-3 pt-2 pb-1 text-xs font-medium text-muted-foreground">流水已有标签</div>
+                  {recordFiltered.map((tag, i) => {
+                    const index = budgetFiltered.length + i
+                    return (
                       <button
-                        className="flex items-center gap-2 px-2 py-1.5 text-sm text-primary hover:bg-accent rounded-sm w-full cursor-pointer"
-                        onClick={() => addTag(search.trim())}
+                        key={tag}
+                        type="button"
+                        onMouseDown={(e) => e.preventDefault()}
+                        onMouseEnter={() => setHighlight(index)}
+                        onClick={() => addTag(tag)}
+                        className={cn(
+                          'flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm hover:bg-accent cursor-pointer',
+                          highlight === index && 'bg-accent',
+                        )}
                       >
-                        <Plus className="h-4 w-4" />
-                        创建 &ldquo;{search.trim()}&rdquo;
+                        <Check className="h-4 w-4 opacity-0" />
+                        {tag}
                       </button>
-                    ) : (
-                      '无匹配标签'
-                    )}
-                  </CommandEmpty>
-                  {budgetFiltered.length > 0 && (
-                    <CommandGroup heading="预算标签">
-                      {budgetFiltered.map((tag) => (
-                        <CommandItem
-                          key={tag}
-                          value={tag}
-                          onSelect={() => addTag(tag)}
-                        >
-                          <Check className="h-4 w-4 opacity-0" />
-                          {tag}
-                        </CommandItem>
-                      ))}
-                    </CommandGroup>
-                  )}
-                  {recordFiltered.length > 0 && (
-                    <CommandGroup heading="流水已有标签">
-                      {recordFiltered.map((tag) => (
-                        <CommandItem
-                          key={tag}
-                          value={tag}
-                          onSelect={() => addTag(tag)}
-                        >
-                          <Check className="h-4 w-4 opacity-0" />
-                          {tag}
-                        </CommandItem>
-                      ))}
-                    </CommandGroup>
-                  )}
-                </>
+                    )
+                  })}
+                </div>
               )}
-            </CommandList>
-          </Command>
-        </PopoverContent>
-      </Popover>
-    </div>
+              {isNewTag && (
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => addTag(search.trim())}
+                  className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm text-primary hover:bg-accent cursor-pointer"
+                >
+                  <Plus className="h-4 w-4" />
+                  创建 &ldquo;{search.trim()}&rdquo;
+                </button>
+              )}
+            </>
+          )}
+        </div>
+      </PopoverContent>
+    </Popover>
   )
 }

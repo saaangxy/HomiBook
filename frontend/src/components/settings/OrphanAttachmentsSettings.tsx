@@ -9,7 +9,6 @@ import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
-  AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
   AlertDialogDescription,
@@ -17,6 +16,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
+import { HoldConfirmButton } from '@/components/ui/hold-confirm-button'
 import { settingsApi } from '@/api/settings'
 import { Check, FolderOpen, FileSearch, Trash2 } from 'lucide-react'
 
@@ -144,12 +144,7 @@ export function OrphanAttachmentsSettings() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction
-              className="bg-[#ef4444] hover:bg-[#dc2626]"
-              onClick={handleCleanOrphans}
-            >
-              确认清理
-            </AlertDialogAction>
+            <HoldConfirmButton onConfirm={handleCleanOrphans}>清理</HoldConfirmButton>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -56,14 +56,17 @@ function OffsetGroupCard({
   note,
   actions,
   accountName,
+  ignored = false,
 }: {
   group: OffsetGroupDTO
   index: number
   confirmed?: boolean
+  ignored?: boolean
   note: string
   actions: React.ReactNode
   accountName: (r: RecordItem) => string
 }) {
+  const struck = Boolean(confirmed || ignored)
   const list = [
     ...group.income.map((r) => ({ r, dir: 'INCOME' as const })),
     ...group.expense.map((r) => ({ r, dir: 'EXPENSE' as const })),
@@ -113,7 +116,11 @@ function OffsetGroupCard({
                   <div className="max-w-[160px]"><EllipsisText text={accountName(r)} /></div>
                 </TableCell>
                 <TableCell className="text-xs py-1.5">
-                  <div className="max-w-[140px]"><EllipsisText text={r.payer} /></div>
+                  <div className="max-w-[140px]">
+                    <span className="um-strike" data-struck={struck ? '' : undefined}>
+                      <EllipsisText text={r.payer} />
+                    </span>
+                  </div>
                 </TableCell>
                 <TableCell className={`text-xs py-1.5 font-mono ${dir === 'INCOME' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>
                   {dir === 'INCOME' ? '+' : '-'}{fmt(r.amount)}
@@ -122,7 +129,11 @@ function OffsetGroupCard({
                   <div className="max-w-[110px]"><EllipsisText text={r.categoryCode} /></div>
                 </TableCell>
                 <TableCell className="text-xs py-1.5">
-                  <div className="max-w-[200px]"><EllipsisText text={r.remark} /></div>
+                  <div className="max-w-[200px]">
+                    <span className="um-strike" data-struck={struck ? '' : undefined}>
+                      <EllipsisText text={r.remark} />
+                    </span>
+                  </div>
                 </TableCell>
                 <TableCell className="text-xs py-1.5">
                   <div className="max-w-[130px]"><EllipsisText text={r.tags?.join(' / ')} /></div>
@@ -138,7 +149,7 @@ function OffsetGroupCard({
 
       {/* 组底操作区 */}
       <div className="border-t bg-muted/40 px-3 py-2 flex items-center gap-2">
-        <span className="text-[11px] text-muted-foreground">{note}</span>
+        <span className="um-strike text-[11px] text-muted-foreground" data-struck={struck ? '' : undefined}>{note}</span>
         <div className="ml-auto flex gap-1.5">{actions}</div>
       </div>
     </div>
@@ -484,6 +495,7 @@ export function OffsetDialog({ open, onOpenChange, bookId, accounts, categories,
                       group={g}
                       index={gi}
                       confirmed={confirmed}
+                      ignored={ignored}
                       accountName={accountName}
                       note={
                         ignored

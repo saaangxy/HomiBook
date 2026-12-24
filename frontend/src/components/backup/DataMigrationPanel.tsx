@@ -4,6 +4,7 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Spinner } from '@/components/ui/spinner'
+import { HoldConfirmButton } from '@/components/ui/hold-confirm-button'
 import {
   AlertDialog,
   AlertDialogContent,
@@ -67,6 +68,7 @@ export function DataMigrationPanel() {
   })
 
   const [exporting, setExporting] = useState<'full' | 'attachments' | null>(null)
+  const [exportDone, setExportDone] = useState<'full' | 'attachments' | null>(null)
   const [exportCounts, setExportCounts] = useState<Record<string, number> | null>(null)
 
   // ---- 导入 ----
@@ -131,6 +133,7 @@ export function DataMigrationPanel() {
       return
     }
     setExporting(scope)
+    setExportDone(null)
     setExportCounts(null)
     try {
       const counts = await backupApi.exportBackup({
@@ -140,6 +143,8 @@ export function DataMigrationPanel() {
         includeAttachments: scope === 'full' ? modules.has('attachments') : undefined,
       })
       setExportCounts(counts)
+      setExportDone(scope)
+      window.setTimeout(() => setExportDone((prev) => (prev === scope ? null : prev)), 1700)
       toast.success(scope === 'full' ? '数据包已导出' : '附件包已导出')
     } catch (e) {
       toast.error(`导出失败：${errorMessage(e)}`)
@@ -311,20 +316,42 @@ export function DataMigrationPanel() {
           <div className="flex gap-3">
             <Button
               size="sm"
+              className="dl-btn"
+              data-state={exporting === 'full' ? 'loading' : exportDone === 'full' ? 'done' : 'idle'}
               onClick={() => handleExport('full')}
               disabled={exporting !== null || (bookScope === 'selected' && selectedCount === 0)}
             >
-              {exporting === 'full' ? <Loader2 size={14} className="animate-spin mr-1" /> : <Download size={14} className="mr-1" />}
-              导出数据包
+              <span className="dl-label">
+                <Download size={14} />
+                导出数据包
+              </span>
+              <svg className="dl-ring" viewBox="0 0 32 32" aria-hidden="true">
+                <circle className="track" cx="16" cy="16" r="13" />
+                <circle className="bar" cx="16" cy="16" r="13" />
+              </svg>
+              <svg className="dl-check" viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M4.5 10.5l3.5 3.5 7.5-8" />
+              </svg>
             </Button>
             <Button
               size="sm"
               variant="outline"
+              className="dl-btn"
+              data-state={exporting === 'attachments' ? 'loading' : exportDone === 'attachments' ? 'done' : 'idle'}
               onClick={() => handleExport('attachments')}
               disabled={exporting !== null || (bookScope === 'selected' && selectedCount === 0)}
             >
-              {exporting === 'attachments' ? <Loader2 size={14} className="animate-spin mr-1" /> : <FileArchive size={14} className="mr-1" />}
-              单独导出附件包
+              <span className="dl-label">
+                <FileArchive size={14} />
+                单独导出附件包
+              </span>
+              <svg className="dl-ring" viewBox="0 0 32 32" aria-hidden="true">
+                <circle className="track" cx="16" cy="16" r="13" />
+                <circle className="bar" cx="16" cy="16" r="13" />
+              </svg>
+              <svg className="dl-check" viewBox="0 0 20 20" aria-hidden="true">
+                <path d="M4.5 10.5l3.5 3.5 7.5-8" />
+              </svg>
             </Button>
           </div>
 
@@ -465,14 +492,22 @@ export function DataMigrationPanel() {
             <Button variant="outline" size="sm" onClick={() => setConfirmOpen(false)}>
               取消
             </Button>
-            <Button
-              size="sm"
-              onClick={handleImport}
-              disabled={inspectResult?.scope === 'full' && !ackChecked}
-              className={inspectResult?.scope === 'full' ? 'bg-[#ef4444] hover:bg-[#dc2626] text-white' : undefined}
-            >
-              {importing ? '导入中...' : '确认导入'}
-            </Button>
+            {inspectResult?.scope === 'full' ? (
+              <HoldConfirmButton
+                onConfirm={handleImport}
+                disabled={!ackChecked || importing}
+              >
+                确认导入
+              </HoldConfirmButton>
+            ) : (
+              <Button
+                size="sm"
+                onClick={handleImport}
+                disabled={importing}
+              >
+                {importing ? '导入中...' : '确认导入'}
+              </Button>
+            )}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

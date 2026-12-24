@@ -15,11 +15,12 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel,
+  AlertDialog, AlertDialogCancel,
   AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
   AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
-import { Send, StopCircle, Upload, Paperclip, FileText, X, Globe, Menu, Plus, Loader2, ArrowDown, Settings, Shirt } from 'lucide-react'
+import { HoldConfirmButton } from '@/components/ui/hold-confirm-button'
+import { StopCircle, Upload, Paperclip, FileText, X, Globe, Menu, Plus, Loader2, ArrowDown, Settings, Shirt } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { parseContentIntoBlocks, buildImportMessage } from '@homibook/core'
 import { type Message, type MessageBlock, type ChatSession, type LocalNote } from '@/stores/chat'
@@ -61,6 +62,8 @@ export function ChatWindow({
     assistantName,
   )
   const [input, setInput] = useState('')
+  const [sendLaunching, setSendLaunching] = useState(false)
+  const sendLaunchTimerRef = useRef<number | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   /**
    * 真正的滚动容器是 radix ScrollArea 的 Viewport —— 给内容 div 设 scrollTop 是无效的,
@@ -402,6 +405,23 @@ export function ChatWindow({
     }
   }
 
+  useEffect(() => () => {
+    if (sendLaunchTimerRef.current) window.clearTimeout(sendLaunchTimerRef.current)
+  }, [])
+
+  /** 发送按钮：先让纸飞机飞出，再真正发送（避免流式开始后按钮立刻被停止按钮替换，动画看不到） */
+  const triggerSend = () => {
+    const canSend = Boolean(input.trim() || pendingFiles.length > 0) && !!currentBookId && !uploadingFiles && !isCurrentStreaming
+    if (!canSend || sendLaunching) return
+    setSendLaunching(true)
+    if (sendLaunchTimerRef.current) window.clearTimeout(sendLaunchTimerRef.current)
+    sendLaunchTimerRef.current = window.setTimeout(() => {
+      setSendLaunching(false)
+      sendLaunchTimerRef.current = null
+      handleSend()
+    }, 260)
+  }
+
   // 编辑并重新发送：移除该用户消息及其后的全部消息，再以新文本重发
   const handleEditSubmit = (msgId: string, newText: string) => {
     if (!currentBookId || isCurrentStreaming) return
@@ -493,7 +513,7 @@ export function ChatWindow({
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
-      handleSend()
+      triggerSend()
     }
   }
 
@@ -881,12 +901,17 @@ export function ChatWindow({
               ) : (
                 <Button
                   size="icon"
-                  className="h-8 w-8 rounded-full"
-                  onClick={() => handleSend()}
+                  className="h-8 w-8 rounded-full overflow-hidden"
+                  onClick={triggerSend}
                   disabled={(!input.trim() && pendingFiles.length === 0) || !currentBookId || importing || uploadingFiles}
                   title="发送"
+                  aria-label="发送"
                 >
-                  <Send size={15} />
+                  <span className={cn('send-plane', sendLaunching && 'send-plane-fly')} aria-hidden="true">
+                    <svg viewBox="0 0 20 20" style={{ width: 15, height: 15 }}>
+                      <path d="M17.5 2.5 9 11M17.5 2.5l-5 15-3.5-6.5L2.5 7.5l15-5Z" />
+                    </svg>
+                  </span>
                 </Button>
               )}
             </div>
@@ -905,9 +930,7 @@ export function ChatWindow({
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
-            <AlertDialogAction className="bg-[#ef4444] hover:bg-[#dc2626]" onClick={confirmDeleteSession}>
-              删除
-            </AlertDialogAction>
+            <HoldConfirmButton onConfirm={confirmDeleteSession}>删除</HoldConfirmButton>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

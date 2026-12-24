@@ -260,6 +260,23 @@ const styles = {
   },
 }
 
+/** 登录/注册失败时输入框抖动（UI Moments Code Shake · MIT） */
+function shakeElement(el: HTMLElement | null) {
+  if (!el || typeof el.animate !== 'function') return
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  el.animate(
+    [
+      { transform: 'translateX(0)' },
+      { transform: 'translateX(-9px)' },
+      { transform: 'translateX(8px)' },
+      { transform: 'translateX(-6px)' },
+      { transform: 'translateX(4px)' },
+      { transform: 'translateX(0)' },
+    ],
+    { duration: 420, easing: 'ease-out' },
+  )
+}
+
 export function LoginPage() {
   const [isActive, setIsActive] = useState(false)
   const [loginAccount, setLoginAccount] = useState('')
@@ -281,6 +298,8 @@ export function LoginPage() {
   const navigate = useNavigate()
   const { setAuth } = useAuthStore()
   const isMobile = useIsMobile()
+  const loginFormRef = React.useRef<HTMLFormElement>(null)
+  const registerFormRef = React.useRef<HTMLFormElement>(null)
 
   // 首次部署（系统中还没有任何用户）只展示注册页，首个账户自动成为管理员
   const isFirstRun = configLoaded && !hasUsers
@@ -312,6 +331,7 @@ export function LoginPage() {
       navigate('/')
     } catch (err: any) {
       setError(err.message || '登录失败')
+      shakeElement(loginFormRef.current)
     } finally {
       setIsLoading(false)
     }
@@ -336,6 +356,7 @@ export function LoginPage() {
       setError('')
     } catch (err: any) {
       setError(err.message || '注册失败')
+      shakeElement(registerFormRef.current)
     } finally {
       setIsLoading(false)
     }
@@ -349,7 +370,7 @@ export function LoginPage() {
   }
 
   const loginForm = (
-    <form onSubmit={handleLogin} style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+    <form ref={loginFormRef} onSubmit={handleLogin} style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
       <h2 style={styles.formTitle}>{isMobile ? '登录' : '欢迎回来'}</h2>
       <p style={styles.formSubtitle}>登录以继续管理你的账本</p>
       <input
@@ -429,7 +450,7 @@ export function LoginPage() {
   )
 
   const registerForm = (
-    <form onSubmit={handleRegister} style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+    <form ref={registerFormRef} onSubmit={handleRegister} style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
       <h2 style={styles.formTitle}>
         {isFirstRun ? '创建管理员账户' : isMobile ? '注册' : '创建账号'}
       </h2>
