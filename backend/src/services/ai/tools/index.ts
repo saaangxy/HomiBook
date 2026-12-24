@@ -3,6 +3,7 @@ import { queryRecordsTool } from './query-records.js'
 import { queryBudgetsTool } from './query-budgets.js'
 import { queryAccountsTool } from './query-accounts.js'
 import { getStatsTool } from './get-stats.js'
+import { renderChartTool } from './render-chart.js'
 import { queryCategoriesTool } from './query-categories.js'
 import { createRecordTool } from './create-record.js'
 import { updateRecordTool } from './update-record.js'
@@ -63,6 +64,7 @@ export const TOOL_GROUPS: { label: string; tools: ToolDef[] }[] = [
       queryBudgetsTool,
       queryAccountsTool,
       getStatsTool,
+      renderChartTool,
       queryCategoriesTool,
     ],
   },

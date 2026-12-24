@@ -7,7 +7,8 @@ import { useChatStore, useSessionView } from '@/stores/chat';
 import { getToolDisplayName } from '@/services/chat';
 import { settingsApi } from '@/services/settings';
 import { MiniTable, computeColWidths } from './MiniTable';
-import { accountLabel, isMultiOwnerAccounts, ACCOUNT_TYPE_LABELS, BUDGET_TYPE_LABELS, IMPORT_SOURCE_LABELS, RECORD_TYPE_LABELS, resolveToolCallStatus, isAwaitingUserAction, normalizeSuggestionQuestions, ToolCallEntry, type NormalizedSuggestionQuestion } from '@homibook/core';
+import { ChartCard } from './ChartCard';
+import { accountLabel, isMultiOwnerAccounts, ACCOUNT_TYPE_LABELS, BUDGET_TYPE_LABELS, IMPORT_SOURCE_LABELS, RECORD_TYPE_LABELS, resolveToolCallStatus, isAwaitingUserAction, normalizeSuggestionQuestions, ToolCallEntry, type NormalizedSuggestionQuestion, type ChartData } from '@homibook/core';
 
 
 import { ImportPreviewCard } from './ImportPreviewCard';
@@ -281,6 +282,8 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
 
   const name = getToolDisplayName(toolCall.toolName);
   const args = typeof toolCall.args === 'object' && toolCall.args != null ? toolCall.args as Record<string, unknown> : null;
+  // 图表工具直接展示图表内容，隐藏普通工具卡头部；参数折叠箭头移至底部
+  const isChartTool = toolCall.toolName === 'render_chart';
 
   // 历史数据 status=pending 时按已有字段推断实际状态(单一来源 core resolveToolCallStatus)
   const { effectiveStatus, effectiveSuggestion, isExpired: statusExpired, expiredMessage: statusExpiredMessage } = resolveToolCallStatus(toolCall);
@@ -435,6 +438,8 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
           ),
         };
       }
+      case 'render_chart':
+        return rd?.chartType ? { summary: <ChartCard data={rd as ChartData} labels={labels} bookId={bookId} /> } : null;
       default:
         return null;
     }
@@ -475,20 +480,36 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
 
   return (
     <View style={{ borderRadius: 12, borderWidth: 1, borderColor: alpha(color, 0.35), backgroundColor: alpha(color, 0.07), paddingHorizontal: 10, paddingVertical: 8, gap: 6 }}>
-      {/* 可点击头部:状态图标 + 工具名 + 耗时 + 展开 */}
-      <Pressable
-        hitSlop={6}
-        onPress={() => setExpanded((v) => !v)}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
-      >
-        {effectiveStatus === 'pending'
-          ? <Loader2 size={14} color={color} />
-          : <StatusIcon size={14} color={color} />}
-        <Wrench size={13} color={colors.mutedForeground} />
-        <Text style={{ flex: 1, fontSize: 12.5, fontWeight: '600', color: colors.foreground }} numberOfLines={1}>{name}</Text>
-        {toolCall.durationMs != null && <Text style={{ fontSize: 10, color: colors.mutedForeground }}>{toolCall.durationMs}ms</Text>}
-        {showArgs && <ChevronDown size={12} color={colors.mutedForeground} style={{ transform: [{ rotate: expanded ? '180deg' : '0deg' }] }} />}
-      </Pressable>
+      {/* 可点击头部:状态图标 + 工具名 + 耗时 + 展开（图表工具隐藏主体，仅保留右侧折叠箭头） */}
+      {isChartTool ? (
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
+          {effectiveStatus === 'pending' && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginRight: 'auto' }}>
+              <ActivityIndicator size="small" color={color} />
+              <Text variant="muted" style={{ fontSize: 11.5 }}>正在生成图表…</Text>
+            </View>
+          )}
+          {showArgs && (
+            <Pressable hitSlop={6} onPress={() => setExpanded((v) => !v)}>
+              <ChevronDown size={12} color={colors.mutedForeground} style={{ transform: [{ rotate: expanded ? '180deg' : '0deg' }] }} />
+            </Pressable>
+          )}
+        </View>
+      ) : (
+        <Pressable
+          hitSlop={6}
+          onPress={() => setExpanded((v) => !v)}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+        >
+          {effectiveStatus === 'pending'
+            ? <Loader2 size={14} color={color} />
+            : <StatusIcon size={14} color={color} />}
+          <Wrench size={13} color={colors.mutedForeground} />
+          <Text style={{ flex: 1, fontSize: 12.5, fontWeight: '600', color: colors.foreground }} numberOfLines={1}>{name}</Text>
+          {toolCall.durationMs != null && <Text style={{ fontSize: 10, color: colors.mutedForeground }}>{toolCall.durationMs}ms</Text>}
+          {showArgs && <ChevronDown size={12} color={colors.mutedForeground} style={{ transform: [{ rotate: expanded ? '180deg' : '0deg' }] }} />}
+        </Pressable>
+      )}
 
       {/* 参数折叠 */}
       {expanded && showArgs && (

@@ -35,7 +35,7 @@ const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
 // 工具名中文映射（38 个工具，未知工具回退原始名）
 const TOOL_NAME_LABELS: Record<string, string> = {
   query_records: '查询流水', query_budgets: '查询预算', query_accounts: '查询账户',
-  get_stats: '获取统计', query_categories: '查询分类',
+  get_stats: '获取统计', render_chart: '图表绘制', query_categories: '查询分类',
   create_record: '创建流水', update_record: '更新流水', delete_record: '删除流水',
   batch_create_records: '批量创建流水', batch_update_records: '批量更新流水',
   clone_record: '复制流水', detect_duplicates: '检测重复', batch_delete_records: '批量删除流水',

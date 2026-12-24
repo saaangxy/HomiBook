@@ -1,4 +1,4 @@
-import { prisma } from '../../../app.js'
+import { prisma, rawPrisma } from '../../../app.js'
 import { checkEnums, ToolError } from '../security.js'
 import type { ToolDef, ToolContext } from './types.js'
 import { parseDayStart, parseDayEnd, dayStart, dayEnd, dateKey, monthKey } from '../../../lib/date-time.js'
@@ -16,6 +16,16 @@ interface GetStatsArgs {
 
 /** 汇总维度(本工具专属的对话粗粒度维度,与 /api/records/analysis 的 STAT_GROUP_BYS 不是同一集合) */
 const GROUP_BYS = ['month', 'category', 'type', 'account'] as const
+
+/** 清洗展示名称：折叠空白、去除首尾空格与零宽字符 */
+function cleanLabel(value: string): string {
+  return value.replace(/[\u200B-\u200D\uFEFF]/g, '').replace(/\s+/g, ' ').trim()
+}
+
+/** 账户被物理删除后的兜底名称（避免统计结果直接暴露 UUID） */
+function accountLabelOf(id: string): string {
+  return id ? `已删除账户(${id.slice(0, 8)})` : '未知账户'
+}
 
 export const getStatsTool: ToolDef = {
   name: 'get_stats',
@@ -175,19 +185,20 @@ export const getStatsTool: ToolDef = {
           where,
           select: { amount: true, type: true, accountId: true, toAccountId: true },
         }),
-        prisma.account.findMany({
+        // 含软删除账户：历史流水仍引用已删除账户，否则统计里的账户名会退化成 UUID
+        rawPrisma.account.findMany({
           where: { accountBookId: ctx.accountBookId },
           select: { id: true, name: true },
         }),
       ])
-      const nameOf = new Map(accounts.map(a => [a.id, a.name]))
+      const nameOf = new Map(accounts.map(a => [a.id, cleanLabel(a.name)]))
 
       type Bucket = { accountName: string; income: number; expense: number; transferIn: number; transferOut: number }
       const accountMap = new Map<string, Bucket>()
       const bucketOf = (id: string): Bucket => {
         let b = accountMap.get(id)
         if (!b) {
-          b = { accountName: nameOf.get(id) ?? id, income: 0, expense: 0, transferIn: 0, transferOut: 0 }
+          b = { accountName: nameOf.get(id) ?? accountLabelOf(id), income: 0, expense: 0, transferIn: 0, transferOut: 0 }
           accountMap.set(id, b)
         }
         return b

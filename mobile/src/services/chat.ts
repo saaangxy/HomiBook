@@ -198,6 +198,8 @@ const STATIC_TOOL_NAMES: Record<string, string> = {
   delete_record: '删除流水',
   query_records: '查询流水',
   query_summary: '收支统计',
+  get_stats: '统计概览',
+  render_chart: '图表绘制',
   query_budgets: '查询预算',
   create_budget: '创建预算',
   batch_create_budgets: '批量创建预算',

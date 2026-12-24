@@ -3,7 +3,7 @@ import { markSubmitted, isSubmitted } from '@/lib/ai-submit';
 import { getToolDisplayName } from '@/lib/tool-names'
 import type { ToolCallEntry, SuggestionOption } from '@/stores/chat'
 import { useChatStore, useSessionView, getSessionView } from '@/stores/chat'
-import { ACCOUNT_TYPE_LABELS, BUDGET_TYPE_LABELS, resolveToolCallStatus, isAwaitingUserAction, accountLabel, isMultiOwnerAccounts, normalizeSuggestionQuestions } from '@homibook/core';
+import { ACCOUNT_TYPE_LABELS, BUDGET_TYPE_LABELS, resolveToolCallStatus, isAwaitingUserAction, accountLabel, isMultiOwnerAccounts, normalizeSuggestionQuestions, type ChartData } from '@homibook/core';
 
 
 import { RECORD_TYPE_LABELS, RECORD_TYPE_TEXT_CLASS, RECORD_TYPE_BADGE_CLASS } from '@/lib/record-type'
@@ -15,6 +15,7 @@ import { Wrench, CheckCircle2, XCircle, Loader2, HelpCircle, ChevronDown, Messag
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { ImportPreviewInteractive, type ImportPreviewData } from './ImportPreviewInteractive'
 import { ImportConfirmCard } from './ImportConfirmCard'
+import { ChartCard } from './ChartCard'
 import * as React from "react";
 
 interface Props {
@@ -279,6 +280,8 @@ export function ToolCallCard({ toolCall, stale }: Props) {
 
   const isPreviewImport = toolCall.toolName === 'preview_import'
   const isConfirmImport = toolCall.toolName === 'confirm_import'
+  // 图表工具直接展示图表内容，隐藏普通工具卡头部；参数折叠箭头移至底部
+  const isChartTool = toolCall.toolName === 'render_chart'
 
   // 只有 mode=preview 时显示交互卡片，analyze 模式等同查询工具直接返回数据
   const args = typeof toolCall.args === 'object' && toolCall.args != null ? toolCall.args as Record<string, unknown> : null
@@ -375,6 +378,8 @@ export function ToolCallCard({ toolCall, stale }: Props) {
         } : null
       case 'set_budget':
         return rd?.year != null ? { summary: <BudgetSummary budget={rd} labels={labels} /> } : null
+      case 'render_chart':
+        return rd?.chartType ? { summary: <ChartCard data={rd as ChartData} labels={labels} /> } : null
       default:
         return null
     }
@@ -394,27 +399,48 @@ export function ToolCallCard({ toolCall, stale }: Props) {
       effectiveStatus === 'suggesting' && 'border-violet-500/30 bg-violet-500/10',
       effectiveStatus === 'switching' && 'border-emerald-500/30 bg-emerald-500/10',
     )}>
-      {/* 可点击头部 */}
-      <button
-        className="flex items-center gap-2 w-full text-left"
-        onClick={() => setExpanded(!expanded)}
-      >
-        {effectiveStatus === 'pending' && <Loader2 size={14} className="animate-spin text-blue-500" />}
-        {isImportPending && <HelpCircle size={14} className="text-amber-500" />}
-        {effectiveStatus === 'success' && !isImportPending && <CheckCircle2 size={14} className="text-green-500" />}
-        {effectiveStatus === 'error' && <XCircle size={14} className="text-red-500" />}
-        {effectiveStatus === 'confirming' && <HelpCircle size={14} className="text-amber-500" />}
-        {effectiveStatus === 'suggesting' && <MessageSquareMore size={14} className="text-violet-500" />}
-        {effectiveStatus === 'switching' && <HelpCircle size={14} className="text-emerald-500" />}
-        <Wrench size={14} className="text-muted-foreground" />
-        <span className="font-medium">{getToolDisplayName(toolCall.toolName)}</span>
-        {toolCall.durationMs != null && (
-          <span className="text-muted-foreground ml-auto">{toolCall.durationMs}ms</span>
-        )}
-        {showArgs && (
-          <ChevronDown size={12} className={cn('transition-transform', expanded && 'rotate-180')} />
-        )}
-      </button>
+      {/* 可点击头部（图表工具隐藏主体，仅保留右侧参数折叠箭头） */}
+      {isChartTool ? (
+        <div className="flex items-center justify-end gap-2">
+          {effectiveStatus === 'pending' && (
+            <span className="flex items-center gap-1.5 text-muted-foreground mr-auto">
+              <Loader2 size={14} className="animate-spin text-blue-500" />
+              <span>正在生成图表…</span>
+            </span>
+          )}
+          {showArgs && (
+            <button
+              type="button"
+              className="text-muted-foreground hover:text-foreground transition-colors"
+              aria-label={expanded ? '收起参数' : '展开参数'}
+              onClick={() => setExpanded(!expanded)}
+            >
+              <ChevronDown size={12} className={cn('transition-transform', expanded && 'rotate-180')} />
+            </button>
+          )}
+        </div>
+      ) : (
+        <button
+          className="flex items-center gap-2 w-full text-left"
+          onClick={() => setExpanded(!expanded)}
+        >
+          {effectiveStatus === 'pending' && <Loader2 size={14} className="animate-spin text-blue-500" />}
+          {isImportPending && <HelpCircle size={14} className="text-amber-500" />}
+          {effectiveStatus === 'success' && !isImportPending && <CheckCircle2 size={14} className="text-green-500" />}
+          {effectiveStatus === 'error' && <XCircle size={14} className="text-red-500" />}
+          {effectiveStatus === 'confirming' && <HelpCircle size={14} className="text-amber-500" />}
+          {effectiveStatus === 'suggesting' && <MessageSquareMore size={14} className="text-violet-500" />}
+          {effectiveStatus === 'switching' && <HelpCircle size={14} className="text-emerald-500" />}
+          <Wrench size={14} className="text-muted-foreground" />
+          <span className="font-medium">{getToolDisplayName(toolCall.toolName)}</span>
+          {toolCall.durationMs != null && (
+            <span className="text-muted-foreground ml-auto">{toolCall.durationMs}ms</span>
+          )}
+          {showArgs && (
+            <ChevronDown size={12} className={cn('transition-transform', expanded && 'rotate-180')} />
+          )}
+        </button>
+      )}
 
       {/* 折叠内容：仅参数（交互内容始终可见，与 confirming/suggesting 一致） */}
       {expanded && showArgs && (
