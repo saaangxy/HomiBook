@@ -7,7 +7,7 @@ import { useSessionView, type Message, type MessageBlock } from '@/stores/chat'
 import { parseImportMessage, type ChatInjection } from '@homibook/core'
 import { useAuthStore } from '@/stores/auth'
 import { ToolCallCard, SaveImageHint } from './ToolCallCard'
-import { Brain, ChevronDown, FileSpreadsheet, FileText, RefreshCw, Pencil, Sparkles } from 'lucide-react'
+import { AlertTriangle, Brain, ChevronDown, FileSpreadsheet, FileText, RefreshCw, Pencil, Sparkles } from 'lucide-react'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 import { CopyIcon } from '@/components/ui/copy-icon'
@@ -326,6 +326,21 @@ export function MessageBubble({ message, onRetry, onResend, onEditSubmit }: Prop
                   return null
               }
             })}
+
+            {/* 端内提示(流中断 / 输出截断):独立于正文,不影响复制内容 */}
+            {message.notice && (
+              <div
+                className={cn(
+                  'flex items-start gap-1.5 rounded-xl border px-3 py-2 text-xs leading-relaxed max-w-full',
+                  message.notice.kind === 'error'
+                    ? 'border-destructive/30 bg-destructive/5 text-destructive'
+                    : 'border-amber-500/30 bg-amber-500/5 text-amber-600 dark:text-amber-400',
+                )}
+              >
+                <AlertTriangle size={13} className="mt-0.5 shrink-0" />
+                <span className="break-words">{message.notice.text}</span>
+              </div>
+            )}
 
             {/* 操作按钮 —— 仅非流式时显示 */}
             {!isStreaming && (

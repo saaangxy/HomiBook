@@ -25,8 +25,10 @@ export async function runConfirmationTurn(opts: {
   decisions: ConfirmDecision[]
   enableWebSearch?: boolean
   emit: EmitSSE
+  /** 客户端连接中止信号(提前断开时透传给上游生成) */
+  signal?: AbortSignal
 }): Promise<TurnResult> {
-  const { userId, decisions, enableWebSearch, emit } = opts
+  const { userId, decisions, enableWebSearch, emit, signal } = opts
 
   // 所有 decisions 必须属于同一条消息
   const firstDecision = decisions[0]
@@ -191,5 +193,6 @@ export async function runConfirmationTurn(opts: {
     messageIds,
     initialSSEEvents,
     enableWebSearch,
+    signal,
   })
 }

@@ -1,5 +1,9 @@
 /** SSE 事件下发函数：由路由（HTTP adapter）实现，对话轮本身不认 Fastify 的 reply */
-export type EmitSSE = (event: string, data: unknown) => void
+export interface EmitSSE {
+  (event: string, data: unknown): void
+  /** 提前写响应头并启动心跳(进入确定要流式输出的阶段时调用) */
+  start?: () => void
+}
 
 export const SSE_HEADERS = {
   'Content-Type': 'text/event-stream',
@@ -9,25 +13,59 @@ export const SSE_HEADERS = {
 }
 
 /**
+ * 心跳间隔:长思考(reasoner)或长工具执行(OCR/联网/导入解析)期间定时写 SSE 注释行,
+ * 防止 nginx(proxy_read_timeout 默认 60s)/ Cloudflare / 移动网络 NAT 的空闲超时把连接掐断。
+ */
+const SSE_HEARTBEAT_MS = 15000
+
+/**
  * 把 Fastify reply 包装成 EmitSSE。
  *
- * 响应头**惰性写入**：第一次下发事件时才 writeHead(200)。
+ * 响应头**惰性写入**：第一次下发事件(或显式调用 start())时才 writeHead(200)。
  * 这样「校验失败 → reply.status(400).send(JSON)」的路径仍然走普通 JSON 响应，
  * 不会出现「已经写过 SSE 头还去 send」的冲突。
  */
 export function createSSEWriter(reply: any): EmitSSE {
   let started = false
-  return (event: string, data: unknown) => {
-    try {
-      if (!started) {
-        reply.raw.writeHead(200, SSE_HEADERS)
-        started = true
+  let heartbeat: ReturnType<typeof setInterval> | null = null
+
+  const stopHeartbeat = () => {
+    if (heartbeat) {
+      clearInterval(heartbeat)
+      heartbeat = null
+    }
+  }
+
+  const start = () => {
+    if (started) return
+    reply.raw.writeHead(200, SSE_HEADERS)
+    started = true
+    heartbeat = setInterval(() => {
+      if (reply.raw.destroyed || reply.raw.writableEnded) {
+        stopHeartbeat()
+        return
       }
+      try {
+        reply.raw.write(': ping\n\n')
+      } catch {
+        stopHeartbeat()
+      }
+    }, SSE_HEARTBEAT_MS)
+    reply.raw.on('close', stopHeartbeat)
+    reply.raw.on('finish', stopHeartbeat)
+  }
+
+  const emit = ((event: string, data: unknown) => {
+    try {
+      start()
       reply.raw.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
     } catch (e) {
       console.error(`[SSE] write error for event "${event}":`, e)
+      stopHeartbeat()
     }
-  }
+  }) as EmitSSE
+  emit.start = start
+  return emit
 }
 
 /**

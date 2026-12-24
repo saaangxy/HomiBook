@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Markdown from 'react-native-markdown-display';
-import { ArrowDown, Bot, Brain, Camera, ChevronDown, FileText, FileUp, Globe, ImagePlus, List, Pencil, Plus, RefreshCw, Send, Settings, Shirt, Sparkles, StopCircle, Trash2, X } from 'lucide-react-native';
+import { AlertTriangle, ArrowDown, Bot, Brain, Camera, ChevronDown, FileText, FileUp, Globe, ImagePlus, List, Pencil, Plus, RefreshCw, Send, Settings, Shirt, Sparkles, StopCircle, Trash2, X } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useTheme, alpha, haptics } from '@/theme';
 import { Text } from '@/components/ui/Text';
@@ -754,6 +754,19 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
               ) : (
                 <View style={{ gap: 8 }}>{item.blocks.map((b) => renderBlock(b, false, messages[messages.length - 1]?.id === item.id))}</View>
               )}
+            </View>
+          )}
+          {/* 端内提示(流中断 / 输出截断):独立于正文,不影响复制内容 */}
+          {item.notice && (
+            <View style={{
+              flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 6,
+              paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10,
+              backgroundColor: alpha(item.notice.kind === 'error' ? colors.destructive : colors.warning, 0.1),
+            }}>
+              <AlertTriangle size={13} color={item.notice.kind === 'error' ? colors.destructive : colors.warning} style={{ marginTop: 1 }} />
+              <Text style={{ flex: 1, fontSize: 11.5, lineHeight: 17, color: item.notice.kind === 'error' ? colors.destructive : colors.warning }}>
+                {item.notice.text}
+              </Text>
             </View>
           )}
           {/* 次要信息行:Token 消耗 + 重试(流式结束后才显示) */}

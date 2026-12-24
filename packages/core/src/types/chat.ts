@@ -86,6 +86,12 @@ export interface SuggestionOption {
   description?: string;
 }
 
+/** 端内提示(流中断 / 输出截断等):只在前端展示,不落库 */
+export interface MessageNotice {
+  kind: 'error' | 'warn';
+  text: string;
+}
+
 export interface Message {
   id: string;
   dbId?: string;
@@ -96,6 +102,8 @@ export interface Message {
   usage?: MessageUsage;
   /** 本轮注入的上下文(日期/记忆/技能/附件清单),展示在用户消息下方 */
   injections?: ChatInjection[];
+  /** 端内提示(流中断 / 输出截断等),渲染在助手消息内容下方 */
+  notice?: MessageNotice;
 }
 
 // ── SSE 事件(后端 /api/chat/send 流式,对齐 web 端 api/chat.ts 的 SSEEvent) ──
@@ -142,8 +150,11 @@ export interface ContextInjectedEvent {
 
 export interface FinishEvent {
   usage?: unknown;
-  assistantMessageId: string;
+  /** 助手消息 id;空回复未落库时为 null */
+  assistantMessageId: string | null;
   userMessageId: string;
+  /** 结束原因(AI SDK finishReason);length 表示达到最大输出 token 被截断 */
+  finishReason?: string;
   pendingConfirmation?: { toolCallId: string; toolName: string };
   pendingConfirmations?: { toolCallId: string; toolName: string }[];
   pendingSuggestion?: { toolCallId: string };

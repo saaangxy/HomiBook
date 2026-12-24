@@ -157,8 +157,13 @@ export async function chatRoutes(app: FastifyInstance) {
 
     const userId = (req as any).user.id as string
     const emit = createSSEWriter(reply)
+    // 客户端提前断开(切后台/切网/关页)时中止上游生成;正常结束也会触发 close,用 writableEnded 区分
+    const clientAbort = new AbortController()
+    reply.raw.on('close', () => {
+      if (!reply.raw.writableEnded) clientAbort.abort()
+    })
     try {
-      const result = await runConversationTurn({ userId, input: parsed.data, emit })
+      const result = await runConversationTurn({ userId, input: parsed.data, emit, signal: clientAbort.signal })
       if (!result.ok) return reply.status(result.status).send({ message: result.message })
     } finally {
       // 只有真的开始流式（emit 写过响应头）才收尾；校验失败的 JSON 响应交给 Fastify
@@ -375,12 +380,17 @@ export async function chatRoutes(app: FastifyInstance) {
 
     const userId = (req as any).user.id as string
     const emit = createSSEWriter(reply)
+    const clientAbort = new AbortController()
+    reply.raw.on('close', () => {
+      if (!reply.raw.writableEnded) clientAbort.abort()
+    })
     try {
       const result = await runConfirmationTurn({
         userId,
         decisions: parsed.data.decisions,
         enableWebSearch: parsed.data.enableWebSearch,
         emit,
+        signal: clientAbort.signal,
       })
       if (!result.ok) return reply.status(result.status).send({ message: result.message })
     } finally {

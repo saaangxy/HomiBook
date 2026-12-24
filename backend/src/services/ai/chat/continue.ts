@@ -25,8 +25,10 @@ export async function continueWithLLM(opts: {
   messageIds: string[]
   initialSSEEvents?: { event: string; data: any }[]
   enableWebSearch?: boolean
+  /** 客户端连接中止信号(提前断开时透传给上游生成) */
+  signal?: AbortSignal
 }): Promise<TurnResult> {
-  const { emit, sessionId, accountBookId, userId, message, messages, messageIds, initialSSEEvents, enableWebSearch } = opts
+  const { emit, sessionId, accountBookId, userId, message, messages, messageIds, initialSSEEvents, enableWebSearch, signal } = opts
   const prefs = await loadAIConfig(userId)
   const provider = message.modelProvider || ''
   const model = message.modelName || ''
@@ -83,6 +85,7 @@ export async function continueWithLLM(opts: {
     // 与 /send 同口径:开关关闭时工具仍留在 tools 里,只在执行层拒绝(保证请求前缀稳定)
     runtimeDisabledTools: enableWebSearch === false ? [...WEB_SEARCH_TOOL_NAMES] : undefined,
     initialSSEEvents,
+    clientSignal: signal,
   })
 
   return { ok: true, assistantMessageId: outcome.assistantMessageId, usage: outcome.usage ?? null }

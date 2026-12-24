@@ -43,8 +43,10 @@ export async function runConversationTurn(opts: {
   userId: string
   input: SendMessageInput
   emit: EmitSSE
+  /** 客户端连接中止信号(提前断开时透传给上游生成) */
+  signal?: AbortSignal
 }): Promise<TurnResult> {
-  const { userId, input, emit } = opts
+  const { userId, input, emit, signal } = opts
   const { sessionId: sid, accountBookId, message, attachmentIds, enableWebSearch } = input
 
   try { await assertIsMember(accountBookId, userId) } catch (e: any) {
@@ -315,6 +317,7 @@ export async function runConversationTurn(opts: {
     disabledTools: userDisabledTools,
     runtimeDisabledTools,
     forceImageSummary,
+    clientSignal: signal,
   })
 
   return { ok: true, assistantMessageId: outcome.assistantMessageId, usage: outcome.usage ?? null }

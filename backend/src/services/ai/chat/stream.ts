@@ -38,6 +38,8 @@ export interface StreamAssistantOptions {
   initialSSEEvents?: { event: string; data: any }[]
   /** 本轮带图且尚无摘要缓存:首步强制调用 save_image_content(只写文字，不产生第二次识图) */
   forceImageSummary?: boolean
+  /** 客户端连接中止信号(用户停止/切后台/切网关连接):触发后中止上游生成,避免空跑 */
+  clientSignal?: AbortSignal
 }
 
 export interface AssistantTurnOutcome {
@@ -53,13 +55,15 @@ export interface AssistantTurnOutcome {
  * 所有入口（/send、/confirm、续写）都经过这里，因此待注入图片也在这里统一消费。
  */
 export async function streamAssistantTurn(opts: StreamAssistantOptions): Promise<AssistantTurnOutcome> {
-  const { emit, sessionId, accountBookId, userId, systemPrompt, messages, parentMessageId, provider, model, apiKey, baseURL, temperature, maxTokens, maxSteps, autoConfirmCreate, disabledTools, runtimeDisabledTools, forceImageSummary } = opts
+  const { emit, sessionId, accountBookId, userId, systemPrompt, messages, parentMessageId, provider, model, apiKey, baseURL, temperature, maxTokens, maxSteps, autoConfirmCreate, disabledTools, runtimeDisabledTools, forceImageSummary, clientSignal } = opts
+
+  const sendSSE: EmitSSE = emit
+  // 已进入确定的流式输出阶段:提前写 SSE 头并启动心跳,让长时间预处理/思考期间连接保持活跃
+  sendSSE.start?.()
 
   // view_image 请求「直接看图」时,把图作为 user message 注入一次。
   // 放在这里而不是各装配路径:所有入口(/send、/confirm、续写)都会经过本函数
   await applyPendingImageInjection(sessionId, messages)
-
-  const sendSSE: EmitSSE = emit
 
   // 发送初始 SSE 事件（如已确认的工具结果）
   if (opts.initialSSEEvents) {
@@ -76,6 +80,9 @@ export async function streamAssistantTurn(opts: StreamAssistantOptions): Promise
 
   const msgState = { dbId: null as string | null }
   const writeSnapshot = async () => {
+    // 空回复(如首个 step 就报错、没有任何产出)不落库:避免刷新后留下空助手气泡;
+    // 已有 dbId(之前挂起时落过)则照常更新
+    if (!msgState.dbId && !fullText && !reasoningContent && toolCallEntries.length === 0) return
     const toolCallsJson = toolCallEntries.length > 0 ? JSON.stringify(toolCallEntries) : null
     const snapData = {
       sessionId,
@@ -276,6 +283,11 @@ export async function streamAssistantTurn(opts: StreamAssistantOptions): Promise
   }
 
   const abortController = new AbortController()
+  // 客户端断开时中止上游生成(内部 abortController 仍保留给工具挂起时主动停止下一步)
+  if (clientSignal) {
+    if (clientSignal.aborted) abortController.abort()
+    else clientSignal.addEventListener('abort', () => abortController.abort(), { once: true })
+  }
 
   try {
     const llmModel = createModel(provider as ProviderType, model, { apiKey, baseURL })
@@ -333,9 +345,12 @@ export async function streamAssistantTurn(opts: StreamAssistantOptions): Promise
         reasoningContent += deltaText
         sendSSE('reasoning-delta', { delta: deltaText })
       } else if (part.type === 'error') {
-        // AI SDK 把 API 错误作为流内 error part 发出，不会走 throw
+        // AI SDK 把 API 错误作为流内 error part 发出，不会走 throw。
+        // 先落库已生成的部分回复再收尾:否则用户已看到的半截内容会丢失,且前端拿不到 dbId 无法重试
         const errPart = part as { type: 'error'; error: unknown }
+        await saveMessageSnapshot().catch(() => {})
         sendSSE('error', { message: friendlyAIErrorMessage(errPart.error) })
+        sendSSE('finish', { assistantMessageId: msgState.dbId, userMessageId: parentMessageId })
         return { assistantMessageId: msgState.dbId, usage: null }
       }
     }
@@ -364,6 +379,10 @@ export async function streamAssistantTurn(opts: StreamAssistantOptions): Promise
     }
 
     const usage = await result.usage
+    const finishReason = await Promise.resolve(result.finishReason).catch(() => undefined)
+    if (finishReason === 'length') {
+      console.warn(`[chat] 输出达到 maxOutputTokens(${maxTokens}) 被截断 session=${sessionId}`)
+    }
     // usage 落库:含缓存命中量(cachedInputTokens / DeepSeek 的 prompt_cache_hit_tokens),
     // 是判断前缀缓存是否命中的唯一依据(以前只发给前端,无法观测)
     if (usage && msgState.dbId) {
@@ -376,7 +395,7 @@ export async function streamAssistantTurn(opts: StreamAssistantOptions): Promise
         data: { usageJson: JSON.stringify(usage) },
       }).catch(() => {})
     }
-    sendSSE('finish', { usage, assistantMessageId: msgState.dbId, userMessageId: parentMessageId })
+    sendSSE('finish', { usage, finishReason, assistantMessageId: msgState.dbId, userMessageId: parentMessageId })
     return { assistantMessageId: msgState.dbId, usage }
   } catch (err: any) {
     // AbortError 是预期行为，等待并发工具执行完成后保存状态
@@ -390,6 +409,7 @@ export async function streamAssistantTurn(opts: StreamAssistantOptions): Promise
     }
     await saveMessageSnapshot().catch(() => {})
     sendSSE('error', { message: friendlyAIErrorMessage(err) })
+    sendSSE('finish', { assistantMessageId: msgState.dbId, userMessageId: parentMessageId })
     return { assistantMessageId: msgState.dbId, usage: null }
   }
 }

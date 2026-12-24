@@ -293,16 +293,22 @@ function makeSSEHandler(ctx: SSEStreamContext, onFinish: (event: Extract<SSEEven
         break;
       }
       case 'finish':
-        updateMsg((msg) => ({ ...msg, usage: event.usage as Message['usage'] }));
+        updateMsg((msg) => ({
+          ...msg,
+          usage: event.usage as Message['usage'],
+          // 输出达到上限被截断:模型正常结束但内容不完整,需明确提示
+          ...(event.finishReason === 'length'
+            ? { notice: { kind: 'warn' as const, text: '回复达到最大输出 token 上限，已被截断。可在模型配置中调大「最大输出 token」后重试。' } }
+            : {}),
+        }));
         onFinish(event);
         break;
       case 'error':
+        // 无论是否已有部分文本都展示错误原因,避免界面静默停住无从排查
         updateMsg((msg) => ({
           ...msg,
           isStreaming: false,
-          blocks: msg.blocks.length === 0
-            ? [{ id: `block-${++ctx.blockIdCounter.value}`, type: 'text' as const, content: `错误: ${event.message}` }]
-            : msg.blocks,
+          notice: { kind: 'error' as const, text: event.message },
         }));
         clearStreaming(ctx.set, ctx.sid);
         ctx.set({ error: event.message });
@@ -346,7 +352,7 @@ function applyFinishPatch(
     const asstIdx = allMessages.findIndex((m) => m.id === assistantMsgId);
     if (asstIdx >= 0) {
       const asst = allMessages[asstIdx];
-      allMessages[asstIdx] = { ...asst, dbId: event.assistantMessageId, isStreaming: false };
+      allMessages[asstIdx] = { ...asst, dbId: event.assistantMessageId ?? undefined, isStreaming: false };
     }
     if (userTempId) {
       const userIdx = allMessages.findIndex((m) => m.id === userTempId);
