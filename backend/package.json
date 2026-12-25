@@ -50,6 +50,7 @@
     "node-cron": "^4.2.1",
     "prisma": "^7.9.1",
     "puppeteer": "^25.4.0",
+    "sherpa-onnx-node": "^2.0.4",
     "unzipper": "^0.12.5",
     "xlsx": "^0.18.5",
     "zod": "^4.4.3",

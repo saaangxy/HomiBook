@@ -63,6 +63,10 @@ export interface UserProviderConfig {
   maxTokens: number | null
   contextWindow: number | null
   multimodal: boolean
+  shared?: boolean
+  /** 当前账号是否是该配置的创建者（false 表示他人公开配置，只读） */
+  isOwner?: boolean
+  ownerName?: string
   testStatus: string // 'untested' | 'pass' | 'fail'
   lastTestedAt: string | null
   sortOrder: number

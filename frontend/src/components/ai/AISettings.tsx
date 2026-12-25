@@ -119,6 +119,7 @@ export function AIAssistantSettings() {
   const [formMaxTokens, setFormMaxTokens] = useState('')
   const [formContextWindow, setFormContextWindow] = useState('')
   const [formMultimodal, setFormMultimodal] = useState(false)
+  const [formShared, setFormShared] = useState(false)
   const [formModels, setFormModels] = useState('')
   const [formSaving, setFormSaving] = useState(false)
   const [formError, setFormError] = useState('')
@@ -210,6 +211,7 @@ export function AIAssistantSettings() {
     setFormMaxTokens('')
     setFormContextWindow('')
     setFormMultimodal(false)
+    setFormShared(false)
     setFormModels('')
     setFormModelList([])
     setFormError('')
@@ -228,6 +230,7 @@ export function AIAssistantSettings() {
     setFormMaxTokens(config.maxTokens != null ? String(config.maxTokens) : '')
     setFormContextWindow(config.contextWindow != null ? String(config.contextWindow) : '')
     setFormMultimodal(config.multimodal)
+    setFormShared(!!config.shared)
     setFormModels(config.models)
     setFormModelList([])
     setFormError('')
@@ -272,6 +275,7 @@ export function AIAssistantSettings() {
         maxTokens: formMaxTokens ? Math.min(Number(formMaxTokens), 32000) : null,
         contextWindow: formContextWindow ? Number(formContextWindow) : null,
         multimodal: formMultimodal,
+        shared: formShared,
         models: formModels,
       }
       if (editingConfig) {
@@ -391,6 +395,10 @@ export function AIAssistantSettings() {
     return providers.find((p) => p.value === providerValue)?.label || providerValue
   }
 
+  /** 配置下拉展示名：区分「公开」与「来自他人公开（只读）」 */
+  const getConfigOptionLabel = (c: UserProviderConfig) =>
+    `${c.name || getProviderLabel(c.provider)}${c.isOwner === false ? `（${c.ownerName || '他人'}公开）` : c.shared ? '（公开）' : ''}`
+
   const getProviderDefaultBaseURL = (providerValue: string) => {
     return providers.find((p) => p.value === providerValue)?.defaultBaseURL || ''
   }
@@ -442,7 +450,7 @@ export function AIAssistantSettings() {
               <SelectContent>
                 {configs.map((c) => (
                   <SelectItem key={c.id} value={c.id}>
-                    {c.name || getProviderLabel(c.provider)}
+                    {getConfigOptionLabel(c)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -469,7 +477,7 @@ export function AIAssistantSettings() {
               <SelectContent>
                 {configs.map((c) => (
                   <SelectItem key={c.id} value={c.id}>
-                    {c.name || getProviderLabel(c.provider)}
+                    {getConfigOptionLabel(c)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -496,7 +504,7 @@ export function AIAssistantSettings() {
               <SelectContent>
                 {configs.map((c) => (
                   <SelectItem key={c.id} value={c.id}>
-                    {c.name || getProviderLabel(c.provider)}
+                    {getConfigOptionLabel(c)}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -576,7 +584,9 @@ export function AIAssistantSettings() {
               </div>
             ) : (
               <div className="space-y-2">
-                {Array.isArray(configs) && configs.map((config) => (
+                {Array.isArray(configs) && configs.map((config) => {
+                  const mine = config.isOwner !== false
+                  return (
                   <div key={config.id} className="flex items-center gap-3 p-3 border rounded-lg">
                     <Circle
                       size={10}
@@ -587,8 +597,16 @@ export function AIAssistantSettings() {
                       }
                     />
                     <div className="flex-1 min-w-0">
-                      <div className="text-sm font-medium truncate">
-                        {config.name || getProviderLabel(config.provider)}
+                      <div className="text-sm font-medium truncate flex items-center gap-1.5">
+                        <span className="truncate">{config.name || getProviderLabel(config.provider)}</span>
+                        {config.shared && (
+                          <span className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold bg-primary text-primary-foreground">公开</span>
+                        )}
+                        {!mine && (
+                          <span className="shrink-0 rounded px-1.5 py-0.5 text-[10px] bg-muted text-muted-foreground">
+                            来自 {config.ownerName || '他人'} · 只读
+                          </span>
+                        )}
                       </div>
                       <div className="text-xs text-muted-foreground truncate">
                         {getProviderLabel(config.provider)}
@@ -601,17 +619,21 @@ export function AIAssistantSettings() {
                     <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" disabled={testingId === config.id} onClick={() => handleTestFromList(config)} title="测试连接">
                       {testingId === config.id ? <Spinner /> : <Zap size={14} />}
                     </Button>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => openEditDialog(config)}>
-                      <Pencil size={14} />
-                    </Button>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => handleCopyConfig(config.id)}>
-                      <Copy size={14} />
-                    </Button>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => handleDeleteConfig(config.id)}>
-                      <Trash2 size={14} />
-                    </Button>
+                    {mine && (
+                      <>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => openEditDialog(config)}>
+                          <Pencil size={14} />
+                        </Button>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => handleCopyConfig(config.id)}>
+                          <Copy size={14} />
+                        </Button>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => handleDeleteConfig(config.id)}>
+                          <Trash2 size={14} />
+                        </Button>
+                      </>
+                    )}
                   </div>
-                ))}
+                );})}
               </div>
             )}
           </AccordionContent>
@@ -886,6 +908,16 @@ export function AIAssistantSettings() {
                 </div>
               </div>
               <Switch checked={formMultimodal} onCheckedChange={setFormMultimodal} />
+            </div>
+            {/* 公开给他人使用 */}
+            <div className="flex items-center gap-3 p-2 border rounded-lg">
+              <div className="flex-1 min-w-0">
+                <div className="text-sm font-medium">公开给他人使用</div>
+                <div className="text-xs text-muted-foreground">
+                  开启后其他账号可在模型选择里直接选用这份配置（API Key 不回传、不能修改）
+                </div>
+              </div>
+              <Switch checked={formShared} onCheckedChange={setFormShared} />
             </div>
           </div>
           <DialogFooter>

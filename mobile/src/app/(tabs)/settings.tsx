@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, View } from 'react-native';
 import Constants from 'expo-constants';
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { Bot, ChevronDown, ChevronRight, CircleUserRound, ExternalLink, LogOut, MessageSquareText, Palette, RefreshCw, Server, ServerCog, Smartphone, User } from 'lucide-react-native';
+import { Bot, ChevronDown, ChevronRight, CircleUserRound, ExternalLink, LogOut, MessageSquareText, Mic, Palette, RefreshCw, Server, ServerCog, Smartphone, User } from 'lucide-react-native';
 import { useTheme, alpha, haptics } from '@/theme';
 import { useAuth } from '@/stores/auth';
 import { Screen } from '@/components/Screen';
@@ -153,6 +153,22 @@ export default function SettingsScreen() {
               </Card>
             </View>
           </View>
+        </FadeInView>
+
+        {/* ══ 语音记账（识别方式：云供应商 / 服务器 ASR / App 本地 ASR） ══ */}
+        <FadeInView index={2}>
+          <Card style={{ padding: 16, marginBottom: 12 }} onPress={() => { haptics.tap(); router.push('/voice-settings'); }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+              <View style={{ width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.primary, 0.14) }}>
+                <Mic size={18} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 15, fontWeight: '600' }}>语音记账</Text>
+                <Text variant="muted" style={{ fontSize: 11.5 }} numberOfLines={1}>说话记账 · 云 / 服务器 / 本地模型</Text>
+              </View>
+              <ChevronRight size={17} color={colors.mutedForeground} />
+            </View>
+          </Card>
         </FadeInView>
 
         {/* ══ AI 助手(所有用户可见:每人独立配置自己的模型/Key 与启用开关;服务端级项仅管理员可见) ══ */}

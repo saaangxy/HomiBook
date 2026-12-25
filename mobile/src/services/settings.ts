@@ -132,6 +132,9 @@ export interface UserProviderConfig {
   maxTokens: number | null;
   contextWindow: number | null;
   multimodal: boolean;
+  shared?: boolean;
+  isOwner?: boolean;
+  ownerName?: string;
   testStatus: string;
 }
 

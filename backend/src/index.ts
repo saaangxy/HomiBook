@@ -20,6 +20,7 @@ import { aiConfigRoutes } from './routes/ai-config.js'
 import { live2dRoutes } from './routes/live2d.js'
 import { petxRoutes } from './routes/petx.js'
 import { mcpRoutes } from './routes/mcp.js'
+import { voiceRoutes } from './routes/voice.js'
 import { seedDefaults } from './seed.js'
 import { startScheduler } from './services/scheduler.js'
 import { APP_VERSION } from './version.js'
@@ -67,6 +68,8 @@ async function main() {
   app.register(petxRoutes, { prefix: '/api/petx' })
   // MCP 服务（Streamable HTTP），供外部 AI 客户端接入
   app.register(mcpRoutes, { prefix: '/api/mcp' })
+  // 语音记账：云 ASR 配置、服务器/本地离线模型管理、语音转写（cloud/server）
+  app.register(voiceRoutes, { prefix: '/api/voice' })
 
   // 启动固定收支调度器
   startScheduler()

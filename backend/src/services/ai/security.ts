@@ -151,13 +151,24 @@ export async function assertIsMember(bookId: string, userId: string): Promise<vo
 }
 
 /**
- * 按归属读取用户的供应商配置。
+ * 读取用户可用的供应商配置：自己的，或他人标记为「公开给他人使用」的。
  *
- * 必须走这个入口:直接 `findUnique({ where: { id } })` 只按主键取,会取到他人配置 ——
+ * 必须走这个入口:直接 `findUnique({ where: { id } })` 只按主键取,会取到他人未公开的配置 ——
  * AI 配置里的 simpleProviderConfigId 等字段来自客户端,一旦指向他人配置,
  * 后续模型调用就会用别人的 apiKey 发请求(越权)。
  */
 export async function loadUserProviderConfig(userId: string, configId: string | null | undefined) {
   if (!configId) return null
-  return prisma.userProviderConfig.findFirst({ where: { id: configId, userId } })
+  return prisma.userProviderConfig.findFirst({
+    where: { id: configId, OR: [{ userId }, { shared: true }] },
+  })
+}
+
+/** 当前用户可用的全部供应商配置：自己的在前，其余为公开配置 */
+export async function loadAccessibleProviderConfigs(userId: string) {
+  const configs = await prisma.userProviderConfig.findMany({
+    where: { OR: [{ userId }, { shared: true }] },
+    orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+  })
+  return configs.sort((a, b) => Number(b.userId === userId) - Number(a.userId === userId))
 }

@@ -76,6 +76,7 @@ export const createProviderConfigSchema = z.object({
   maxTokens: z.number().min(1).max(1000000).nullable().optional().describe('默认最大token'),
   contextWindow: z.number().int().min(1024).max(10000000).nullable().optional().describe('模型上下文窗口大小（token）'),
   multimodal: z.boolean().optional().describe('是否为多模态模型：聊天图片直接发送给该模型，不调用 OCR 工具'),
+  shared: z.boolean().optional().describe('公开给他人使用（其他账号可选用，API Key 不回传）'),
 })
 
 export const updateProviderConfigSchema = z.object({
@@ -88,4 +89,5 @@ export const updateProviderConfigSchema = z.object({
   maxTokens: z.number().min(1).max(1000000).nullable().optional().describe('默认最大token'),
   contextWindow: z.number().int().min(1024).max(10000000).nullable().optional().describe('模型上下文窗口大小（token）'),
   multimodal: z.boolean().optional().describe('是否为多模态模型：聊天图片直接发送给该模型，不调用 OCR 工具'),
+  shared: z.boolean().optional().describe('公开给他人使用（其他账号可选用，API Key 不回传）'),
 })

@@ -80,7 +80,7 @@ export function AIAssistantSettings() {
   // 模型配置编辑弹窗
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<UserProviderConfig | null>(null);
-  const [form, setForm] = useState({ provider: 'deepseek', name: '', apiKey: '', baseURL: '', models: '', temperature: '', maxTokens: '', contextWindow: '', multimodal: false });
+  const [form, setForm] = useState({ provider: 'deepseek', name: '', apiKey: '', baseURL: '', models: '', temperature: '', maxTokens: '', contextWindow: '', multimodal: false, shared: false });
   const [formError, setFormError] = useState('');
   const [formSaving, setFormSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -206,7 +206,7 @@ export function AIAssistantSettings() {
   // ── 模型配置 CRUD ──
   const openAdd = () => {
     setEditing(null);
-    setForm({ provider: 'deepseek', name: '', apiKey: '', baseURL: defaultBaseURL('deepseek'), models: '', temperature: '', maxTokens: '', contextWindow: '', multimodal: false });
+    setForm({ provider: 'deepseek', name: '', apiKey: '', baseURL: defaultBaseURL('deepseek'), models: '', temperature: '', maxTokens: '', contextWindow: '', multimodal: false, shared: false });
     setFormError('');
     setTestMsg(null);
     setFormOpen(true);
@@ -224,6 +224,7 @@ export function AIAssistantSettings() {
       maxTokens: c.maxTokens != null ? String(c.maxTokens) : '',
       contextWindow: c.contextWindow != null ? String(c.contextWindow) : '',
       multimodal: c.multimodal,
+      shared: !!c.shared,
     });
     setFormError('');
     setTestMsg(null);
@@ -244,6 +245,7 @@ export function AIAssistantSettings() {
         maxTokens: form.maxTokens ? Math.min(Number(form.maxTokens), 32000) : null,
         contextWindow: form.contextWindow ? Number(form.contextWindow) : null,
         multimodal: form.multimodal,
+        shared: form.shared,
         models: form.models,
       };
       if (editing) {
@@ -329,7 +331,10 @@ export function AIAssistantSettings() {
     return <Text variant="muted" style={{ fontSize: 12.5, textAlign: 'center', paddingVertical: 16 }}>加载中...</Text>;
   }
 
-  const slotOptions = configs.map((c) => ({ value: c.id, label: c.name || providerLabel(c.provider) }));
+  const slotOptions = configs.map((c) => ({
+    value: c.id,
+    label: `${c.name || providerLabel(c.provider)}${c.isOwner === false ? `（${c.ownerName || '他人'}公开）` : c.shared ? '（公开）' : ''}`,
+  }));
   const noneOption = [{ value: '__none__', label: '未选择' }];
 
   return (
@@ -380,7 +385,7 @@ export function AIAssistantSettings() {
 
       {/* 模型配置列表 */}
       <View style={{ gap: 10 }}>
-        <FieldRow label={`模型配置 (${configs.length})`} desc="管理 AI 供应商的连接信息">
+        <FieldRow label={`模型配置 (${configs.length})`} desc="管理 AI 供应商的连接信息；可公开给他人使用（API Key 不回传）">
           <Pressable onPress={openAdd} style={{ flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, backgroundColor: colors.primary }}>
             <Plus size={13} color={colors.primaryForeground} />
             <Text style={{ fontSize: 12, color: colors.primaryForeground, fontWeight: '600' }}>新增</Text>
@@ -390,11 +395,25 @@ export function AIAssistantSettings() {
           <Text variant="muted" style={{ fontSize: 12.5, textAlign: 'center', paddingVertical: 12, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border, borderRadius: 12 }}>暂无模型配置,点击「新增」添加</Text>
         ) : (
           <View style={{ gap: 8 }}>
-            {configs.map((c) => (
+            {configs.map((c) => {
+              const mine = c.isOwner !== false;
+              return (
               <View key={c.id} style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: colors.border, borderRadius: 12, padding: 12 }}>
                 <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: testStatusColor(colors, c.testStatus) }} />
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={{ fontSize: 13, fontWeight: '600' }} numberOfLines={1}>{c.name || providerLabel(c.provider)}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Text style={{ fontSize: 13, fontWeight: '600', flexShrink: 1 }} numberOfLines={1}>{c.name || providerLabel(c.provider)}</Text>
+                    {c.shared && (
+                      <View style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, backgroundColor: colors.primary }}>
+                        <Text style={{ fontSize: 9.5, color: colors.primaryForeground, fontWeight: '600' }}>公开</Text>
+                      </View>
+                    )}
+                    {!mine && (
+                      <View style={{ paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6, backgroundColor: colors.muted }}>
+                        <Text style={{ fontSize: 9.5, color: colors.mutedForeground }}>来自 {c.ownerName || '他人'} · 只读</Text>
+                      </View>
+                    )}
+                  </View>
                   <Text variant="muted" style={{ fontSize: 11 }} numberOfLines={1}>
                     {providerLabel(c.provider)}{c.baseURL ? ` · ${c.baseURL}` : ''}{c.apiKey ? ' · Key 已配置' : ''}{c.multimodal ? ' · 多模态' : ''}
                   </Text>
@@ -402,17 +421,21 @@ export function AIAssistantSettings() {
                 <Pressable hitSlop={6} disabled={testingId === c.id} onPress={() => testFromList(c)} style={{ width: 30, height: 30, alignItems: 'center', justifyContent: 'center' }}>
                   {testingId === c.id ? <ActivityIndicator size="small" color={colors.primary} /> : <Zap size={14} color={colors.primary} />}
                 </Pressable>
-                <Pressable hitSlop={6} onPress={() => openEdit(c)} style={{ width: 30, height: 30, alignItems: 'center', justifyContent: 'center' }}>
-                  <Pencil size={14} color={colors.mutedForeground} />
-                </Pressable>
-                <Pressable hitSlop={6} onPress={() => copyConfig(c.id)} style={{ width: 30, height: 30, alignItems: 'center', justifyContent: 'center' }}>
-                  <Plus size={14} color={colors.mutedForeground} />
-                </Pressable>
-                <Pressable hitSlop={6} onPress={() => confirmDeleteConfig(c)} style={{ width: 30, height: 30, alignItems: 'center', justifyContent: 'center' }}>
-                  <Trash2 size={14} color={colors.expense} />
-                </Pressable>
+                {mine && (
+                  <>
+                    <Pressable hitSlop={6} onPress={() => openEdit(c)} style={{ width: 30, height: 30, alignItems: 'center', justifyContent: 'center' }}>
+                      <Pencil size={14} color={colors.mutedForeground} />
+                    </Pressable>
+                    <Pressable hitSlop={6} onPress={() => copyConfig(c.id)} style={{ width: 30, height: 30, alignItems: 'center', justifyContent: 'center' }}>
+                      <Plus size={14} color={colors.mutedForeground} />
+                    </Pressable>
+                    <Pressable hitSlop={6} onPress={() => confirmDeleteConfig(c)} style={{ width: 30, height: 30, alignItems: 'center', justifyContent: 'center' }}>
+                      <Trash2 size={14} color={colors.expense} />
+                    </Pressable>
+                  </>
+                )}
               </View>
-            ))}
+            );})}
           </View>
         )}
       </View>
@@ -573,6 +596,19 @@ export function AIAssistantSettings() {
                   style={{ width: 40, height: 22, borderRadius: 11, backgroundColor: form.multimodal ? colors.primary : colors.muted, justifyContent: 'center', paddingHorizontal: 2 }}
                 >
                   <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: '#fff', alignSelf: form.multimodal ? 'flex-end' : 'flex-start' }} />
+                </Pressable>
+              </View>
+              {/* 公开给他人使用开关 */}
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 10 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 12.5, fontWeight: '500' }}>公开给他人使用</Text>
+                  <Text variant="muted" style={{ fontSize: 11 }}>开启后其他账号可在模型选择里直接选用这份配置（API Key 不回传、不能修改）</Text>
+                </View>
+                <Pressable
+                  onPress={() => setForm((f) => ({ ...f, shared: !f.shared }))}
+                  style={{ width: 40, height: 22, borderRadius: 11, backgroundColor: form.shared ? colors.primary : colors.muted, justifyContent: 'center', paddingHorizontal: 2 }}
+                >
+                  <View style={{ width: 18, height: 18, borderRadius: 9, backgroundColor: '#fff', alignSelf: form.shared ? 'flex-end' : 'flex-start' }} />
                 </Pressable>
               </View>
               <View style={{ flexDirection: 'row', gap: 10 }}>

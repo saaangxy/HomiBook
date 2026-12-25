@@ -28,6 +28,18 @@ interface RouteDoc {
 const PID_PARAMS = z.object({ id: z.string().describe('配置ID') })
 const PROVIDER_PARAMS = z.object({ provider: z.string().describe('供应商类型') })
 
+/** 供应商配置对外视图：apiKey 永不回传明文，仅告知是否已配置；附带归属信息供共享展示 */
+function publicProviderConfig(c: any, userId: string) {
+  const owner = c.user ?? null
+  const { user: _user, apiKey, ...rest } = c
+  return {
+    ...rest,
+    apiKey: apiKey ? '****' : '',
+    isOwner: c.userId === userId,
+    ownerName: owner ? (owner.nickname || owner.username) : '',
+  }
+}
+
 const ROUTE_DOC: Record<string, RouteDoc> = {
   'GET /provider-configs': {
     summary: '获取供应商配置列表',
@@ -130,17 +142,16 @@ export async function aiConfigRoutes(app: FastifyInstance) {
   app.addHook('onRequest', authenticate)
 
   // === 供应商配置 CRUD ===
-  // 列表
+  // 列表：自己的 + 他人公开的（公开配置只读使用，API Key 永不回传）
   app.get('/provider-configs', async (req) => {
     const userId = (req as any).user.id as string
     const configs = await prisma.userProviderConfig.findMany({
-      where: { userId },
-      orderBy: { sortOrder: 'asc' },
+      where: { OR: [{ userId }, { shared: true }] },
+      include: { user: { select: { id: true, nickname: true, username: true } } },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
     })
-    return configs.map((c) => ({
-      ...c,
-      apiKey: c.apiKey ? '****' : '',
-    }))
+    const mapped = configs.map((c) => publicProviderConfig(c, userId))
+    return mapped.sort((a, b) => Number(b.isOwner) - Number(a.isOwner))
   })
 
   // 创建
@@ -149,12 +160,14 @@ export async function aiConfigRoutes(app: FastifyInstance) {
     if (!parsed.success) return reply.status(400).send({ message: parsed.error.issues[0].message })
 
     const userId = (req as any).user.id as string
-    return prisma.userProviderConfig.create({
+    const created = await prisma.userProviderConfig.create({
       data: { userId, ...parsed.data, name: parsed.data.name || parsed.data.provider },
+      include: { user: { select: { id: true, nickname: true, username: true } } },
     })
+    return publicProviderConfig(created, userId)
   })
 
-  // 更新
+  // 更新（仅创建者可改；公开配置其他人只读）
   app.put('/provider-configs/:id', async (req, reply) => {
     const parsed = updateProviderConfigSchema.safeParse(req.body)
     if (!parsed.success) return reply.status(400).send({ message: parsed.error.issues[0].message })
@@ -168,10 +181,15 @@ export async function aiConfigRoutes(app: FastifyInstance) {
     const updateData = { ...parsed.data }
     if (!updateData.apiKey) delete updateData.apiKey
 
-    return await prisma.userProviderConfig.update({where: {id}, data: updateData})
+    const updated = await prisma.userProviderConfig.update({
+      where: { id },
+      data: updateData,
+      include: { user: { select: { id: true, nickname: true, username: true } } },
+    })
+    return publicProviderConfig(updated, userId)
   })
 
-  // 删除
+  // 删除（仅创建者）。同时清理所有账号（含使用该公开配置的他人）AI 配置里的悬空引用
   app.delete('/provider-configs/:id', async (req, reply) => {
     const userId = (req as any).user.id as string
     const { id } = req.params as { id: string }
@@ -181,22 +199,29 @@ export async function aiConfigRoutes(app: FastifyInstance) {
 
     await prisma.userProviderConfig.delete({ where: { id } })
 
-    // 同步清理 AI 配置里对它的引用:否则会留下悬空 ID(保存 AI 配置时会因 ID 校验被拒)
-    const prefs = await prisma.userAIConfig.findUnique({ where: { userId } })
-    if (prefs) {
+    const refs = await prisma.userAIConfig.findMany({
+      where: {
+        OR: [
+          { simpleProviderConfigId: id },
+          { complexProviderConfigId: id },
+          { visionProviderConfigId: id },
+        ],
+      },
+    })
+    for (const prefs of refs) {
       const patch: { simpleProviderConfigId?: null; complexProviderConfigId?: null; visionProviderConfigId?: null } = {}
       if (prefs.simpleProviderConfigId === id) patch.simpleProviderConfigId = null
       if (prefs.complexProviderConfigId === id) patch.complexProviderConfigId = null
       if (prefs.visionProviderConfigId === id) patch.visionProviderConfigId = null
       if (Object.keys(patch).length > 0) {
-        await prisma.userAIConfig.update({ where: { userId }, data: patch })
+        await prisma.userAIConfig.update({ where: { userId: prefs.userId }, data: patch })
       }
     }
 
     return { success: true }
   })
 
-  // 复制
+  // 复制（仅创建者可复制自己的配置；副本不继承公开标记）
   app.post('/provider-configs/:id/copy', async (req, reply) => {
     const userId = (req as any).user.id as string
     const { id } = req.params as { id: string }
@@ -204,7 +229,7 @@ export async function aiConfigRoutes(app: FastifyInstance) {
     const existing = await prisma.userProviderConfig.findUnique({ where: { id } })
     if (!existing || existing.userId !== userId) return reply.status(404).send({ message: '配置不存在' })
 
-    return await prisma.userProviderConfig.create({
+    const created = await prisma.userProviderConfig.create({
       data: {
         userId,
         name: `${existing.name} (副本)`,
@@ -214,9 +239,14 @@ export async function aiConfigRoutes(app: FastifyInstance) {
         models: existing.models,
         temperature: existing.temperature,
         maxTokens: existing.maxTokens,
+        contextWindow: existing.contextWindow,
+        multimodal: existing.multimodal,
+        shared: false,
         sortOrder: existing.sortOrder + 1,
       },
+      include: { user: { select: { id: true, nickname: true, username: true } } },
     })
+    return publicProviderConfig(created, userId)
   })
 
   // 获取助手配置
@@ -232,17 +262,17 @@ export async function aiConfigRoutes(app: FastifyInstance) {
 
     const userId = (req as any).user.id as string
 
-    // 校验引用的供应商配置确实属于当前用户:这些 ID 直接来自客户端,
-    // 不校验就能指向他人配置,后续模型调用会用别人的 apiKey(越权)
+    // 校验引用的供应商配置当前用户可用（自己的或他人公开的）:这些 ID 直接来自客户端,
+    // 不校验就能指向他人未公开的配置,后续模型调用会用别人的 apiKey(越权)
     const referencedIds = [parsed.data.simpleProviderConfigId, parsed.data.complexProviderConfigId, parsed.data.visionProviderConfigId]
       .filter((id): id is string => !!id)
     if (referencedIds.length > 0) {
-      const owned = await prisma.userProviderConfig.findMany({
-        where: { id: { in: referencedIds }, userId },
+      const usable = await prisma.userProviderConfig.findMany({
+        where: { id: { in: referencedIds }, OR: [{ userId }, { shared: true }] },
         select: { id: true },
       })
-      const ownedIds = new Set(owned.map((c) => c.id))
-      if (referencedIds.some((id) => !ownedIds.has(id))) {
+      const usableIds = new Set(usable.map((c) => c.id))
+      if (referencedIds.some((id) => !usableIds.has(id))) {
         return reply.status(400).send({ message: '选择的供应商配置不存在或无权使用,请重新选择模型' })
       }
     }
@@ -341,11 +371,11 @@ export async function aiConfigRoutes(app: FastifyInstance) {
 
     const userId = (req as any).user.id as string
 
-    // 获取 API Key：优先前端直传，其次从已保存的 UserProviderConfig 读取
+    // 获取 API Key：优先前端直传，其次从已保存的 UserProviderConfig 读取（可使用他人公开的配置）
     let apiKey = directApiKey || ''
     let savedBaseURL = ''
     if (!apiKey && configId) {
-      const saved = await prisma.userProviderConfig.findFirst({ where: { id: configId, userId } })
+      const saved = await loadUserProviderConfig(userId, configId)
       if (saved) {
         apiKey = saved.apiKey
         savedBaseURL = saved.baseURL
@@ -413,8 +443,9 @@ export async function aiConfigRoutes(app: FastifyInstance) {
 
     const userId = (req as any).user.id as string
 
-    // configId 归属校验:否则可用他人配置 ID 触发写回(testStatus / lastTestedAt,下方 finishTest)
-    if (configId && !(await loadUserProviderConfig(userId, configId))) {
+    // configId 归属校验:否则可用他人未公开配置 ID 借道调用或触发写回(testStatus / lastTestedAt)
+    const savedConfig = configId ? await loadUserProviderConfig(userId, configId) : null
+    if (configId && !savedConfig) {
       return reply.status(404).send({ message: '配置不存在' })
     }
 
@@ -422,13 +453,10 @@ export async function aiConfigRoutes(app: FastifyInstance) {
     let key = apiKey || ''
     let savedBaseURL = ''
     let savedModel = ''
-    if (!key && configId) {
-      const saved = await prisma.userProviderConfig.findFirst({ where: { id: configId, userId } })
-      if (saved) {
-        key = saved.apiKey
-        savedBaseURL = saved.baseURL
-        savedModel = saved.models
-      }
+    if (!key && savedConfig) {
+      key = savedConfig.apiKey
+      savedBaseURL = savedConfig.baseURL
+      savedModel = savedConfig.models
     }
 
     const url = baseURL || savedBaseURL || DEFAULT_BASE_URLS[provider as keyof typeof DEFAULT_BASE_URLS] || ''
@@ -436,9 +464,9 @@ export async function aiConfigRoutes(app: FastifyInstance) {
 
     const providerConfig = ALL_PROVIDERS.find((p) => p.value === provider)!
 
-    // 测试结果持久化：有 configId 时写回 testStatus
+    // 测试结果持久化：仅自己的配置才写回 testStatus（公开配置他人只读，不写回）
     const finishTest = async (result: { success: boolean; message: string; models?: string[] }) => {
-      if (configId) {
+      if (configId && savedConfig && savedConfig.userId === userId) {
         await prisma.userProviderConfig.update({
           where: { id: configId },
           data: { testStatus: result.success ? 'pass' : 'fail', lastTestedAt: new Date() },

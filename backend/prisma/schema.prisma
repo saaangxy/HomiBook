@@ -35,6 +35,7 @@ model User {
   auditLogs            AgentAuditLog[]
   aiConfig         UserAIConfig?
   providerConfigs      UserProviderConfig[]
+  voiceAsrConfigs      VoiceAsrConfig[]
 }
 
 // 账本
@@ -502,8 +503,26 @@ model UserProviderConfig {
   lastTestedAt DateTime?
   sortOrder   Int      @default(0)
   multimodal  Boolean  @default(false) // 多模态模型：聊天图片直接发送给该模型，不调用 OCR 工具
+  shared      Boolean  @default(false) // 公开给他人使用（其他账号可直接选用，API Key 不回传）
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+
+  @@index([userId])
+}
+
+// 用户云语音识别(ASR)配置：OpenAI 兼容 /audio/transcriptions，可公开给他人使用
+model VoiceAsrConfig {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String   @default("")
+  baseURL   String   @default("")
+  apiKey    String   @default("")
+  model     String   @default("")
+  shared    Boolean  @default(false)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([userId])
 }

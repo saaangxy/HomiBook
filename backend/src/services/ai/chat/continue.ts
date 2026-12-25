@@ -1,4 +1,4 @@
-import {prisma} from '../../../app.js'
+import {loadAccessibleProviderConfigs} from '../security.js'
 import {createModel, type ProviderType} from '../providers.js'
 import {ALL_TOOLS, ALWAYS_ENABLED_TOOL_NAMES} from '../tools/index.js'
 import {resolveToolAvailability, WEB_SEARCH_TOOL_NAMES} from '../runtime/availability.js'
@@ -37,8 +37,11 @@ export async function continueWithLLM(opts: {
     return { ok: false, status: 500, message: '无法确定模型配置，请重新发送消息' }
   }
 
-  const providerConfigs = await prisma.userProviderConfig.findMany({ where: { userId } })
-  const activeConfig = providerConfigs.find(c => c.provider === provider)
+  // 自己的配置在前，其次他人公开配置；优先精确匹配「供应商 + 模型」避免多配置同供应商时取错 Key
+  const providerConfigs = await loadAccessibleProviderConfigs(userId)
+  const activeConfig = providerConfigs.find(
+    (c) => c.provider === provider && c.models.split(',').map((m) => m.trim()).filter(Boolean).includes(model),
+  ) ?? providerConfigs.find((c) => c.provider === provider)
   const apiKey = activeConfig?.apiKey || ''
   const baseURL = activeConfig?.baseURL || (await loadBaseURL(provider))
 

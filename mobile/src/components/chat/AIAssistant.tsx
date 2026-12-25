@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildImportMessage, parseImportMessage, IMPORT_AI_SOURCES, IMPORT_SOURCE_LABELS, isAwaitingUserAction } from '@homibook/core';
-import { BackHandler, FlatList, Image, NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, SectionList, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, BackHandler, FlatList, Image, NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, SectionList, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Markdown from 'react-native-markdown-display';
-import { AlertTriangle, ArrowDown, Bot, Camera, Check, ChevronDown, Copy, FileText, FileUp, Globe, ImagePlus, List, MoreHorizontal, Pencil, Plus, RefreshCw, Send, Settings, Shirt, Sparkles, StopCircle, Trash2, X } from 'lucide-react-native';
+import { AlertTriangle, ArrowDown, Bot, Camera, Check, ChevronDown, Copy, FileText, FileUp, Globe, ImagePlus, List, Mic, MoreHorizontal, Pencil, Plus, RefreshCw, Send, Settings, Shirt, Sparkles, StopCircle, Trash2, X } from 'lucide-react-native';
 import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { useTheme, alpha, haptics } from '@/theme';
@@ -23,6 +23,7 @@ import { isBillFile, uploadImportFile } from '@/services/import';
 import { DownloadModeSheet } from '@/components/chrome/DownloadModeSheet';
 import { downloadAttachment, resolveRemoteUrl, type DownloadMode } from '@/services/http';
 import { useAssistantProfile } from '@/hooks/useAssistantProfile';
+import { useVoiceInput } from '@/hooks/useVoiceInput';
 import { useLive2DAvatar } from '@/hooks/useLive2DAvatar';
 import { PetAvatar } from './PetAvatar';
 import type { Message, MessageBlock, ChatInjection } from '@homibook/core';
@@ -90,6 +91,13 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
   /** 编辑态:非 null 表示正在编辑这条用户消息(复用下方输入框,发送后重新发送并移除该消息及之后的全部消息) */
   const [editingMsg, setEditingMsg] = useState<Message | null>(null);
   const inputRef = useRef<TextInput>(null);
+  // 语音记账：录音转写后填入输入框（可编辑），用户确认发送后走现有自然语言记账链路
+  const voice = useVoiceInput({
+    onText: (text) => {
+      setInput((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text));
+      requestAnimationFrame(() => inputRef.current?.focus());
+    },
+  });
   const [pendingImages, setPendingImages] = useState<{ id: string; uri: string; fullUrl: string; originalFilename: string }[]>([]);
   const [sessionListOpen, setSessionListOpen] = useState(false);
   /** 顶部「更多」菜单(形象设置 / 助手设置) */
@@ -1106,6 +1114,24 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
           </View>
         )}
         <View style={{ borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.elevated, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 7 }}>
+          {/* 语音录制/识别状态提示 */}
+          {voice.status === 'recording' && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingBottom: 6 }}>
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.expense }} />
+              <Text style={{ flex: 1, fontSize: 12, color: colors.expense }}>
+                正在录音 {String(Math.floor(voice.elapsed / 60))}:{String(voice.elapsed % 60).padStart(2, '0')} · 说完再点麦克风
+              </Text>
+              <Pressable hitSlop={8} onPress={voice.cancel} style={composerBtn}>
+                <Text style={{ fontSize: 12, color: colors.mutedForeground }}>取消</Text>
+              </Pressable>
+            </View>
+          )}
+          {voice.status === 'transcribing' && (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingBottom: 6 }}>
+              <ActivityIndicator size="small" color={colors.primary} />
+              <Text style={{ flex: 1, fontSize: 12, color: colors.mutedForeground }}>正在识别语音…</Text>
+            </View>
+          )}
           <TextInput
             ref={inputRef}
             value={input}
@@ -1140,6 +1166,24 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
               <Text style={{ fontSize: 11.5, color: webSearchEnabled ? colors.primary : colors.mutedForeground, fontWeight: webSearchEnabled ? '600' : '400' }}>联网</Text>
             </Pressable>
             <View style={{ flex: 1 }} />
+            {!isStreaming && (
+              <Pressable
+                hitSlop={8}
+                onPress={() => {
+                  if (voice.status === 'idle') inputRef.current?.blur();
+                  voice.toggle();
+                }}
+                disabled={voice.status === 'transcribing'}
+                accessibilityLabel="语音记账"
+                style={[composerBtn, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}
+              >
+                {voice.status === 'transcribing' ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
+                ) : (
+                  <Mic size={18} color={voice.status === 'recording' ? colors.expense : colors.foreground} />
+                )}
+              </Pressable>
+            )}
             {isStreaming ? (
               // 停止按钮:与 web 一致 —— 透明底 + 红描边/文字 + 内发光呼吸 + 图标脉冲
               <Pressable
