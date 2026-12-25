@@ -158,7 +158,7 @@ export function DictionaryManagement() {
 
   return (
     <>
-      <AccordionItem value="dictionary" className="border rounded-xl px-5">
+      <AccordionItem value="dictionary" id="settings-section-dictionary" className="border rounded-xl px-5">
         <AccordionTrigger className="text-base font-semibold hover:no-underline">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -22,6 +22,9 @@ import { BookSwitcher } from '../components/BookSwitcher'
 import { UserMenu } from '../components/UserMenuSheet'
 import { BottomNav } from '../components/BottomNav'
 import { AssistantDock } from '../components/ai/AssistantDock'
+import { OnboardingGuide, ONBOARDING_STEPS } from '../components/OnboardingGuide'
+import { authApi } from '../api/auth'
+import { toast } from 'sonner'
 import {
   Book,
   LayoutDashboard,
@@ -35,6 +38,9 @@ import {
   Target,
   Repeat,
   ShieldCheck,
+  Compass,
+  ChevronRight,
+  X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -175,14 +181,42 @@ function SidebarUserFooter() {
 }
 
 export function MainLayout() {
-  const { logout } = useAuthStore()
+  const { user, logout, updateUser } = useAuthStore()
   const navigate = useNavigate()
   const location = useLocation()
   const { fetchBooks } = useBookStore()
+  const isAdmin = user?.role === 'ADMIN'
+  /** 管理员首次登录且未完成/跳过引导时展示配置引导 */
+  const onboardingPending = isAdmin && user?.onboardingCompleted !== true
+  const [guideOpen, setGuideOpen] = useState(onboardingPending)
+  /** 引导当前步骤下标（同步自引导组件，用于收起后的提醒 tips） */
+  const [guideStep, setGuideStep] = useState(0)
+  /** 用户临时关闭提醒 tips（本次会话内不再提示，顶部入口按钮仍保留） */
+  const [tipsDismissed, setTipsDismissed] = useState(false)
+  const showGuideTips = onboardingPending && !guideOpen && !tipsDismissed
+  const currentGuideStep = ONBOARDING_STEPS[guideStep] ?? ONBOARDING_STEPS[0]
+
+  const openGuide = () => {
+    setTipsDismissed(false)
+    setGuideOpen(true)
+  }
 
   useEffect(() => {
     fetchBooks()
   }, [fetchBooks])
+
+  const finishOnboarding = async () => {
+    setGuideOpen(false)
+    if (!user) return
+    // 先本地标记，避免引导再次弹出；服务端失败下次登录仍会展示
+    updateUser({ ...user, onboardingCompleted: true })
+    try {
+      const updated = await authApi.completeOnboarding()
+      updateUser({ ...user, ...updated })
+    } catch {
+      toast.error('保存引导状态失败，下次登录会再次展示')
+    }
+  }
 
   const handleLogout = () => {
     // 清掉与账号绑定的缓存(账本列表是 persist 的、聊天是内存的)，否则会串到下一个账号
@@ -229,7 +263,7 @@ export function MainLayout() {
       </Sidebar>
 
       {/* 主区域 */}
-      <main className="flex-1 flex flex-col overflow-hidden">
+      <main className="relative flex-1 flex flex-col overflow-hidden">
         {/* 顶部栏 */}
         <header className="flex items-center justify-between px-4 md:px-8 py-3 md:py-4 border-b border-border h-16 min-h-16 bg-background">
           <div className="flex items-center gap-2 md:gap-4">
@@ -238,6 +272,17 @@ export function MainLayout() {
           </div>
 
           <div className="flex items-center gap-2 md:gap-3">
+            {onboardingPending && (
+              <Button
+                variant="outline"
+                onClick={openGuide}
+                className="onboarding-hint-btn rounded-[10px] border-primary bg-primary px-3 py-2 text-[13px] font-semibold text-primary-foreground shadow-sm hover:bg-primary/90 hover:text-primary-foreground"
+                title="配置引导"
+              >
+                <Compass size={16} />
+                <span className="hidden sm:inline">配置引导</span>
+              </Button>
+            )}
             <BookSwitcher />
             <Button
               variant="outline"
@@ -256,10 +301,63 @@ export function MainLayout() {
         <div id="main-scroll" className="flex-1 overflow-auto p-3 md:p-8 pb-4 md:pb-8 mb-16 md:mb-0">
           <Outlet />
         </div>
+
+        {/* 配置引导收起后的继续提醒 tips */}
+        {showGuideTips && (
+          <div className="onboarding-tips-in absolute bottom-20 left-3 z-40 w-[min(320px,calc(100vw-24px))] md:bottom-6 md:left-6">
+            <div className="rounded-2xl border border-primary/30 bg-card p-4 shadow-xl">
+              <div className="flex items-start gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                  <Compass size={18} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold">配置引导尚未完成</span>
+                    <button
+                      type="button"
+                      onClick={() => setTipsDismissed(true)}
+                      title="暂时收起"
+                      aria-label="暂时收起"
+                      className="rounded p-0.5 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                    >
+                      <X size={14} />
+                    </button>
+                  </div>
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                    第 {guideStep + 1} / {ONBOARDING_STEPS.length} 步 · 当前：{currentGuideStep.title}
+                  </p>
+                </div>
+              </div>
+              <div className="mt-3 flex items-center gap-2">
+                <Button size="sm" className="flex-1" onClick={openGuide}>
+                  下一步
+                  <ChevronRight size={14} />
+                </Button>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="text-muted-foreground"
+                  onClick={() => setTipsDismissed(true)}
+                >
+                  稍后再说
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
       </main>
 
       {/* 全局 AI 浮窗:挂在布局层,切页不重建,会话与流式状态都保留 */}
       <AssistantDock />
+
+      {/* 配置引导弹窗（管理员首次登录） */}
+      <OnboardingGuide
+        open={guideOpen}
+        onOpenChange={setGuideOpen}
+        onFinish={finishOnboarding}
+        onNavigate={(section) => navigate('/settings', { state: { section } })}
+        onStepChange={setGuideStep}
+      />
 
       {/* 移动端底部导航 */}
       <BottomNav />

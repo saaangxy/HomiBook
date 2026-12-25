@@ -8,6 +8,8 @@ interface User {
   nickname: string | null
   role: string
   theme: string
+  /** 是否已完成/跳过配置引导（仅管理员首次登录展示） */
+  onboardingCompleted?: boolean
 }
 
 interface AuthState {

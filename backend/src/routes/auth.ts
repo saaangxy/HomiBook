@@ -9,6 +9,7 @@ import { authenticate } from '../middleware/auth.js'
 const updateProfileSchema = z.object({
   nickname: z.string().min(1).max(30).optional(),
   theme: z.string().optional(),
+  onboardingCompleted: z.boolean().optional(),
 })
 
 const changePasswordSchema = z.object({
@@ -102,6 +103,7 @@ export async function authRoutes(app: FastifyInstance) {
         nickname: user.nickname,
         role: user.role,
         theme: user.theme,
+        onboardingCompleted: user.onboardingCompleted,
       },
     }
   })
@@ -144,7 +146,7 @@ export async function authRoutes(app: FastifyInstance) {
   // 修改个人信息
   app.patch('/me', {
     schema: {
-      description: '修改当前用户个人信息（名称、主题）',
+      description: '修改当前用户个人信息（名称、主题、配置引导状态）',
       tags: ['认证'],
       body: zSchema(updateProfileSchema),
     },
@@ -156,14 +158,15 @@ export async function authRoutes(app: FastifyInstance) {
     }
 
     const payload = req.user as { id: string }
-    const data: Record<string, string> = {}
+    const data: Record<string, string | boolean> = {}
     if (parsed.data.nickname !== undefined) data.nickname = parsed.data.nickname
     if (parsed.data.theme !== undefined) data.theme = parsed.data.theme
+    if (parsed.data.onboardingCompleted !== undefined) data.onboardingCompleted = parsed.data.onboardingCompleted
 
     return prisma.user.update({
       where: { id: payload.id },
       data,
-      select: { id: true, email: true, username: true, nickname: true, role: true, theme: true },
+      select: { id: true, email: true, username: true, nickname: true, role: true, theme: true, onboardingCompleted: true },
     })
   })
 

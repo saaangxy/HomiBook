@@ -1,12 +1,13 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Eye, EyeOff, Palette, AlertCircle } from 'lucide-react'
+import { Eye, EyeOff, Palette, AlertCircle, Compass } from 'lucide-react'
 import { authApi } from '../api/auth'
 import { settingsApi } from '../api/settings'
 import { useAuthStore } from '../stores/auth'
 import { resetAccountCaches } from '../stores/reset-account'
 import { PasswordStrength } from '../components/PasswordStrength'
 import { ThemeSettingsDialog } from '../components/ThemeSettingsDialog'
+import { ONBOARDING_STEPS } from '../components/OnboardingGuide'
 import { Spinner } from '../components/ui/spinner'
 import { useIsMobile } from '../hooks/use-mobile'
 import { prefersReducedMotion } from '@/lib/motion'
@@ -452,6 +453,12 @@ export function LoginPage() {
 
   const registerForm = (
     <form ref={registerFormRef} onSubmit={handleRegister} style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
+      {isFirstRun && (
+        <div style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '4px 12px', borderRadius: '999px', backgroundColor: 'hsl(var(--primary) / 0.1)', color: 'hsl(var(--primary))', fontSize: '12px', fontWeight: 600, marginBottom: '12px' }}>
+          <Compass size={13} />
+          配置引导 · 第 1 / {ONBOARDING_STEPS.length} 步 · 注册管理员账户
+        </div>
+      )}
       <h2 style={styles.formTitle}>
         {isFirstRun ? '创建管理员账户' : isMobile ? '注册' : '创建账号'}
       </h2>
