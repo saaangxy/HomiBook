@@ -3,6 +3,7 @@ import { prisma } from '../../../app.js'
 import { checkEnumList, checkEnums, ToolError } from '../security.js'
 import { type ParsedRow } from '../../import/shared.js'
 import { IMPORT_FILE_MISSING, loadImportFile, parseImportFile } from '../../import/attachment-file.js'
+import { analyzeGenericTable, isExcelFile, validateMappingParams, type ImportTableMapping } from '../../import/parsers.js'
 import { CATEGORY_DICT_GROUPS, findUnknownCategoryCodes, formatDictOptions, validateCategoryResolutions } from '../../import/blocking.js'
 import { remapImportRows } from '../../import/remap.js'
 import { ACCOUNT_TYPES, IMPORT_AI_SOURCES, RECORD_TYPES } from '@homibook/core'
@@ -16,8 +17,8 @@ import {
 export const previewImportTool: ToolDef = {
   name: 'preview_import',
   displayName: '预览导入',
-  promptHint: 'mode=analyze 仅返回未匹配数据供分析；mode=preview 传入映射规则展示交互卡片供确认',
-  description: '解析已上传的账单文件并预览导入数据(mode 说明见参数)。导入的三步流程(analyze→preview→confirm)由系统提示词中的「导入流水数据」技能给出。',
+  promptHint: 'mode=analyze 仅返回未匹配数据供分析(非支付宝/微信/京东表格首次 analyze 返回 needsMapping 表结构)；mode=preview 传入映射规则展示交互卡片供确认',
+  description: '解析已上传的账单文件并预览导入数据(mode 说明见参数)。非支付宝/微信/京东的通用 CSV/Excel 首次 analyze 会返回 needsMapping 表结构,由助手产出 columnMapping/typeMapping/headerRow 后再传入本工具接入同一流程。导入的三步流程(analyze→preview→confirm)由系统提示词中的「导入流水数据」技能给出。',
   requireConfirm: false,
   // 只有「预览」模式的结果才是一张待确认卡；analyze 模式只是查询，直接返回数据
   pauseAfter: (args, result) => (args?.mode === 'preview' && result.success ? 'confirm' : null),
@@ -27,6 +28,26 @@ export const previewImportTool: ToolDef = {
       attachmentId: { type: 'string', description: '账单附件的 id,取自附件清单的「attachmentId: xxx」;不要传文件名' },
       source: { type: 'string', enum: [...IMPORT_AI_SOURCES], description: '账单来源;不传则由服务端按内容识别(推荐不传)' },
       mode: { type: 'string', enum: ['analyze', 'preview'], description: 'analyze=返回未匹配数据供分析(默认);preview=展示确认卡片' },
+      columnMapping: {
+        type: 'object',
+        description: '通用 CSV/Excel 的列映射(表头列名 → 系统字段)。传了即走通用表格解析;列名必须与表头完全一致',
+        properties: {
+          date: { type: 'string', description: '日期列名' },
+          amount: { type: 'string', description: '金额列名' },
+          type: { type: 'string', description: '收支类型列名' },
+          account: { type: 'string', description: '账户/支付方式列名(可选)' },
+          toAccount: { type: 'string', description: '转账目标账户列名(可选)' },
+          payer: { type: 'string', description: '交易方/商户列名(可选)' },
+          category: { type: 'string', description: '分类列名(可选)' },
+          remark: { type: 'string', description: '备注列名(可选)' },
+        },
+      },
+      typeMapping: {
+        type: 'object',
+        description: '通用 CSV/Excel 的收支类型值映射(源类型列的值 → INCOME/EXPENSE/TRANSFER),如 {"支出":"EXPENSE","收入":"INCOME"}',
+        additionalProperties: { type: 'string', enum: [...RECORD_TYPES] },
+      },
+      headerRow: { type: 'integer', description: '通用 CSV/Excel 的表头行号(从 1 开始);不传则按列名自动定位' },
       accountResolutions: {
         type: 'array',
         description: 'AI 提供的账户匹配规则。每个未匹配的源账户名对应一条规则。设为相同名称即可合并为一个账户',
@@ -75,10 +96,21 @@ export const previewImportTool: ToolDef = {
 
     const { attachmentId, source: sourceArg, mode, accountResolutions, categoryResolutions } = args as {
       attachmentId: string
-      source?: 'alipay' | 'wechat' | 'jd'
+      source?: (typeof IMPORT_AI_SOURCES)[number]
       mode?: 'analyze' | 'preview'
+      columnMapping?: Record<string, string>
+      typeMapping?: Record<string, string>
+      headerRow?: number
       accountResolutions?: { sourceAccountName: string; action: 'existing' | 'create'; targetAccountId?: string; targetAccountName?: string; accountType?: string }[]
       categoryResolutions?: { sourceCategory: string; targetCategoryCode: string; recordType?: string; payerContains?: string; descriptionContains?: string }[]
+    }
+
+    // 通用 CSV/Excel 字段对应参数(任一传入即视为走通用表格解析);形状错误直接回报模型重填
+    let mapping: ImportTableMapping | undefined
+    if (args.columnMapping != null || args.typeMapping != null || args.headerRow != null) {
+      const checked = validateMappingParams({ columnMapping: args.columnMapping, typeMapping: args.typeMapping, headerRow: args.headerRow })
+      if (!checked.ok) throw new ToolError(checked.error, true)
+      mapping = checked.mapping
     }
 
     // 分类编码必须落在字典里:模型常把源分类名直接当编码填(它无从知道字典里的 code 长什么样)。
@@ -106,9 +138,27 @@ export const previewImportTool: ToolDef = {
     const file = await loadImportFile(attachmentId)
     if (!file) throw new ToolError(IMPORT_FILE_MISSING, false)
 
-    // 解析:source 缺省、或按文件名猜错时,回退到按文件内容识别(见 parseImportFile)
-    const parsed = parseImportFile(file, sourceArg)
-    if (!parsed.ok) throw new ToolError(parsed.error, false)
+    // 解析:传了 mapping 走通用表格;否则 source 缺省/猜错时回退到按文件内容识别(见 parseImportFile)
+    const parsed = parseImportFile(file, sourceArg, mapping)
+    if (!parsed.ok) {
+      // analyze 且未提供映射、内建来源也识别不出:返回通用表格结构(needsMapping),由助手产出字段对应后再调用
+      const looksTabular = isExcelFile(file.buffer, file.originalFilename) || /\.(csv|tsv|txt)$/i.test(file.originalFilename)
+      if (isAnalyzeMode && !mapping && looksTabular) {
+        try {
+          const analysis = analyzeGenericTable(file.buffer, file.originalFilename)
+          return {
+            source: 'csv',
+            mode: 'analyze',
+            needsMapping: true,
+            accountBookId: ctx.accountBookId,
+            ...analysis,
+          }
+        } catch (e: any) {
+          throw new ToolError(`表格分析失败：${e?.message || e}`, false)
+        }
+      }
+      throw new ToolError(parsed.error, parsed.retryable ?? false)
+    }
     const source = parsed.source
     const parseResult = { rows: parsed.rows, errors: parsed.errors }
 

@@ -6,6 +6,7 @@ import { CATEGORY_DICT_GROUPS, findUnknownCategoryCodes, formatDictOptions, vali
 import { remapImportRows } from '../../import/remap.js'
 import { consumeImportOverrides, peekImportOverrides } from './index.js'
 import { IMPORT_FILE_MISSING, loadImportFile, parseImportFile } from '../../import/attachment-file.js'
+import { validateMappingParams, type ImportTableMapping } from '../../import/parsers.js'
 import { ACCOUNT_TYPES, ACCOUNT_TYPE_LABELS, IMPORT_AI_SOURCES, RECORD_TYPES } from '@homibook/core'
 
 export const confirmImportTool: ToolDef = {
@@ -22,6 +23,26 @@ export const confirmImportTool: ToolDef = {
     properties: {
       attachmentId: { type: 'string', description: '账单**附件**的 id，取自本轮消息附件清单里的「attachmentId: xxx」(与 preview_import 传的是同一个)。不要传文件名或其它 id' },
       source: { type: 'string', enum: [...IMPORT_AI_SOURCES], description: '账单来源类型；不传则服务端按文件内容自动识别(推荐不传)' },
+      columnMapping: {
+        type: 'object',
+        description: '通用 CSV/Excel 的列映射(表头列名 → 系统字段),必须与 preview_import 传入的完全一致',
+        properties: {
+          date: { type: 'string', description: '日期列名' },
+          amount: { type: 'string', description: '金额列名' },
+          type: { type: 'string', description: '收支类型列名' },
+          account: { type: 'string', description: '账户/支付方式列名(可选)' },
+          toAccount: { type: 'string', description: '转账目标账户列名(可选)' },
+          payer: { type: 'string', description: '交易方/商户列名(可选)' },
+          category: { type: 'string', description: '分类列名(可选)' },
+          remark: { type: 'string', description: '备注列名(可选)' },
+        },
+      },
+      typeMapping: {
+        type: 'object',
+        description: '通用 CSV/Excel 的收支类型值映射(源类型列的值 → INCOME/EXPENSE/TRANSFER),与 preview_import 一致',
+        additionalProperties: { type: 'string', enum: [...RECORD_TYPES] },
+      },
+      headerRow: { type: 'integer', description: '通用 CSV/Excel 的表头行号(从 1 开始),与 preview_import 一致' },
       ownerId: { type: 'string', description: '记录归属人ID，不填默认本人' },
       accountResolutions: {
         type: 'array',
@@ -68,10 +89,21 @@ export const confirmImportTool: ToolDef = {
 
     const { attachmentId, source: sourceArg, ownerId, accountResolutions, categoryResolutions } = args as {
       attachmentId: string
-      source?: 'alipay' | 'wechat' | 'jd'
+      source?: (typeof IMPORT_AI_SOURCES)[number]
       ownerId?: string
+      columnMapping?: Record<string, string>
+      typeMapping?: Record<string, string>
+      headerRow?: number
       accountResolutions?: { sourceAccountName: string; action: 'existing' | 'create'; targetAccountId?: string; targetAccountName?: string; accountType?: string }[]
       categoryResolutions?: { sourceCategory: string; targetCategoryCode: string; recordType?: string; payerContains?: string; descriptionContains?: string }[]
+    }
+
+    // 通用 CSV/Excel 字段对应参数(与 preview_import 同一组,形状错误回报模型重填)
+    let mapping: ImportTableMapping | undefined
+    if (args.columnMapping != null || args.typeMapping != null || args.headerRow != null) {
+      const checked = validateMappingParams({ columnMapping: args.columnMapping, typeMapping: args.typeMapping, headerRow: args.headerRow })
+      if (!checked.ok) throw new ToolError(checked.error, true)
+      mapping = checked.mapping
     }
     // 「真正写库」只由 ctx 决定：模型无法通过参数把自己从预览推进到执行
     const isExecutePhase = ctx.confirmed === true
@@ -111,9 +143,9 @@ export const confirmImportTool: ToolDef = {
     const file = await loadImportFile(attachmentId)
     if (!file) throw new ToolError(IMPORT_FILE_MISSING, false)
 
-    // 解析:与 preview_import 同一份逻辑(source 缺省/猜错时按文件内容识别)
-    const parsed = parseImportFile(file, sourceArg)
-    if (!parsed.ok) throw new ToolError(parsed.error, false)
+    // 解析:与 preview_import 同一份逻辑(mapping 优先走通用表格;否则 source 缺省/猜错时按文件内容识别)
+    const parsed = parseImportFile(file, sourceArg, mapping)
+    if (!parsed.ok) throw new ToolError(parsed.error, parsed.retryable ?? false)
     const source = parsed.source
     const parseResult = { rows: parsed.rows, errors: parsed.errors }
 

@@ -1,7 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import { prisma } from '../../app.js'
-import { detectBillSource, parseAlipayCSV, parseJdCSV, parseWechatXlsx, type BillSource } from './parsers.js'
+import { detectBillSource, parseAlipayCSV, parseGenericTable, parseJdCSV, parseWechatXlsx, type BillSource, type ImportTableMapping } from './parsers.js'
 import type { ParsedRow } from './shared.js'
 
 /**
@@ -32,6 +32,7 @@ export const IMPORT_FILE_MISSING =
 export const IMPORT_SOURCE_UNKNOWN =
   '无法识别该账单文件的来源。支持 支付宝(alipay) / 微信(wechat) / 京东(jd) 三种导出账单;'
   + '若确认是其中一种但自动识别失败,可在 source 参数里显式指定后重试。'
+  + '其他 CSV/Excel 表格会返回 needsMapping 的表结构分析,由助手生成 columnMapping/typeMapping 后通过 mapping 参数导入。'
 
 /**
  * 按 attachmentId 取出可解析的账单文件。
@@ -60,23 +61,31 @@ export async function loadImportFile(attachmentId: unknown): Promise<ImportFile 
 export type ImportParseResult =
   /** errors = 逐行解析失败的说明(用于预览里的「跳过 N 行」),不是整体失败 */
   | { ok: true; source: BillSource; rows: ParsedRow[]; errors: string[] }
-  | { ok: false; error: string }
+  /** retryable=true 表示错误来自映射参数校验(AI 可修正 columnMapping/typeMapping/headerRow 后重试) */
+  | { ok: false; error: string; retryable?: boolean }
 
 function parseWith(source: BillSource, buffer: Buffer): { rows: ParsedRow[]; errors: string[] } {
   if (source === 'alipay') return parseAlipayCSV(buffer)
   if (source === 'wechat') return parseWechatXlsx(buffer)
   if (source === 'jd') return parseJdCSV(buffer)
-  return { rows: [], errors: [`不支持的账单来源: ${source}`] }
+  return { rows: [], errors: ['通用表格(其他文件)来源需要提供 columnMapping / typeMapping 才能解析'] }
 }
 
 /**
- * 解析账单文件:source 缺省时**按文件内容识别**(detectBillSource)。
+ * 解析账单文件:显式 mapping(助手产出的字段对应)优先走通用表格解析(source 固定为 'csv'),
+ * 否则 source 缺省时**按文件内容识别**(detectBillSource)。
  *
  * 显式 source 优先,但解析不出记录时会回退到内容识别出的来源 —— 模型偶尔按文件名猜错来源
  * (例如把微信账单说成 jd),回退能直接救回来,不必让用户重来一遍。
  */
-export function parseImportFile(file: ImportFile, source?: unknown): ImportParseResult {
-  const explicit = typeof source === 'string' && source ? (source as BillSource) : null
+export function parseImportFile(file: ImportFile, source?: unknown, mapping?: ImportTableMapping): ImportParseResult {
+  if (mapping) {
+    const parsed = parseGenericTable(file.buffer, file.originalFilename, mapping)
+    if (!parsed.ok) return { ok: false, error: parsed.error, retryable: true }
+    return { ok: true, source: 'csv', rows: parsed.rows, errors: parsed.errors }
+  }
+  // csv 没有内建解析器:需要 mapping,不能作为"显式来源"参与内建解析
+  const explicit = typeof source === 'string' && source && source !== 'csv' ? (source as BillSource) : null
   const detected = detectBillSource(file.buffer, file.originalFilename)
   const candidates = [...new Set([explicit, detected].filter(Boolean) as BillSource[])]
   if (candidates.length === 0) return { ok: false, error: IMPORT_SOURCE_UNKNOWN }

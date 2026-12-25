@@ -11,9 +11,12 @@ import { IMPORT_SOURCE_LABELS } from '../record-import.js';
 /** 导入请求消息的固定前缀:后端 import-transactions 技能据此判定「这是导入请求」 */
 export const IMPORT_MESSAGE_PREFIX = '请导入';
 
+/** 消息文案里的来源称呼:csv(展示标签「其他文件」)在句中叫「表格」更顺口 */
+const MESSAGE_SOURCE_LABELS: Record<string, string> = { csv: '表格' };
+
 /** 编码导入账单消息(发送侧):一句自然语言请求,文件标识走附件清单 */
 export function buildImportMessage(meta: { source: string }): string {
-  const label = IMPORT_SOURCE_LABELS[meta.source] ?? meta.source;
+  const label = MESSAGE_SOURCE_LABELS[meta.source] ?? IMPORT_SOURCE_LABELS[meta.source] ?? meta.source;
   return `${IMPORT_MESSAGE_PREFIX}${label}账单文件`;
 }
 

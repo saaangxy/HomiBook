@@ -1,7 +1,7 @@
 import { parse } from 'csv-parse/sync'
 import iconv from 'iconv-lite'
 import * as XLSX from 'xlsx'
-import { IMPORT_AI_SOURCES } from '@homibook/core'
+import { autoDetectColumns, autoDetectTypeMapping, IMPORT_AI_SOURCES, type ImportColumnField } from '@homibook/core'
 import { dateTimeKey } from '../../lib/date-time.js'
 import type { ParsedRow } from './shared.js'
 
@@ -770,6 +770,225 @@ export function parseCsvWithMapping(
   })
 
   return buildRowsFromMapping(items, typeMapping, ['导入', 'CSV'])
+}
+
+// ---- 通用表格(其他 CSV/Excel):表结构分析 + 助手字段映射校验/解析 ----
+
+/** 可映射的系统字段(顺序与 IMPORT_COLUMN_FIELDS 一致,date/amount/type 必填) */
+export const IMPORT_MAPPING_FIELDS: ImportColumnField[] = ['date', 'amount', 'type', 'account', 'toAccount', 'payer', 'category', 'remark']
+const REQUIRED_MAPPING_FIELDS: ImportColumnField[] = ['date', 'amount', 'type']
+const VALID_RECORD_TYPES = ['INCOME', 'EXPENSE', 'TRANSFER']
+
+export interface GenericTableColumn {
+  header: string
+  /** 去重后的非空样本值(最多 10 个) */
+  samples: string[]
+  distinctCount: number
+  truncated: boolean
+}
+
+export interface GenericTableAnalysis {
+  /** 自动检测建议的表头行号(1-based) */
+  headerRow: number
+  headers: string[]
+  /** 表头后前 5 行(列名 → 值) */
+  sampleRows: Record<string, string>[]
+  columns: GenericTableColumn[]
+  /** 服务端按列名/取值预填的建议映射,仅供参考,由助手产出最终映射 */
+  autoSuggestedMapping: {
+    columnMapping: Partial<Record<ImportColumnField, string>>
+    typeMapping: Partial<Record<string, string>>
+  }
+  totalRows: number
+  /** 文件前 10 行原始行(自动表头行识别不准时供助手改 headerRow) */
+  firstRows: string[][]
+}
+
+export interface ImportTableMapping {
+  columnMapping: Record<string, string>
+  typeMapping: Record<string, string>
+  headerRow?: number
+}
+
+/** 读取表格为二维字符串数组:Excel 取第一个工作表,CSV 按编码检测解码后解析 */
+function readTableRows(buffer: Buffer, filename = ''): string[][] {
+  if (isExcelFile(buffer, filename)) return readExcelRows(buffer)
+  const encoding = detectEncoding(buffer)
+  const text = (encoding === 'utf8' ? buffer.toString('utf8') : iconv.decode(buffer, 'gbk')).replace(/^\uFEFF/, '')
+  try {
+    return (parse(text, { columns: false, skip_empty_lines: true, trim: true, relax_column_count: true }) as string[][])
+      .map(r => r.map(c => String(c ?? '').trim()))
+  } catch (e: any) {
+    throw new Error(`CSV解析失败: ${e.message}`)
+  }
+}
+
+/**
+ * 通用表格分析(非支付宝/微信/京东的任意 CSV/Excel):返回表头、样例行、各列去重取值与建议映射。
+ * 供 AI analyze 分支产出字段映射;手动向导的 /import/csv/analyze 路由复用同一份实现。
+ * TODO(未来): 支持多工作表选择(sheetName),目前固定读取第一个工作表。
+ */
+export function analyzeGenericTable(buffer: Buffer, filename = '', headerRowOverride?: number): GenericTableAnalysis {
+  const rows = readTableRows(buffer, filename)
+  if (rows.length === 0) throw new Error('文件无数据')
+
+  let headerIndex: number
+  if (headerRowOverride !== undefined) {
+    if (!Number.isInteger(headerRowOverride) || headerRowOverride < 1) throw new Error('表头行号必须为正整数')
+    if (headerRowOverride > rows.length) throw new Error(`表头行号 ${headerRowOverride} 超出文件总行数 ${rows.length}`)
+    headerIndex = headerRowOverride - 1
+  } else {
+    headerIndex = detectHeaderIndexFromRows(rows)
+  }
+  const headerRow = headerIndex + 1
+  const headerCells = (rows[headerIndex] || []).map(c => c.trim())
+  const cols = headerCells.map((name, idx) => ({ name, idx })).filter(c => c.name !== '')
+  if (cols.length === 0) throw new Error('表头行为空，无法识别列名')
+
+  const dataRows = rows.slice(headerIndex + 1).filter(r => r.some(c => (c || '').trim() !== ''))
+  if (dataRows.length === 0) throw new Error('文件无数据')
+
+  const headers = cols.map(c => c.name)
+  const sampleRows = dataRows.slice(0, 5).map(r =>
+    Object.fromEntries(cols.map(c => [c.name, (r[c.idx] || '').trim()])),
+  )
+  const distinctByCol = new Map<string, string[]>()
+  const columns: GenericTableColumn[] = cols.map(c => {
+    const values = new Set<string>()
+    for (const r of dataRows) {
+      const v = (r[c.idx] || '').trim()
+      if (v) values.add(v)
+    }
+    const all = Array.from(values)
+    distinctByCol.set(c.name, all)
+    const samples = all.slice(0, 10)
+    return { header: c.name, samples, distinctCount: all.length, truncated: all.length > samples.length }
+  })
+
+  const autoColumnMapping = autoDetectColumns(headers)
+  const typeValues = autoColumnMapping.type ? (distinctByCol.get(autoColumnMapping.type) ?? []).slice(0, 30) : []
+  return {
+    headerRow,
+    headers,
+    sampleRows,
+    columns,
+    autoSuggestedMapping: { columnMapping: autoColumnMapping, typeMapping: autoDetectTypeMapping(typeValues) },
+    totalRows: dataRows.length,
+    firstRows: rows.slice(0, 10),
+  }
+}
+
+export type MappingParamsCheck =
+  | { ok: true; mapping: ImportTableMapping }
+  | { ok: false; error: string }
+
+/** 校验映射参数形状(不依赖文件内容):必填字段、未知字段、typeMapping 取值、headerRow 合法性 */
+export function validateMappingParams(input: { columnMapping?: unknown; typeMapping?: unknown; headerRow?: unknown }): MappingParamsCheck {
+  const { columnMapping, typeMapping, headerRow } = input
+  if (!columnMapping || typeof columnMapping !== 'object' || Array.isArray(columnMapping)) {
+    return { ok: false, error: 'columnMapping 必须是对象：{ date: 列名, amount: 列名, type: 列名, 可选 account/toAccount/payer/category/remark }' }
+  }
+  const rawCm = columnMapping as Record<string, unknown>
+  const missing = REQUIRED_MAPPING_FIELDS.filter(k => typeof rawCm[k] !== 'string' || !(rawCm[k] as string).trim())
+  if (missing.length > 0) {
+    return { ok: false, error: `columnMapping 缺少必填字段：${missing.join('、')}（需要 date/amount/type 三类列）` }
+  }
+  const known = new Set<string>(IMPORT_MAPPING_FIELDS)
+  const columnMappingClean: Record<string, string> = {}
+  for (const [k, v] of Object.entries(rawCm)) {
+    if (!known.has(k)) return { ok: false, error: `columnMapping 含未知字段「${k}」，可用字段：${IMPORT_MAPPING_FIELDS.join('、')}` }
+    if (v === undefined || v === null || v === '') continue
+    if (typeof v !== 'string') return { ok: false, error: `columnMapping.${k} 必须是列名(字符串)` }
+    columnMappingClean[k] = v.trim()
+  }
+  if (!typeMapping || typeof typeMapping !== 'object' || Array.isArray(typeMapping)) {
+    return { ok: false, error: 'typeMapping 必须是对象：{ 源类型值: "INCOME" | "EXPENSE" | "TRANSFER" }' }
+  }
+  const typeMappingClean: Record<string, string> = {}
+  for (const [k, v] of Object.entries(typeMapping as Record<string, unknown>)) {
+    const key = k.trim()
+    if (!key) continue
+    if (typeof v !== 'string' || !VALID_RECORD_TYPES.includes(v)) {
+      return { ok: false, error: `typeMapping["${k}"] 的值「${String(v)}」非法，只能是 ${VALID_RECORD_TYPES.join('、')}` }
+    }
+    typeMappingClean[key] = v
+  }
+  let headerRowNum: number | undefined
+  if (headerRow !== undefined && headerRow !== null && headerRow !== '') {
+    const n = typeof headerRow === 'number' ? headerRow : Number(headerRow)
+    if (!Number.isInteger(n) || n < 1) return { ok: false, error: 'headerRow 必须是正整数(从 1 开始的行号)' }
+    headerRowNum = n
+  }
+  return { ok: true, mapping: { columnMapping: columnMappingClean, typeMapping: typeMappingClean, headerRow: headerRowNum } }
+}
+
+export type GenericTableParseResult =
+  | { ok: true; rows: ParsedRow[]; errors: string[] }
+  | { ok: false; error: string }
+
+/**
+ * 按助手产出的字段映射解析通用 CSV/Excel。
+ * 错误信息附真实表头(便于助手自纠后重试);类型列未映射到的值沿用 buildRowsFromMapping 的正则兜底,兜不住落 UNKNOWN。
+ */
+export function parseGenericTable(buffer: Buffer, filename: string, mapping: ImportTableMapping): GenericTableParseResult {
+  let rows: string[][]
+  try {
+    rows = readTableRows(buffer, filename)
+  } catch (e: any) {
+    return { ok: false, error: e?.message || '表格读取失败' }
+  }
+  if (rows.length === 0) return { ok: false, error: '文件无数据' }
+
+  let headerIndex = -1
+  if (mapping.headerRow !== undefined) {
+    headerIndex = mapping.headerRow - 1
+    if (headerIndex >= rows.length) {
+      return { ok: false, error: `headerRow=${mapping.headerRow} 超出文件总行数 ${rows.length}，请从 1 ~ ${rows.length} 中重新指定` }
+    }
+  } else {
+    const colNames = Object.values(mapping.columnMapping)
+    for (let i = 0; i < rows.length; i++) {
+      const matchCount = colNames.filter(c => rows[i].some(cell => (cell || '').includes(c))).length
+      if (matchCount >= 2) { headerIndex = i; break }
+    }
+    if (headerIndex === -1) {
+      return { ok: false, error: '无法自动定位表头行(没有一行同时包含至少 2 个映射列名)，请结合 analyze 返回的 firstRows 显式传入 headerRow' }
+    }
+  }
+
+  const headerCells = (rows[headerIndex] || []).map(c => c.trim())
+  const missingCols = Object.entries(mapping.columnMapping).filter(([, col]) => !headerCells.includes(col))
+  if (missingCols.length > 0) {
+    const detail = missingCols.map(([field, col]) => `${field}→「${col}」`).join('、')
+    return {
+      ok: false,
+      error: `columnMapping 引用了表头行(第 ${headerIndex + 1} 行)中不存在的列：${detail}。该行真实表头：${headerCells.filter(Boolean).join('、') || '(空)'}`,
+    }
+  }
+
+  const dataRows = rows.slice(headerIndex + 1)
+  if (!dataRows.some(cells => cells.some(c => (c || '').trim() !== ''))) {
+    return { ok: false, error: `表头行(第 ${headerIndex + 1} 行)之后没有数据行，请检查 headerRow 是否指向了表头行` }
+  }
+
+  const items: MappedSourceRow[] = dataRows.map((cells, i) => ({
+    rowIndex: headerIndex + i + 2,
+    empty: !cells.some(c => (c || '').trim() !== ''),
+    getField: (field: string): string => {
+      const col = mapping.columnMapping[field]
+      if (!col) return ''
+      const idx = headerCells.indexOf(col)
+      if (idx < 0) return ''
+      return (cells[idx] || '').trim()
+    },
+  }))
+
+  const tags = isExcelFile(buffer, filename) ? ['导入', 'Excel'] : ['导入', 'CSV']
+  const result = buildRowsFromMapping(items, mapping.typeMapping, tags)
+  if (result.rows.length === 0 && result.errors.length === 0) {
+    return { ok: false, error: '没有解析到任何有效流水(金额为空或为 0 的行会被跳过)，请检查 amount 列是否映射正确' }
+  }
+  return { ok: true, rows: result.rows, errors: result.errors }
 }
 
 // 兼容：导出 detectEncoding 供 CSV analyze 路由使用

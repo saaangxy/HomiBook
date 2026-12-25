@@ -18,6 +18,10 @@ describe('buildImportMessage', () => {
   it('前缀常量与消息一致(后端技能检测靠它识别导入请求)', () => {
     expect(buildImportMessage({ source: 'wechat' }).startsWith(IMPORT_MESSAGE_PREFIX)).toBe(true);
   });
+
+  it('其他文件(csv)的来源文案用「表格」:避免「其他文件账单文件」拗口', () => {
+    expect(buildImportMessage({ source: 'csv' })).toBe('请导入表格账单文件');
+  });
 });
 
 describe('parseImportMessage(仅用于兼容旧会话里的 v1 协议)', () => {

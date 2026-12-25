@@ -12,6 +12,9 @@ import {
   detectHeaderIndex,
   parseCsvWithMapping,
   detectBillSource,
+  analyzeGenericTable,
+  validateMappingParams,
+  parseGenericTable,
 } from '../src/services/import/parsers.js';
 
 // ============ 通用工具 ============
@@ -805,5 +808,178 @@ describe('detectBillSource', () => {
   it('有「交易时间」表头但列都不认识 → null', () => {
     expect(detectBillSource(Buffer.from('交易时间,自定义列A,自定义列B\n', 'utf8'), 'other.csv')).toBeNull();
     expect(detectBillSource(xlsx([['交易时间', '自定义列A']]), 'other.xlsx')).toBeNull();
+  });
+});
+
+// ============ 通用表格(其他 CSV/Excel):表结构分析 + 助手字段映射 ============
+
+describe('analyzeGenericTable', () => {
+  it('CSV:定位表头行并返回列头/样本行/各列去重取值/自动建议映射', () => {
+    const csv = [
+      '某银行交易明细',
+      '交易日期,交易金额,收支,对方户名,摘要',
+      '2024-01-05,¥99.00,支出,美团,午饭',
+      '2024-01-06,12.50,支出,地铁,通勤',
+      '2024-01-07,100,收入,工资,发薪',
+      '2024-01-08,8,支出,便利店,零食',
+      '2024-01-09,6,支出,便利店,饮料',
+      '2024-01-10,5,支出,便利店,水',
+    ].join('\n');
+    const a = analyzeGenericTable(Buffer.from(csv, 'utf8'), 'bank.csv');
+    expect(a.headerRow).toBe(2);
+    expect(a.headers).toEqual(['交易日期', '交易金额', '收支', '对方户名', '摘要']);
+    expect(a.totalRows).toBe(6);
+    expect(a.sampleRows).toHaveLength(5);
+    expect(a.sampleRows[0]).toMatchObject({ 交易日期: '2024-01-05', 交易金额: '¥99.00', 收支: '支出' });
+    // 每列去重取值:类型列只出现 支出/收入 两个值
+    expect(a.columns.find(c => c.header === '收支')).toMatchObject({ distinctCount: 2, truncated: false });
+    expect(a.autoSuggestedMapping.columnMapping).toMatchObject({ date: '交易日期', amount: '交易金额', type: '收支' });
+    expect(a.autoSuggestedMapping.typeMapping).toMatchObject({ 支出: 'EXPENSE', 收入: 'INCOME' });
+    // firstRows 用于表头识别不准时改 headerRow
+    expect(a.firstRows[0]).toEqual(['某银行交易明细']);
+  });
+
+  it('Excel(仅第一个工作表):同样识别表头并支持 xls/xlsx', () => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+      ['日期', '金额', '类型', '账户'],
+      ['2024-02-01', 20, '支出', '微信'],
+      ['2024-02-02', 30, '收入', '微信'],
+    ]), 'Sheet1');
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+    const a = analyzeGenericTable(buf, 'bill.xlsx');
+    expect(a.headerRow).toBe(1);
+    expect(a.headers).toEqual(['日期', '金额', '类型', '账户']);
+    expect(a.totalRows).toBe(2);
+  });
+
+  it('去重值超过 10 个时截断并标记 truncated', () => {
+    const rows = ['日期,金额,类型,备注'];
+    for (let i = 1; i <= 12; i++) rows.push(`2024-03-${String(i).padStart(2, '0')},${i},支出,备注${i}`);
+    const a = analyzeGenericTable(Buffer.from(rows.join('\n'), 'utf8'), 'x.csv');
+    const remarkCol = a.columns.find(c => c.header === '备注')!;
+    expect(remarkCol.distinctCount).toBe(12);
+    expect(remarkCol.samples).toHaveLength(10);
+    expect(remarkCol.truncated).toBe(true);
+  });
+
+  it('空文件或无数据行抛出可读错误', () => {
+    expect(() => analyzeGenericTable(Buffer.alloc(0), 'empty.csv')).toThrow('文件无数据');
+    expect(() => analyzeGenericTable(Buffer.from('日期,金额,类型\n', 'utf8'), 'header-only.csv')).toThrow('文件无数据');
+  });
+});
+
+describe('validateMappingParams', () => {
+  const ok = { columnMapping: { date: '日期', amount: '金额', type: '类型' }, typeMapping: { 支出: 'EXPENSE' } };
+
+  it('合法参数通过并清理列名首尾空白', () => {
+    const r = validateMappingParams({ ...ok, headerRow: 2 });
+    expect(r).toEqual({ ok: true, mapping: { columnMapping: ok.columnMapping, typeMapping: ok.typeMapping, headerRow: 2 } });
+  });
+
+  it('缺必填字段(date/amount/type)报错', () => {
+    const r = validateMappingParams({ columnMapping: { date: '日期', amount: '金额' }, typeMapping: {} });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain('type');
+  });
+
+  it('未知字段名报错并列出可用字段', () => {
+    const r = validateMappingParams({ columnMapping: { ...ok.columnMapping, foo: 'x' }, typeMapping: {} });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain('foo');
+  });
+
+  it('typeMapping 值非法报错', () => {
+    const r = validateMappingParams({ columnMapping: ok.columnMapping, typeMapping: { 支出: 'OUT' } });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain('OUT');
+  });
+
+  it('headerRow 非正整数报错', () => {
+    expect(validateMappingParams({ ...ok, headerRow: 0 }).ok).toBe(false);
+    expect(validateMappingParams({ ...ok, headerRow: 1.5 }).ok).toBe(false);
+  });
+});
+
+describe('parseGenericTable', () => {
+  const csv = [
+    '交易日期,交易金额,收支,对方户名,摘要',
+    '2024-01-05,¥99.00,支出,美团,午饭',
+    '2024-01-07,100,收入,工资,发薪',
+    '2024-01-08,8,退款,便利店,退货',
+  ].join('\n');
+  const mapping = {
+    columnMapping: { date: '交易日期', amount: '交易金额', type: '收支', payer: '对方户名', remark: '摘要' },
+    typeMapping: { 支出: 'EXPENSE', 收入: 'INCOME' },
+    headerRow: 1,
+  };
+
+  it('按映射解析:金额清洗、类型值映射、交易方/备注落位', () => {
+    const r = parseGenericTable(Buffer.from(csv, 'utf8'), 'bank.csv', mapping);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.rows).toHaveLength(3);
+    expect(r.rows[0]).toMatchObject({ type: 'EXPENSE', amount: 99, accountName: '导入账户', payer: '美团', remark: '午饭' });
+    expect(r.rows[1]).toMatchObject({ type: 'INCOME', amount: 100 });
+    // 未写进 typeMapping 的「退款」无法被兜底正则识别 → UNKNOWN(进「需处理」而非报错)
+    expect(r.rows[2].type).toBe('UNKNOWN');
+  });
+
+  it('列名在表头行不存在时返回含真实表头的错误(供助手自纠)', () => {
+    const r = parseGenericTable(Buffer.from(csv, 'utf8'), 'bank.csv', {
+      ...mapping,
+      columnMapping: { ...mapping.columnMapping, amount: '金额' },
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) {
+      expect(r.error).toContain('amount');
+      expect(r.error).toContain('交易日期');
+    }
+  });
+
+  it('headerRow 越界报错并提示总行数', () => {
+    const r = parseGenericTable(Buffer.from(csv, 'utf8'), 'bank.csv', { ...mapping, headerRow: 99 });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain('超出文件总行数 4');
+  });
+
+  it('headerRow 指向说明行 → 报列不存在并附该行真实内容;正确指定表头行可解析', () => {
+    const withPreamble = '说明行\n' + csv;
+    const wrong = parseGenericTable(Buffer.from(withPreamble, 'utf8'), 'bank.csv', { ...mapping, headerRow: 1 });
+    expect(wrong.ok).toBe(false);
+    if (!wrong.ok) {
+      expect(wrong.error).toContain('不存在的列');
+      expect(wrong.error).toContain('说明行');
+    }
+    const right = parseGenericTable(Buffer.from(withPreamble, 'utf8'), 'bank.csv', { ...mapping, headerRow: 2 });
+    expect(right.ok).toBe(true);
+    if (right.ok) expect(right.rows).toHaveLength(3);
+  });
+
+  it('表头行之后没有数据行时报错(headerRow 指错位置)', () => {
+    const headerOnly = '交易日期,交易金额,收支';
+    const r = parseGenericTable(Buffer.from(headerOnly, 'utf8'), 'bank.csv', {
+      columnMapping: { date: '交易日期', amount: '交易金额', type: '收支' },
+      typeMapping: mapping.typeMapping,
+      headerRow: 1,
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain('没有数据行');
+  });
+
+  it('Excel 文件同样支持映射解析', () => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+      ['交易日期', '交易金额', '收支'],
+      ['2024-01-05', 20, '支出'],
+    ]), 'Sheet1');
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
+    const r = parseGenericTable(buf, 'bill.xlsx', {
+      columnMapping: { date: '交易日期', amount: '交易金额', type: '收支' },
+      typeMapping: { 支出: 'EXPENSE' },
+      headerRow: 1,
+    });
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.rows[0]).toMatchObject({ type: 'EXPENSE', amount: 20, tags: ['导入', 'Excel'] });
   });
 });

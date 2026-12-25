@@ -1017,6 +1017,7 @@ export function ChatWindow({
                     <DropdownMenuItem onClick={() => handleImportClick('alipay')}>支付宝</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => handleImportClick('wechat')}>微信</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => handleImportClick('jd')}>京东</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => handleImportClick('csv')}>其他文件</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>

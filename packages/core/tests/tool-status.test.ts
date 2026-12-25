@@ -117,6 +117,20 @@ describe('resolveToolCallStatus', () => {
     expect(r.effectiveStatus).toBe('pending');
     expect(r.isExpired).toBe(false);
   });
+
+  it('挂起落库的导入预览卡(status=confirming + result)按 success 处理(换设备/刷新后卡片数据要渲染)', () => {
+    const entry = tc({
+      toolName: 'preview_import',
+      args: { mode: 'preview' },
+      status: 'confirming',
+      result: { success: true, data: { mode: 'preview', records: [{ amount: 1 }], accountBookId: 'b1' } },
+    });
+    const r = resolveToolCallStatus(entry);
+    expect(r.effectiveStatus).toBe('success');
+    expect(r.isExpired).toBe(false);
+    // 卡片仍是「待用户确认」:同消息批量确认计数不能漏掉它
+    expect(isAwaitingUserAction(entry)).toBe(true);
+  });
 });
 
 describe('isAwaitingUserAction(同一条消息里是否还有等用户点的卡)', () => {

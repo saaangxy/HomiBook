@@ -19,10 +19,11 @@ export const SMS_IMPORT_SOURCE = 'sms' as const;
 export const IMPORT_SOURCES = ['alipay', 'wechat', 'jd', 'csv', SMS_IMPORT_SOURCE] as const;
 
 /**
- * AI 导入工具可识别的来源(不含 csv:csv 需手动配置列映射,走向导而非对话)。
- * backend 的 preview_import/confirm_import 工具与 mobile 的 AI 导入选择器共用此集合。
+ * AI 导入工具可识别的来源。
+ * csv(其他文件) 由助手根据表格分析结果自行产出列映射(columnMapping/typeMapping)后接入现有导入流程,
+ * 不再只走手动向导。backend 的 preview_import/confirm_import 工具与双端 AI 导入入口共用此集合。
  */
-export const IMPORT_AI_SOURCES = ['alipay', 'wechat', 'jd'] as const;
+export const IMPORT_AI_SOURCES = ['alipay', 'wechat', 'jd', 'csv'] as const;
 
 /** 收支类型标签(导入/导出界面共用;全站统一的权威标签,web/mobile 各处勿再本地定义) */
 export const RECORD_TYPE_LABELS: Record<RecordType, string> = {

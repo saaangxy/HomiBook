@@ -20,6 +20,7 @@ const PROMPT = `## 账单文件与导入流水数据
 1. 调用 preview_import({ attachmentId, mode: "analyze" }) 解析账单**附件**，获取未匹配数据
    - attachmentId 取自本轮**附件清单**里那个账单文件对应的「attachmentId: xxx」，不要填文件名，也不要臆造
    - **不要传 source**：服务端会按文件内容自动识别来源（支付宝/微信/京东）；只有自动识别失败时，才按用户说法显式指定
+   - 若返回 needsMapping=true（不是支付宝/微信/京东账单的通用 CSV/Excel 表格）→ 先按下方「通用表格字段对应」产出列映射，再回到本流程继续
 2. 分析 analyze 返回的数据（字段用途见下），**必须**按下列顺序产出决议：
    - 账户：unmatchedAccounts=账户待定清单；accountUnmatchedRecords=这些账户涉及的原始行(最多 200 行,含转账转入账户待定的行,务必结合两者一起判断)。为每个未匹配账户生成一条 accountResolutions：已有候选(candidates) → action="existing" + targetAccountId；无候选 → action="create" + 推断的 targetAccountName + accountType；判断是同一账户但名称有差异时合并它
    - 分类：unmatchedCategories=未映射的源分类；categorySamples=每个源分类的 Top 5 样本(payer/remark/type/amount)，**必须基于样本判断,不得凭空命名**；existingRules/existingAccountRules=本来源已有规则，**能覆盖就不要新建**
@@ -36,8 +37,19 @@ const PROMPT = `## 账单文件与导入流水数据
      禁止为同一 sourceCategory 生成 2 条以上「无条件规则」（同 来源+源分类+空条件+空类型 只能有一条兜底）；
      全账单落到「其他支出/其他收入」的比例应 ≤ 10%；若按样本判断会超出，先在回复里说明原因并请用户确认，不要硬塞
 3. 调用 preview_import({ attachmentId, mode: "preview", accountResolutions, categoryResolutions }) 展示交互卡片供用户确认(工具内会进行确认,不需要询问)
+   - 通用表格还要把 columnMapping / typeMapping / headerRow 一并传入
 4. 用户确认后，直接调用 confirm_import({ attachmentId, accountResolutions, categoryResolutions }) 确认导入,不要输出任何文本
+   - 通用表格同样带上与 preview_import 完全一致的 columnMapping / typeMapping / headerRow
 5. 导入完成后用简短文字总结导入记录数和创建账户数
+
+### 通用表格字段对应（其他 CSV/Excel 账单）
+当 analyze 返回 needsMapping=true 时,说明这是非支付宝/微信/京东的任意表格,需要你根据返回的 headers(列头)、sampleRows(前 5 行样本)、columns(每列去重取值,最多 10 个)、autoSuggestedMapping(服务端预填建议,仅供参考)、firstRows(前 10 行原始行)产出字段映射:
+- columnMapping:表头列名 → 系统字段。date(日期)、amount(金额)、type(收支类型)必填,可选 account(账户/支付方式)、toAccount(转账目标账户)、payer(交易方/商户)、category(分类)、remark(备注);列名必须与 headers 里的原文完全一致
+- typeMapping:类型列每个取值 → INCOME / EXPENSE / TRANSFER。必须覆盖 columns 里该类型列出现的**全部**取值(如 支出/收入/退款/转账);漏掉的值会走兜底正则,仍识别不出会落「需处理」;取值为空/「/」这类无方向含义的行可不映射
+- headerRow:一般直接沿用返回的 headerRow;若从 sampleRows / firstRows 看表头识别不对,可改传正确的行号(从 1 开始)
+- **缺列时不硬凑**:若表格里找不到可判定的日期列、金额列或收支类型列(如只有「收入」+「支出」两个金额列、或完全没有方向列),不要生成 mapping 去调用 preview_import,直接用文字告知用户这份表格暂不支持、缺哪类列,以及当前支持的结构(需同时含日期、金额、收支类型三类列)
+- 字段对应完成后,带上 columnMapping / typeMapping / headerRow 再次调用 preview_import({ attachmentId, mode: "analyze", ... }),拿到未匹配账户/分类(返回结构与支付宝等一致),再按上方第 2 步产出决议
+- 调用 preview_import(mode: "preview", ...) 前,先用一两句文字向用户说明你识别出的字段对应(表头行号、各字段←哪一列、类型值映射),再展示预览卡;若用户指出列对应错误,修正 mapping 重新调用 preview_import(mode: "preview", ...) 即可
 
 注意：
 - **只处理用户指明的账单附件**：一轮里同时有多个附件时，不要顺手把其它附件也导入

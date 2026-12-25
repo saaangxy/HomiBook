@@ -1496,6 +1496,7 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
               alipay: { bg: '#1677ff', ch: '支' },
               wechat: { bg: '#07c160', ch: '微' },
               jd: { bg: '#e1251b', ch: '京' },
+              csv: { bg: '#6366f1', ch: '表' },
             };
             const b = badge[src];
             return (
@@ -1513,7 +1514,7 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 14, fontWeight: '600', color: colors.foreground }}>{IMPORT_SOURCE_LABELS[src]}账单</Text>
-                  <Text style={{ fontSize: 11, color: colors.mutedForeground, marginTop: 1 }}>导入对应平台导出的账单明细</Text>
+                  <Text style={{ fontSize: 11, color: colors.mutedForeground, marginTop: 1 }}>{src === 'csv' ? '任意 CSV / Excel 表格，由助手自动识别字段对应' : '导入对应平台导出的账单明细'}</Text>
                 </View>
                 <ChevronDown size={15} color={colors.mutedForeground} style={{ transform: [{ rotate: '-90deg' }] }} />
               </Pressable>

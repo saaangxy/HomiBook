@@ -1,7 +1,5 @@
 import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
-import { parse } from 'csv-parse/sync'
-import iconv from 'iconv-lite'
 import crypto from 'crypto'
 import fs from 'fs'
 import path from 'path'
@@ -29,12 +27,10 @@ import {
   parseWechatXlsx,
   parseJdCSV,
   parseCsvWithMapping,
-  detectHeaderIndex,
-  detectHeaderIndexFromRows,
+  analyzeGenericTable,
   detectEncoding,
   detectBillSource,
   isExcelFile,
-  readExcelRows,
 } from '../services/import/parsers.js'
 
 // ======================== 路由 ========================
@@ -177,83 +173,24 @@ export async function importExportRoutes(app: FastifyInstance) {
     const fields = data.fields as unknown as Record<string, { value: string }>
     const headerRowRaw = (fields.headerRow?.value || '').trim()
 
-    // 「其他文件」来源:CSV 与 Excel 都支持
-    if (isExcelFile(buffer, data.filename)) {
-      let sheetRows: string[][]
-      try {
-        sheetRows = readExcelRows(buffer)
-      } catch (e: any) {
-        return reply.status(400).send({ message: `Excel解析失败: ${e?.message || e}` })
-      }
-      if (sheetRows.length === 0) return reply.status(400).send({ message: '文件无数据' })
-
-      let headerIndex = 0
-      if (headerRowRaw) {
-        const hr = parseInt(headerRowRaw, 10)
-        if (isNaN(hr) || hr < 1) return reply.status(400).send({ message: '表头行号必须为正整数' })
-        if (hr > sheetRows.length) return reply.status(400).send({ message: `表头行号 ${hr} 超出文件总行数 ${sheetRows.length}` })
-        headerIndex = hr - 1
-      } else {
-        headerIndex = detectHeaderIndexFromRows(sheetRows)
-      }
-
-      const headerCells = (sheetRows[headerIndex] || []).map(h => h.trim())
-      const cols = headerCells.map((name, idx) => ({ name, idx })).filter(c => c.name !== '')
-      const dataRows = sheetRows.slice(headerIndex + 1).filter(r => r.some(c => c.trim() !== ''))
-      if (dataRows.length === 0) return reply.status(400).send({ message: '文件无数据' })
-
-      const headers = cols.map(c => c.name)
-      const sampleRows = dataRows.slice(0, 5).map(r =>
-        Object.fromEntries(cols.map(c => [c.name, r[c.idx] ?? '']))
-      )
-      return { encoding: 'utf-8', headers, sampleRows, totalRows: dataRows.length }
-    }
-
-    const encoding = detectEncoding(buffer)
-    const text = encoding === 'utf8' ? buffer.toString('utf8') : iconv.decode(buffer, 'gbk')
-
-    const rawLines = text.split(/\r?\n/)
-    let headerIndex = 0
-    let lines: string[]
-
+    // 用户指定表头行号
+    let headerRow: number | undefined
     if (headerRowRaw) {
-      // 用户指定表头行号 — 使用未过滤的原始行号（与 parseCsvWithMapping 一致）
       const hr = parseInt(headerRowRaw, 10)
       if (isNaN(hr) || hr < 1) return reply.status(400).send({ message: '表头行号必须为正整数' })
-      if (hr > rawLines.length) return reply.status(400).send({ message: `表头行号 ${hr} 超出文件总行数 ${rawLines.length}` })
-      headerIndex = hr - 1
-      lines = rawLines
-    } else {
-      // 自动检测 — 过滤空行后按表头特征评分
-      lines = rawLines.filter(l => l.trim())
-      if (lines.length === 0) return reply.status(400).send({ message: '文件无数据' })
-      headerIndex = detectHeaderIndex(lines)
+      headerRow = hr
     }
 
-    const csvContent = lines.slice(headerIndex).join('\n')
-    let records: string[][]
+    // 「其他文件」来源:CSV 与 Excel 都支持;与 AI 通用表格分析共用 analyzeGenericTable
+    const isExcel = isExcelFile(buffer, data.filename)
     try {
-      records = parse(csvContent, {
-        columns: true,
-        skip_empty_lines: true,
-        trim: true,
-        relax_column_count: true,
-      })
+      const analysis = analyzeGenericTable(buffer, data.filename, headerRow)
+      const encoding = isExcel ? 'utf-8' : detectEncoding(buffer)
+      return { encoding, headers: analysis.headers, sampleRows: analysis.sampleRows, totalRows: analysis.totalRows }
     } catch (e: any) {
-      return reply.status(400).send({ message: `CSV解析失败: ${e.message}` })
+      const msg = e?.message || '解析失败'
+      return reply.status(400).send({ message: isExcel && !/^[\u4e00-\u9fa5]/.test(msg) ? `Excel解析失败: ${msg}` : msg })
     }
-
-    if (records.length === 0) return reply.status(400).send({ message: '文件无数据' })
-
-    const headers = Object.keys(records[0] as unknown as Record<string, string>).filter(h => h !== '')
-    const sampleRows = records.slice(0, 5).map(r =>
-      Object.fromEntries(
-        Object.entries(r as unknown as Record<string, string>)
-          .map(([k, v]) => [k, v || ('' as string)])
-      )
-    )
-
-    return { encoding, headers, sampleRows, totalRows: records.length }
   })
 
   // ===== 预览导入 =====

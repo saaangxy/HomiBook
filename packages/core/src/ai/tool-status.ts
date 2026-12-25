@@ -55,6 +55,13 @@ export interface ToolStatusResolution {
 }
 
 export function resolveToolCallStatus(toolCall: ToolCallEntry): ToolStatusResolution {
+  // 挂起落库的导入卡(preview_import / confirm_import)会同时记 status='confirming' 与 result
+  // (结果本身就是卡片数据,见 backend stream.ts 的 pauseAfter 分支)。换设备/刷新从历史重载时,
+  // 若把 confirming 当纯中间态透传,UI 的 showResult 判定为 false,卡片列表数据不会渲染。
+  // 有 result 说明结果已产出,按 success 处理;是否为「待确认」由 isAwaitingUserAction / confirmed 判断。
+  if (toolCall.status === 'confirming' && toolCall.result != null) {
+    return { effectiveStatus: 'success', effectiveSuggestion: undefined, isExpired: false, expiredMessage: undefined };
+  }
   if (toolCall.status !== 'pending') {
     return { effectiveStatus: toolCall.status, effectiveSuggestion: toolCall.suggestion, isExpired: false, expiredMessage: undefined };
   }
