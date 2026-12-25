@@ -109,10 +109,34 @@ function enqueue<T>(task: () => Promise<T>): Promise<T> {
   return next
 }
 
-/** 释放常驻识别器（卸载模型/删除文件前调用；下次识别会重新懒加载） */
+/** 当前是否已把模型加载进内存 */
+export function isServerRecognizerLoaded(): boolean {
+  return recognizer !== null
+}
+
+/** 把模型加载进内存（预热；模型未下载时抛 409） */
+export async function loadServerRecognizer(): Promise<void> {
+  if (!(await isServerModelInstalled())) {
+    throw httpError(409, '服务器语音识别模型尚未下载，请先下载模型文件')
+  }
+  const sherpa = await loadSherpa()
+  ensureRecognizer(sherpa)
+  try {
+    ensureVad(sherpa)
+  } catch { /* VAD 加载失败时识别会回退整段 */ }
+}
+
+/** 释放常驻识别器实例（不删除模型文件；下次识别或加载会重新创建） */
 export function releaseServerRecognizer(): void {
   recognizer = null
   vad = null
+}
+
+/** 从内存卸载识别器：排到识别队列末尾执行，避免打断正在进行的识别 */
+export async function unloadServerRecognizer(): Promise<void> {
+  await enqueue(async () => {
+    releaseServerRecognizer()
+  })
 }
 
 /** 识别一段上传的 WAV（16kHz 单声道 PCM16） */

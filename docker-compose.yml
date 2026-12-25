@@ -22,6 +22,12 @@ services:
       LIVE2D_UPLOAD_ENABLED: ${LIVE2D_UPLOAD_ENABLED:-false}
       # 每个账号最多可上传/保存的 AI 形象数量（Live2D + 桌宠共用，默认 100）
       MAX_AVATAR_PROFILES: ${MAX_AVATAR_PROFILES:-100}
+      # 服务器模型下载代理（可选）：在根目录 .env 设置 HTTPS_PROXY 即可透传进容器
+      # 例：HTTPS_PROXY=http://host.docker.internal:7890（Docker Desktop 访问宿主机代理；Linux 用宿主机网桥 IP）
+      # 不设置时为空字符串，undici 会忽略并直连
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      HTTP_PROXY: ${HTTP_PROXY:-}
+      NO_PROXY: ${NO_PROXY:-}
     volumes:
       - homibook-data:/app/data
       - homibook-uploads:/app/uploads

@@ -3,6 +3,7 @@ import { PermissionsAndroid, Platform } from 'react-native';
 import { haptics } from '@/theme';
 import { showToast } from '@/components/chrome/Toast';
 import {
+  getVoiceEnabledSnapshot,
   readVoicePrefs,
   saveCloudConfigId,
   transcribeWithBackend,
@@ -13,6 +14,7 @@ import {
   VOICE_MAX_RECORD_SECONDS,
   deleteWavFile,
   getLocalVoiceModelSnapshot,
+  hasNativeSherpaModule,
   isVoiceSupportedPlatform,
   refreshLocalModelState,
   startVoiceRecording,
@@ -21,7 +23,12 @@ import {
   type VoiceRecording,
 } from '@/services/voice-local';
 
-export type VoiceInputStatus = 'idle' | 'recording' | 'transcribing';
+export type VoiceInputStatus = 'idle' | 'preparing' | 'recording' | 'transcribing';
+
+/** 长按多久进入语音输入（毫秒） */
+export const VOICE_LONG_PRESS_MS = 350;
+/** 上滑超过该距离（dp）松手即取消 */
+export const VOICE_CANCEL_SLIDE_PX = 48;
 
 async function ensureMicPermission(): Promise<boolean> {
   if (Platform.OS === 'android') {
@@ -42,7 +49,13 @@ async function ensureMicPermission(): Promise<boolean> {
 async function resolveModeReady(): Promise<{ ok: true; mode: VoiceMode; cloudConfigId: string | null } | { ok: false; message: string }> {
   if (!isVoiceSupportedPlatform()) return { ok: false, message: '当前平台暂不支持语音输入' };
   const prefs = await readVoicePrefs();
+  if (!prefs.enabled) {
+    return { ok: false, message: '语音记账未启用，请到「设置 → 语音记账」开启' };
+  }
   if (prefs.mode === 'local') {
+    if (!hasNativeSherpaModule()) {
+      return { ok: false, message: 'App 本地 ASR 需要安装 App 后使用（Expo Go 不支持），请改用云供应商或服务器 ASR' };
+    }
     await refreshLocalModelState().catch(() => {});
     if (!getLocalVoiceModelSnapshot().installed) {
       return { ok: false, message: '本地语音模型尚未下载，请先到「设置 → 语音记账」下载模型' };
@@ -71,19 +84,29 @@ async function resolveModeReady(): Promise<{ ok: true; mode: VoiceMode; cloudCon
 /**
  * 语音记账输入：录制 16kHz 单声道 PCM → 按所选模式转写（云供应商 / 服务器 / App 本地）
  * → 文本回填到聊天输入框（可编辑后再发送，走现有自然语言记账链路）。
+ *
+ * 手势：输入框长按（pressStart / pressMove / pressEnd / pressCancel）：
+ * 长按到时间开始录音，松手自动结束并上传识别，上滑超过阈值后松手取消。
+ * 麦克风按钮仍可用 toggle 点击开始/结束。
  */
 export function useVoiceInput(opts: { onText: (text: string) => void }) {
   const [status, setStatus] = useState<VoiceInputStatus>('idle');
   const [elapsed, setElapsed] = useState(0);
+  /** 录音中上滑已达到取消阈值 */
+  const [cancelHint, setCancelHint] = useState(false);
   const [mode, setMode] = useState<VoiceMode>('server');
+  const statusRef = useRef<VoiceInputStatus>('idle');
   const recordingRef = useRef<VoiceRecording | null>(null);
   const wavRef = useRef<{ uri: string; path: string } | null>(null);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const startedAtRef = useRef(0);
-  const statusRef = useRef<VoiceInputStatus>('idle');
+  const pressActiveRef = useRef(false);
+  const pressStartYRef = useRef(0);
+  const cancelHintRef = useRef(false);
+  const abortRef = useRef(false);
   const onTextRef = useRef(opts.onText);
 
-  // 回调/定时器需要最新值：在 effect 中同步到 ref，避免渲染期间写 ref
   useEffect(() => {
     onTextRef.current = opts.onText;
   }, [opts.onText]);
@@ -93,36 +116,43 @@ export function useVoiceInput(opts: { onText: (text: string) => void }) {
     setStatus(next);
   }, []);
 
-  const clearTimer = () => {
+  const clearTick = useCallback(() => {
     if (timerRef.current) {
       clearInterval(timerRef.current);
       timerRef.current = null;
     }
-  };
+  }, []);
 
-  const cleanupRecording = useCallback(async () => {
-    clearTimer();
-    const rec = recordingRef.current;
-    recordingRef.current = null;
-    if (rec) await rec.cancel().catch(() => {});
-    deleteWavFile(wavRef.current?.uri);
-    wavRef.current = null;
-    updateStatus('idle');
-    setElapsed(0);
-  }, [updateStatus]);
+  const clearLongPress = useCallback(() => {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  }, []);
 
-  const stopAndTranscribe = useCallback(async () => {
+  const resetCancelHint = useCallback(() => {
+    if (!cancelHintRef.current) return;
+    cancelHintRef.current = false;
+    setCancelHint(false);
+  }, []);
+
+  /** 结束当前录音：cancelled=true 丢弃，否则停止并转写上传 */
+  const finishRecording = useCallback(async (cancelled: boolean) => {
     const rec = recordingRef.current;
     if (!rec) return;
     recordingRef.current = null;
-    clearTimer();
-    updateStatus('transcribing');
+    clearTick();
     setElapsed(0);
+    if (cancelled) {
+      await rec.cancel().catch(() => {});
+      updateStatus('idle');
+      return;
+    }
+    updateStatus('transcribing');
     try {
       const samples = await rec.stop();
       if (samples.length < 1600) {
         showToast('说话时间太短，请再试一次');
-        updateStatus('idle');
         return;
       }
       const wav = writeWavFile(samples);
@@ -154,22 +184,49 @@ export function useVoiceInput(opts: { onText: (text: string) => void }) {
       wavRef.current = null;
       updateStatus('idle');
     }
-  }, [updateStatus]);
+  }, [clearTick, updateStatus]);
 
-  const startRecording = useCallback(async () => {
+  /** 准备并开始录音（校验模式 + 麦克风权限 + 启动采集）；fromPress 时若途中松手则放弃 */
+  const beginPreparation = useCallback(async (fromPress: boolean) => {
     if (statusRef.current !== 'idle') return;
-    const ready = await resolveModeReady();
-    if (!ready.ok) {
-      showToast(ready.message);
-      return;
-    }
-    setMode(ready.mode);
-    if (!(await ensureMicPermission())) {
-      showToast('需要麦克风权限才能语音记账');
-      return;
-    }
+    if (!getVoiceEnabledSnapshot()) return;
+    if (fromPress && !pressActiveRef.current) return;
+    abortRef.current = false;
+    updateStatus('preparing');
+    setElapsed(0);
+    const abandon = () => {
+      setElapsed(0);
+      updateStatus('idle');
+    };
+    const shouldAbort = () => abortRef.current
+      || (fromPress && (!pressActiveRef.current || cancelHintRef.current));
     try {
+      const ready = await resolveModeReady();
+      if (!ready.ok) {
+        showToast(ready.message);
+        abandon();
+        return;
+      }
+      if (shouldAbort()) {
+        abandon();
+        return;
+      }
+      setMode(ready.mode);
+      if (!(await ensureMicPermission())) {
+        showToast('需要麦克风权限才能语音记账');
+        abandon();
+        return;
+      }
+      if (shouldAbort()) {
+        abandon();
+        return;
+      }
       const rec = await startVoiceRecording();
+      if (shouldAbort()) {
+        void rec.cancel().catch(() => {});
+        abandon();
+        return;
+      }
       recordingRef.current = rec;
       startedAtRef.current = Date.now();
       setElapsed(0);
@@ -180,35 +237,134 @@ export function useVoiceInput(opts: { onText: (text: string) => void }) {
         setElapsed(sec);
         if (sec >= VOICE_MAX_RECORD_SECONDS) {
           // 达到上限自动结束并转写
-          void stopAndTranscribe();
+          void finishRecording(false);
         }
-      }, 250);
+      }, 1000);
     } catch (e: any) {
+      const rec = recordingRef.current;
+      recordingRef.current = null;
+      if (rec) void rec.cancel().catch(() => {});
+      clearTick();
       showToast(e?.message || '无法开始录音');
+      abandon();
     }
-  }, [stopAndTranscribe, updateStatus]);
+  }, [clearTick, finishRecording, updateStatus]);
 
+  /** 麦克风按钮：点击开始 / 再点结束并上传 */
   const toggle = useCallback(() => {
+    if (statusRef.current === 'idle' && !getVoiceEnabledSnapshot()) return;
     if (statusRef.current === 'recording') {
-      void stopAndTranscribe();
+      void finishRecording(false);
     } else if (statusRef.current === 'idle') {
-      void startRecording();
+      void beginPreparation(false);
     }
-  }, [startRecording, stopAndTranscribe]);
+  }, [beginPreparation, finishRecording]);
 
+  /**
+   * 按住开始：delayMs 后进入语音（输入框长按默认 350ms；按麦克风按钮可传 0 立即开始）。
+   * y 为按下时的屏幕纵坐标，用于判断上滑取消。
+   */
+  const pressStart = useCallback((y: number, delayMs: number = VOICE_LONG_PRESS_MS) => {
+    if (statusRef.current !== 'idle') return;
+    if (!getVoiceEnabledSnapshot()) return;
+    if (longPressTimerRef.current) return;
+    pressActiveRef.current = true;
+    pressStartYRef.current = y;
+    cancelHintRef.current = false;
+    setCancelHint(false);
+    if (delayMs <= 0) {
+      void beginPreparation(true);
+    } else {
+      longPressTimerRef.current = setTimeout(() => {
+        longPressTimerRef.current = null;
+        void beginPreparation(true);
+      }, delayMs);
+    }
+  }, [beginPreparation]);
+
+  /** 手指移动：长按未触发时大幅移动取消长按；录音/准备中上滑超过阈值标记为「松开取消」 */
+  const pressMove = useCallback((y: number) => {
+    if (!pressActiveRef.current) return;
+    const movedUp = pressStartYRef.current - y;
+    if (statusRef.current === 'idle') {
+      if (longPressTimerRef.current && Math.abs(movedUp) > 12) {
+        clearLongPress();
+        pressActiveRef.current = false;
+      }
+      return;
+    }
+    if (statusRef.current === 'preparing' || statusRef.current === 'recording') {
+      const cancel = movedUp >= VOICE_CANCEL_SLIDE_PX;
+      if (cancel !== cancelHintRef.current) {
+        cancelHintRef.current = cancel;
+        setCancelHint(cancel);
+      }
+    }
+  }, [clearLongPress]);
+
+  /** 松手：长按未触发视为普通点击；录音中按是否上滑决定上传或取消 */
+  const pressEnd = useCallback(() => {
+    if (!pressActiveRef.current) return;
+    pressActiveRef.current = false;
+    if (longPressTimerRef.current) {
+      clearLongPress();
+      resetCancelHint();
+      return;
+    }
+    const cancelled = cancelHintRef.current;
+    resetCancelHint();
+    if (statusRef.current === 'recording') {
+      void finishRecording(cancelled);
+    }
+    // preparing 阶段：beginPreparation 后续会因 pressActive=false 自动放弃；
+    // 长按未触发/transcribing/idle：无操作
+  }, [clearLongPress, finishRecording, resetCancelHint]);
+
+  /** 触摸被系统打断（来电/权限弹窗等）：结束并丢弃 */
+  const pressCancel = useCallback(() => {
+    if (!pressActiveRef.current && statusRef.current !== 'recording' && statusRef.current !== 'preparing') return;
+    abortRef.current = true;
+    pressActiveRef.current = false;
+    clearLongPress();
+    resetCancelHint();
+    if (statusRef.current === 'recording') void finishRecording(true);
+  }, [clearLongPress, finishRecording, resetCancelHint]);
+
+  /** 外部取消（如界面取消按钮）：录音中丢弃，准备中中止 */
   const cancel = useCallback(() => {
-    if (statusRef.current === 'recording') void cleanupRecording();
-  }, [cleanupRecording]);
+    abortRef.current = true;
+    pressActiveRef.current = false;
+    clearLongPress();
+    resetCancelHint();
+    if (statusRef.current === 'recording') void finishRecording(true);
+  }, [clearLongPress, finishRecording, resetCancelHint]);
+
+  /** 当前输入电平（0~1），未录音时为 0；供音量条动效实时读取 */
+  const getLevel = useCallback(() => recordingRef.current?.getLevel() ?? 0, []);
 
   // 组件卸载（关闭弹窗等）时停止录音并清理定时器
   useEffect(() => () => {
-    clearTimer();
+    clearTick();
+    clearLongPress();
+    pressActiveRef.current = false;
     const rec = recordingRef.current;
     recordingRef.current = null;
-    if (rec) rec.cancel().catch(() => {});
+    if (rec) void rec.cancel().catch(() => {});
     deleteWavFile(wavRef.current?.uri);
     wavRef.current = null;
-  }, []);
+  }, [clearTick, clearLongPress]);
 
-  return { status, elapsed, mode, toggle, start: startRecording, stop: stopAndTranscribe, cancel };
+  return {
+    status,
+    elapsed,
+    cancelHint,
+    mode,
+    toggle,
+    cancel,
+    getLevel,
+    pressStart,
+    pressMove,
+    pressEnd,
+    pressCancel,
+  };
 }

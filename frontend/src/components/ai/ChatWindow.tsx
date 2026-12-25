@@ -21,7 +21,10 @@ import {
   AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { HoldConfirmButton } from '@/components/ui/hold-confirm-button'
-import { StopCircle, Upload, Paperclip, FileText, X, Globe, Menu, Plus, Loader2, ArrowDown, Settings, Shirt } from 'lucide-react'
+import { StopCircle, Upload, Paperclip, FileText, X, Globe, Menu, Plus, Loader2, ArrowDown, Settings, Shirt, Mic, Check } from 'lucide-react'
+import { useVoiceInput } from '@/hooks/use-voice-input'
+import { useVoiceEnabled } from '@/hooks/use-voice-enabled'
+import { VoiceLevelBars } from './VoiceLevelBars'
 import { useNavigate } from 'react-router-dom'
 import { parseContentIntoBlocks, buildImportMessage, isAwaitingUserAction } from '@homibook/core'
 import { type Message, type MessageBlock, type ChatSession, type LocalNote } from '@/stores/chat'
@@ -35,6 +38,11 @@ import * as React from "react";
 
 /** 稳定的空数组：避免 selector 每次返回新引用导致重渲染 */
 const EMPTY_NOTES: LocalNote[] = []
+
+/** 录音秒数 → m:ss */
+function formatRecordElapsed(sec: number): string {
+  return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`
+}
 
 /** 本地互动插话 → 气泡消息（无 dbId，不参与分支与重试） */
 function noteToMessage(note: LocalNote): Message {
@@ -63,6 +71,56 @@ export function ChatWindow({
     assistantName,
   )
   const [input, setInput] = useState('')
+  const textareaRef = useRef<HTMLTextAreaElement>(null)
+  // 语音记账：录音转写后填入输入框（可编辑），用户确认发送后走现有自然语言记账链路
+  const voiceEnabled = useVoiceEnabled()
+  const voice = useVoiceInput({
+    onText: (text: string) => {
+      setInput((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text))
+      requestAnimationFrame(() => textareaRef.current?.focus())
+    },
+  })
+  const voiceCancelling = voice.status === 'recording' && voice.cancelHint
+  const voiceStatusLabel = voice.status === 'preparing'
+    ? '正在准备…'
+    : voice.status === 'transcribing'
+      ? '正在识别语音…'
+      : voiceCancelling
+        ? '松开取消'
+        : '正在聆听'
+  const { pressStart: voicePressStart, pressMove: voicePressMove, pressEnd: voicePressEnd, pressCancel: voicePressCancel } = voice
+  /** 当前按住输入框/麦克风开始语音手势的 pointerId（松手/取消时匹配） */
+  const voicePointerIdRef = useRef<number | null>(null)
+  // 长按输入框后的上滑/松手在 window 上监听：指针滑出输入框、输入框被动效覆盖时仍能收到
+  useEffect(() => {
+    const onMove = (ev: PointerEvent) => {
+      if (voicePointerIdRef.current !== ev.pointerId) return
+      voicePressMove(ev.clientY)
+    }
+    const onUp = (ev: PointerEvent) => {
+      if (voicePointerIdRef.current !== ev.pointerId) return
+      voicePointerIdRef.current = null
+      voicePressEnd()
+    }
+    const onCancel = (ev: PointerEvent) => {
+      if (voicePointerIdRef.current !== ev.pointerId) return
+      voicePointerIdRef.current = null
+      voicePressCancel()
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onCancel)
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onCancel)
+    }
+  }, [voicePressMove, voicePressEnd, voicePressCancel])
+  // 进入语音输入时收起输入框焦点（移动浏览器键盘）
+  useEffect(() => {
+    if (voice.status === 'idle') return
+    textareaRef.current?.blur()
+  }, [voice.status])
   const [sendLaunching, setSendLaunching] = useState(false)
   const sendLaunchTimerRef = useRef<number | null>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
@@ -887,18 +945,38 @@ export function ChatWindow({
             onChange={handleAttachSelect}
           />
           {/* 输入框区域 */}
-          <div className="rounded-2xl border bg-background focus-within:border-primary/40 focus-within:ring-1 focus-within:ring-primary/20 transition-colors">
-            <Textarea
-              value={input}
-              onChange={(e) => setInput(e.target.value)}
-              onKeyDown={handleKeyDown}
-              onPaste={handlePaste}
-              placeholder="输入消息... (Enter 发送，Shift+Enter 换行，可直接粘贴或拖拽文件)"
-              rows={2}
-              data-embedded-input=""
-              className="border-0 focus-visible:ring-0 focus-visible:ring-offset-0 resize-none px-4 py-3 min-h-[60px]"
-              disabled={isCurrentStreaming || importing || uploadingFiles}
-            />
+          <div className="relative rounded-2xl border bg-background focus-within:border-primary/40 focus-within:ring-1 focus-within:ring-primary/20 transition-colors">
+            {/* 原输入框内容（语音输入时透明隐藏，保持挂载/占位，避免打断正在进行的指针序列） */}
+            <div className={cn(voice.status !== 'idle' && 'pointer-events-none opacity-0')}>
+              {/* 文本输入区：长按进入语音输入（松手结束并上传，上滑取消） */}
+              <div
+                className="relative"
+                data-voice-hold=""
+                onPointerDown={(e) => {
+                  if (!voiceEnabled) return
+                  if (voice.status !== 'idle' || isCurrentStreaming || importing || uploadingFiles || !currentBookId) return
+                  if (e.pointerType === 'mouse' && e.button !== 0) return
+                  voicePointerIdRef.current = e.pointerId
+                  voicePressStart(e.clientY)
+                }}
+              >
+                <Textarea
+                  ref={textareaRef}
+                  value={input}
+                  onChange={(e) => setInput(e.target.value)}
+                  onKeyDown={handleKeyDown}
+                  onPaste={handlePaste}
+                  placeholder={
+                    voiceEnabled
+                      ? '输入消息...（长按语音转文字 · Enter 发送 · Shift+Enter 换行）'
+                      : '输入消息... (Enter 发送，Shift+Enter 换行，可直接粘贴或拖拽文件)'
+                  }
+                  rows={2}
+                  data-embedded-input=""
+                  className="border-0 focus-visible:ring-0 focus-visible:ring-offset-0 resize-none px-4 py-3 min-h-[60px]"
+                  disabled={isCurrentStreaming || importing || uploadingFiles || voice.status !== 'idle'}
+                />
+              </div>
             {/* 工具栏：工具按钮在左，发送在右（按住期间暂停流式刷新，避免按钮被 DOM 位移吞掉） */}
             <div className="flex items-center justify-between px-3 pb-2" onPointerDown={() => setStreamPaused(true)}>
               <div className="flex items-center gap-1">
@@ -942,28 +1020,167 @@ export function ChatWindow({
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
-              {isCurrentStreaming ? (
-                <Button variant="ghost" size="sm" className="h-7 px-3 text-muted-foreground stop-btn-streaming" onClick={() => stopStreaming()}>
-                  <StopCircle size={15} className="mr-1" />
-                  停止
-                </Button>
-              ) : (
-                <Button
-                  size="icon"
-                  className="h-8 w-8 rounded-full overflow-hidden"
-                  onClick={triggerSend}
-                  disabled={(!input.trim() && pendingFiles.length === 0) || !currentBookId || importing || uploadingFiles}
-                  title="发送"
-                  aria-label="发送"
-                >
-                  <span className={cn('send-plane', sendLaunching && 'send-plane-fly')} aria-hidden="true">
-                    <svg viewBox="0 0 20 20" style={{ width: 15, height: 15 }}>
-                      <path d="M17.5 2.5 9 11M17.5 2.5l-5 15-3.5-6.5L2.5 7.5l15-5Z" />
-                    </svg>
-                  </span>
-                </Button>
-              )}
+              <div className="flex items-center gap-1">
+                {!isCurrentStreaming && voiceEnabled && (
+                  <>
+                    {voice.status === 'recording' && (
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                        title="取消录音"
+                        onClick={voice.cancel}
+                      >
+                        <X size={15} />
+                      </Button>
+                    )}
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      className={cn(
+                        'h-7 w-7 rounded-full transition-colors',
+                        voice.status === 'recording'
+                          ? 'text-destructive hover:text-destructive'
+                          : 'bg-primary/[0.07] text-primary hover:bg-primary/15 hover:text-primary',
+                      )}
+                      disabled={!currentBookId || importing || uploadingFiles || voice.status === 'transcribing' || voice.status === 'preparing'}
+                      title={
+                        voice.status === 'recording'
+                          ? '点击结束录音并识别'
+                          : voice.status === 'transcribing' || voice.status === 'preparing'
+                            ? '正在识别语音…'
+                            : '语音记账：长按输入框或点击开始说话'
+                      }
+                      aria-label="语音记账"
+                      onClick={voice.toggle}
+                    >
+                      {voice.status === 'transcribing' || voice.status === 'preparing'
+                        ? <Loader2 size={16} className="animate-spin" />
+                        : <Mic size={16} />}
+                    </Button>
+                  </>
+                )}
+                {isCurrentStreaming ? (
+                  <Button variant="ghost" size="sm" className="h-7 px-3 text-muted-foreground stop-btn-streaming" onClick={() => stopStreaming()}>
+                    <StopCircle size={15} className="mr-1" />
+                    停止
+                  </Button>
+                ) : (
+                  <Button
+                    size="icon"
+                    className="h-8 w-8 rounded-full overflow-hidden"
+                    onClick={triggerSend}
+                    disabled={(!input.trim() && pendingFiles.length === 0) || !currentBookId || importing || uploadingFiles}
+                    title="发送"
+                    aria-label="发送"
+                  >
+                    <span className={cn('send-plane', sendLaunching && 'send-plane-fly')} aria-hidden="true">
+                      <svg viewBox="0 0 20 20" style={{ width: 15, height: 15 }}>
+                        <path d="M17.5 2.5 9 11M17.5 2.5l-5 15-3.5-6.5L2.5 7.5l15-5Z" />
+                      </svg>
+                    </span>
+                  </Button>
+                )}
+              </div>
+              </div>
             </div>
+            {/* 语音输入时：不透明覆盖整块输入框，居中展示随音量实时跳动的音量条与操作 */}
+            {voice.status !== 'idle' && (
+              <div
+                className={cn(
+                  'voice-overlay absolute inset-0 z-10 flex select-none flex-col items-center justify-center gap-1.5 overflow-hidden rounded-2xl border bg-background px-3',
+                  voiceCancelling ? 'border-destructive/40' : 'border-primary/25',
+                )}
+              >
+                {/* 顶部柔光底纹（覆盖层本身不透明，原输入框不可见） */}
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0"
+                  style={{
+                    background: voiceCancelling
+                      ? 'radial-gradient(120% 90% at 50% 0%, hsl(var(--destructive) / 0.16), transparent 65%)'
+                      : 'radial-gradient(120% 90% at 50% 0%, hsl(var(--primary) / 0.14), transparent 65%)',
+                  }}
+                />
+                <div className="relative flex w-full items-center gap-2">
+                  <div
+                    className={cn(
+                      'flex h-10 min-w-0 flex-1 items-center justify-center rounded-full border px-4',
+                      voiceCancelling
+                        ? 'border-destructive/20 bg-destructive/[0.06]'
+                        : 'border-primary/15 bg-primary/[0.05]',
+                    )}
+                    style={{
+                      filter: voiceCancelling
+                        ? 'drop-shadow(0 0 8px hsl(var(--destructive) / 0.35))'
+                        : 'drop-shadow(0 0 8px hsl(var(--primary) / 0.35))',
+                    }}
+                  >
+                    <span className={voiceCancelling ? 'text-destructive' : 'text-primary'}>
+                      <VoiceLevelBars bars={37} height={28} barWidth={3} gap={2} speed={1.2} getLevel={voice.getLevel} />
+                    </span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-2">
+                    {voice.status !== 'transcribing' && (
+                      <button
+                        type="button"
+                        onClick={voice.cancel}
+                        title="取消录音"
+                        aria-label="取消录音"
+                        className={cn(
+                          'voice-action-btn inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border bg-background/70 text-muted-foreground hover:text-foreground',
+                          voiceCancelling
+                            ? 'border-destructive/40 text-destructive hover:text-destructive'
+                            : 'border-border hover:border-foreground/30',
+                        )}
+                      >
+                        <X size={14} />
+                      </button>
+                    )}
+                    {voice.status === 'recording' ? (
+                      <button
+                        type="button"
+                        onClick={voice.toggle}
+                        title="完成并识别"
+                        aria-label="完成并识别"
+                        className="voice-action-btn inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground shadow-sm hover:brightness-105"
+                      >
+                        <Check size={15} strokeWidth={3} />
+                      </button>
+                    ) : (
+                      <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-primary/20 bg-primary/10 text-primary">
+                        <Loader2 size={15} className="animate-spin" />
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="relative flex items-center gap-2 text-[11px]">
+                  <span className="inline-flex items-center gap-1.5">
+                    <span
+                      className={cn(
+                        'voice-live-dot h-1.5 w-1.5 rounded-full',
+                        voiceCancelling ? 'bg-destructive' : 'bg-primary',
+                      )}
+                    />
+                    <span className={cn('font-semibold', voiceCancelling ? 'text-destructive' : 'text-foreground')}>
+                      {voiceStatusLabel}
+                    </span>
+                  </span>
+                  {voice.status === 'recording' && !voiceCancelling && (
+                    <>
+                      <span className="tabular-nums text-muted-foreground">{formatRecordElapsed(voice.elapsed)}</span>
+                      <span className="text-muted-foreground/50">·</span>
+                      <span className="text-muted-foreground">松开结束 · 上滑取消</span>
+                    </>
+                  )}
+                  {voice.status === 'recording' && voiceCancelling && (
+                    <span className="text-muted-foreground">松手不会上传</span>
+                  )}
+                  {voice.status === 'preparing' && <span className="text-muted-foreground">正在开启麦克风</span>}
+                  {voice.status === 'transcribing' && <span className="text-muted-foreground">结果将自动填入输入框</span>}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>

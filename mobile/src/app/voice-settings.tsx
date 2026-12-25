@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { ActivityIndicator, Pressable, Switch, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { CheckCircle2, ChevronLeft, Cloud, HardDrive, Mic, Pencil, Plus, Server, Smartphone, Trash2, TriangleAlert } from 'lucide-react-native';
+import { CheckCircle2, ChevronLeft, Cloud, HardDrive, Pencil, Plus, Server, Smartphone, Trash2, TriangleAlert } from 'lucide-react-native';
 import { useTheme, alpha, haptics } from '@/theme';
+import { useAuth } from '@/stores/auth';
 import { Screen } from '@/components/Screen';
 import { Card } from '@/components/ui/Card';
 import { Text } from '@/components/ui/Text';
@@ -14,13 +15,16 @@ import { Btn, ErrorText, LabeledInput } from '@/components/settings/shared';
 import {
   VOICE_MODE_LABELS,
   readVoicePrefs,
+  refreshVoiceEnabled,
   saveCloudConfigId,
+  saveVoiceEnabled,
   saveVoiceMode,
   voiceApi,
   type VoiceAsrConfig,
   type VoiceMode,
   type VoiceModelStatus,
 } from '@/services/voice';
+import { useVoiceEnabled } from '@/hooks/useVoiceEnabled';
 import {
   downloadLocalModel,
   getLocalVoiceModelSnapshot,
@@ -31,7 +35,7 @@ import {
 } from '@/services/voice-local';
 
 // 语音记账设置页：识别方式（云供应商 / 服务器 ASR / App 本地 ASR）、云 ASR 配置（可公开）、
-// 服务器与本地离线模型（下载 / 停止 / 卸载）。模型与配置就绪后，AI 助手输入框的麦克风才可用。
+// 服务器与本地离线模型（下载 / 停止 / 加载·卸载内存 / 删除文件）。模型与配置就绪后，AI 助手输入框的麦克风才可用。
 
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return '0 MB';
@@ -40,10 +44,20 @@ function formatBytes(bytes: number): string {
 }
 
 const MODE_META: Record<VoiceMode, { label: string; desc: string; Icon: typeof Cloud }> = {
-  cloud: { label: VOICE_MODE_LABELS.cloud, desc: '后端代理转发 OpenAI 兼容 /audio/transcriptions，需填写接口地址、模型与 Key', Icon: Cloud },
-  server: { label: VOICE_MODE_LABELS.server, desc: '服务端下载离线模型并识别，所有客户端共享，音频不出服务器', Icon: Server },
-  local: { label: VOICE_MODE_LABELS.local, desc: '手机本地离线识别，模型下载到本机，无需联网（仅 Android / iOS）', Icon: Smartphone },
+  cloud: { label: VOICE_MODE_LABELS.cloud, desc: '后端代理转发云识别接口，可配置多个并公开共享', Icon: Cloud },
+  server: { label: VOICE_MODE_LABELS.server, desc: '服务器离线识别，模型下载一次全站共享', Icon: Server },
+  local: { label: VOICE_MODE_LABELS.local, desc: '手机离线识别，需先下载模型（约 230 MB，仅 Android / iOS）', Icon: Smartphone },
 };
+
+function serverPhaseLabel(st: VoiceModelStatus | null): string {
+  if (!st) return '未下载';
+  if (st.installed) return st.loaded ? '已加载' : '已下载';
+  if (st.downloading) return '下载中';
+  if (st.phase === 'verifying') return '校验中';
+  if (st.phase === 'paused') return '已停止';
+  if (st.phase === 'error') return '下载失败';
+  return '未下载';
+}
 
 function StatusChip({ ok, pending, text }: { ok: boolean; pending?: boolean; text: string }) {
   const { colors } = useTheme();
@@ -79,6 +93,9 @@ function VoiceSettingsContent() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const confirm = useConfirm();
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'ADMIN';
+  const voiceEnabled = useVoiceEnabled();
 
   const [mode, setMode] = useState<VoiceMode>('server');
   const [cloudConfigId, setCloudConfigId] = useState<string | null>(null);
@@ -141,6 +158,7 @@ function VoiceSettingsContent() {
   useEffect(() => {
     void (async () => {
       const prefs = await readVoicePrefs();
+      await refreshVoiceEnabled();
       if (!aliveRef.current) return;
       setMode(prefs.mode);
       setCloudConfigId(prefs.cloudConfigId);
@@ -162,10 +180,27 @@ function VoiceSettingsContent() {
     return () => clearInterval(timer);
   }, [serverStatus?.downloading, loadServerStatus]);
 
-  const selectMode = async (m: VoiceMode) => {
+  const toggleEnabled = async (next: boolean) => {
     haptics.tap();
-    setMode(m);
-    await saveVoiceMode(m);
+    try {
+      await saveVoiceEnabled(next);
+      showToast(next ? '已启用语音记账' : '已关闭语音记账');
+    } catch {
+      showToast('保存失败，请重试');
+    }
+  };
+
+  const selectMode = async (m: VoiceMode) => {
+    if (m === mode) return;
+    haptics.tap();
+    try {
+      // 先落盘再更新界面，保存失败时不会出现「看似已切换、重进又变回原样」
+      await saveVoiceMode(m);
+      setMode(m);
+      showToast(`已切换为${VOICE_MODE_LABELS[m]}`);
+    } catch {
+      showToast('识别方式保存失败，请重试');
+    }
   };
 
   const selectCloudConfig = async (c: VoiceAsrConfig) => {
@@ -242,6 +277,7 @@ function VoiceSettingsContent() {
     confirm({
       title: '删除云语音识别配置',
       message: `确定要删除「${c.name || c.model}」吗？使用该配置的其他账号将需要重新选择。`,
+      holdToConfirm: true,
       onConfirm: async () => {
         try {
           await voiceApi.deleteAsrConfig(c.id);
@@ -280,12 +316,13 @@ function VoiceSettingsContent() {
     }
   };
 
-  const confirmUninstallServer = () => {
+  const confirmDeleteServer = () => {
     confirm({
-      title: '卸载服务器语音模型',
+      title: '删除服务器语音模型文件',
       message: '将停止下载并删除服务器上的离线模型文件（约 230MB），所有使用「服务器 ASR」的用户都需要重新下载后才能识别。',
+      holdToConfirm: true,
       onConfirm: async () => {
-        await runServerAction(() => voiceApi.uninstallServerModel(), '服务器语音模型已卸载');
+        await runServerAction(() => voiceApi.uninstallServerModel(), '服务器模型文件已删除');
       },
     });
   };
@@ -312,11 +349,12 @@ function VoiceSettingsContent() {
 
   const confirmUninstallLocal = () => {
     confirm({
-      title: '卸载本地语音模型',
-      message: '将删除手机上下载的离线语音模型（约 230MB），卸载后需要重新下载才能使用「App 本地 ASR」。',
+      title: '删除本地语音模型文件',
+      message: '将删除手机上的离线语音模型（约 230MB），需要重新下载才能使用「App 本地 ASR」。',
+      holdToConfirm: true,
       onConfirm: async () => {
         await uninstallLocalModel();
-        showToast('本地语音模型已卸载');
+        showToast('本地模型文件已删除');
       },
     });
   };
@@ -330,12 +368,18 @@ function VoiceSettingsContent() {
       server: {
         ready: serverReady,
         pending: !!serverStatus?.downloading || serverStatus?.phase === 'verifying',
-        text: serverReady ? '已就绪' : serverStatus?.downloading ? `下载中 ${Math.round((serverStatus.progress || 0) * 100)}%` : serverStatus?.downloadedBytes ? `已暂停 ${Math.round((serverStatus.progress || 0) * 100)}%` : '未下载',
+        text: serverReady
+          ? (serverStatus?.loaded ? '已加载' : '已下载')
+          : serverStatus?.downloading
+            ? `下载中 ${Math.round((serverStatus.progress || 0) * 100)}%`
+            : serverStatus?.downloadedBytes
+              ? `已停止 ${Math.round((serverStatus.progress || 0) * 100)}%`
+              : '未下载',
       },
       local: {
         ready: localReady,
         pending: localModel.downloading,
-        text: localReady ? '已就绪' : localModel.downloading ? `下载中 ${Math.round((localModel.progress || 0) * 100)}%` : localModel.downloadedBytes ? `已暂停 ${Math.round((localModel.progress || 0) * 100)}%` : '未下载',
+        text: localReady ? '已就绪' : localModel.downloading ? `下载中 ${Math.round((localModel.progress || 0) * 100)}%` : localModel.downloadedBytes ? `已停止 ${Math.round((localModel.progress || 0) * 100)}%` : '未下载',
       },
     };
   }, [configs, cloudConfigId, serverStatus, localModel]);
@@ -364,19 +408,20 @@ function VoiceSettingsContent() {
           <Text style={{ fontSize: 20, fontWeight: '700' }}>语音记账</Text>
         </View>
 
-        {/* 使用说明 */}
-        <FadeInView>
+        {/* 启用开关 */}
+        <FadeInView index={1}>
           <Card className="px-5 py-4 mb-4">
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
-              <View style={{ width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.primary, 0.12) }}>
-                <Mic size={16} color={colors.primary} />
-              </View>
               <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 15, fontWeight: '600' }}>在 AI 助手输入框点麦克风说话</Text>
-                <Text variant="muted" style={{ fontSize: 11.5, marginTop: 2, lineHeight: 17 }}>
-                  例如说「午饭 30」「昨天打车 18 块」，识别结果会填入输入框，确认后再发送走现有 AI 自然语言记账链路，识别失败可重试或直接编辑。
-                </Text>
+                <Text style={{ fontSize: 15, fontWeight: '600' }}>启用语音记账</Text>
+                <Text variant="muted" style={{ fontSize: 11.5, marginTop: 2 }}>关闭后输入框隐藏麦克风，长按输入框也不再触发语音输入</Text>
               </View>
+              <Switch
+                value={voiceEnabled}
+                onValueChange={(v) => { void toggleEnabled(v); }}
+                trackColor={{ true: colors.primary }}
+                thumbColor="#fff"
+              />
             </View>
           </Card>
         </FadeInView>
@@ -429,7 +474,7 @@ function VoiceSettingsContent() {
               <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 8 }}>
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 15, fontWeight: '600' }}>云语音识别配置</Text>
-                  <Text variant="muted" style={{ fontSize: 11.5, marginTop: 2 }}>由服务端代理转发，API Key 只存服务端不回传；公开后其他账号可直接选用</Text>
+                  <Text variant="muted" style={{ fontSize: 11.5, marginTop: 2 }}>API Key 只存服务端；公开后其他账号可选用</Text>
                 </View>
                 <Pressable
                   onPress={() => { haptics.tap(); openAdd(); }}
@@ -457,7 +502,7 @@ function VoiceSettingsContent() {
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 10 }}>
                     <View style={{ flex: 1 }}>
                       <Text style={{ fontSize: 12.5, fontWeight: '500' }}>公开给他人使用</Text>
-                      <Text variant="muted" style={{ fontSize: 11 }}>其他账号可在自己的设置里直接选用这份配置（看不到 API Key）</Text>
+                      <Text variant="muted" style={{ fontSize: 11 }}>其他账号可直接选用（看不到 API Key）</Text>
                     </View>
                     <Pressable
                       onPress={() => setForm((f) => ({ ...f, shared: !f.shared }))}
@@ -477,7 +522,7 @@ function VoiceSettingsContent() {
                 <ActivityIndicator size="small" color={colors.primary} style={{ paddingVertical: 12 }} />
               ) : configs.length === 0 ? (
                 <Text variant="muted" style={{ fontSize: 12.5, textAlign: 'center', paddingVertical: 12, borderWidth: 1, borderStyle: 'dashed', borderColor: colors.border, borderRadius: 12 }}>
-                  暂无配置，点击「新增」添加（如 SiliconFlow SenseVoice、OpenAI Whisper）
+                  暂无配置，点击「新增」添加
                 </Text>
               ) : (
                 <View style={{ gap: 8 }}>
@@ -557,12 +602,12 @@ function VoiceSettingsContent() {
                   <StatusChip
                     ok={serverStatus.installed}
                     pending={serverStatus.downloading || serverStatus.phase === 'verifying'}
-                    text={serverStatus.installed ? '已就绪' : serverStatus.downloading ? '下载中' : serverStatus.phase === 'verifying' ? '校验中' : serverStatus.phase === 'paused' ? '已停止' : serverStatus.phase === 'error' ? '下载失败' : '未下载'}
+                    text={serverPhaseLabel(serverStatus)}
                   />
                 )}
               </View>
               <Text variant="muted" style={{ fontSize: 11.5, lineHeight: 17, marginBottom: 10 }}>
-                使用 SenseVoiceSmall INT8 + Silero VAD 在服务器本地识别，音频不上传第三方；首次识别会懒加载模型（可能需要几秒）。下载可随时停止并从断点续传，卸载会删除服务器上的模型文件。
+                服务器离线识别，下载一次全站共享；卸载只释放内存、不删文件。
               </Text>
               <ErrorText msg={serverError || serverStatus?.error || ''} />
               {serverStatus && (serverStatus.downloading || serverStatus.phase === 'verifying' || (!serverStatus.installed && serverStatus.downloadedBytes > 0)) && (
@@ -590,14 +635,29 @@ function VoiceSettingsContent() {
                     loading={serverBusy}
                   />
                 )}
-                {(serverStatus?.installed || (serverStatus?.downloadedBytes ?? 0) > 0) && !serverStatus?.downloading && (
-                  <Btn title="卸载模型" variant="danger" onPress={confirmUninstallServer} loading={serverBusy} />
+                {serverStatus?.installed && serverStatus?.loaded && (
+                  <Btn
+                    title="卸载"
+                    variant="secondary"
+                    onPress={() => { haptics.tap(); void runServerAction(() => voiceApi.unloadServerModel(), '已卸载（模型文件保留，可随时重新加载）'); }}
+                    loading={serverBusy}
+                  />
+                )}
+                {serverStatus?.installed && !serverStatus?.loaded && (
+                  <Btn
+                    title="加载"
+                    onPress={() => { haptics.tap(); void runServerAction(() => voiceApi.loadServerModel(), '模型已加载'); }}
+                    loading={serverBusy}
+                  />
+                )}
+                {(serverStatus?.installed || (serverStatus?.downloadedBytes ?? 0) > 0) && !serverStatus?.downloading && isAdmin && (
+                  <Btn title="删除模型文件" variant="danger" onPress={confirmDeleteServer} loading={serverBusy} />
                 )}
                 {serverStatus?.phase === 'error' && (
-                  <Btn title="重试下载" variant="secondary" onPress={() => { void runServerAction(() => voiceApi.startServerModelDownload()); }} loading={serverBusy} />
+                  <Btn title="重试下载" variant="secondary" onPress={() => { haptics.tap(); void runServerAction(() => voiceApi.startServerModelDownload()); }} loading={serverBusy} />
                 )}
               </View>
-              <Text variant="muted" style={{ fontSize: 11, marginTop: 8 }}>卸载服务器模型需要管理员权限；普通用户下载后可正常使用。</Text>
+              <Text variant="muted" style={{ fontSize: 11, marginTop: 8 }}>卸载只释放内存，识别时会自动重新加载；删除模型文件需管理员权限。</Text>
             </Card>
           </FadeInView>
         )}
@@ -625,7 +685,7 @@ function VoiceSettingsContent() {
                 )}
               </View>
               <Text variant="muted" style={{ fontSize: 11.5, lineHeight: 17, marginBottom: 10 }}>
-                模型下载到手机本机后，录音与识别都在本机完成（离线可用）；识别消耗手机 CPU 与内存，建议单次录音不超过 {60} 秒。与服务端共用同一份模型清单（相同大小与 SHA-256 校验），支持断点续传、停止与卸载。
+                下载到手机后离线识别，与服务器共用同一份模型；支持断点续传、停止与删除。
               </Text>
               <ErrorText msg={localModel.error || ''} />
               {(localModel.downloading || (!localModel.installed && localModel.downloadedBytes > 0)) && (
@@ -645,7 +705,7 @@ function VoiceSettingsContent() {
                   <Btn title="停止下载" variant="secondary" onPress={stopLocalDownload} />
                 )}
                 {(localModel.installed || localModel.downloadedBytes > 0) && !localModel.downloading && (
-                  <Btn title="卸载模型" variant="danger" onPress={confirmUninstallLocal} />
+                  <Btn title="删除模型文件" variant="danger" onPress={confirmUninstallLocal} />
                 )}
               </View>
               {localModel.files.length > 0 && (
@@ -662,7 +722,7 @@ function VoiceSettingsContent() {
         )}
 
         <Text variant="muted" style={{ fontSize: 11.5, textAlign: 'center', lineHeight: 17 }}>
-          识别完成后文本会填入 AI 助手输入框，可修改后再发送；失败可直接重试或手动编辑。
+          识别结果会填入输入框，可修改后再发送。
         </Text>
       </View>
     </Screen>

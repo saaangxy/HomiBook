@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
+import { EnvHttpProxyAgent, fetch as undiciFetch } from 'undici'
 import { SENSE_VOICE_MANIFEST, getVoiceModelDir, type VoiceModelFile } from './manifest.js'
 
 /**
@@ -25,6 +26,8 @@ export interface VoiceModelStatus {
   engine: string
   license: string
   installed: boolean
+  /** 模型是否已加载进内存（由路由层合并 sensevoice 状态；与是否安装/删除文件相互独立） */
+  loaded?: boolean
   downloading: boolean
   phase: VoiceModelPhase
   downloadedBytes: number
@@ -46,6 +49,24 @@ const activeControllers = new Set<AbortController>()
 
 const fileTarget = (f: VoiceModelFile) => path.join(getVoiceModelDir(), f.name)
 const filePart = (f: VoiceModelFile) => `${fileTarget(f)}.part`
+
+/**
+ * 模型下载使用 undici 的 EnvHttpProxyAgent：读取 HTTPS_PROXY / HTTP_PROXY / ALL_PROXY / NO_PROXY。
+ * Node 内置 fetch 不会读取系统代理或这些环境变量，本地有代理但未开 TUN 时需通过环境变量指定。
+ */
+let proxyAgent: EnvHttpProxyAgent | null = null
+function modelFetch(url: string, init: Parameters<typeof undiciFetch>[1] = {}) {
+  if (!proxyAgent) proxyAgent = new EnvHttpProxyAgent()
+  return undiciFetch(url, { ...init, dispatcher: proxyAgent })
+}
+
+/** 把 fetch 失败的底层原因（如 ENOTFOUND / ECONNREFUSED / UND_ERR_CONNECT_TIMEOUT）拼进错误信息 */
+function describeFetchError(err: unknown): string {
+  const e = err as { message?: string; code?: string; cause?: { code?: string } } | null
+  const message = e?.message || String(err)
+  const code = e?.cause?.code || e?.code
+  return code && !message.includes(code) ? `${message}（${code}）` : message
+}
 
 async function statSize(file: string): Promise<number> {
   try {
@@ -144,7 +165,7 @@ async function fetchFile(file: VoiceModelFile): Promise<void> {
       touch()
       const headers: Record<string, string> = {}
       if (offset > 0) headers.Range = `bytes=${offset}-`
-      const res = await fetch(url, { headers, signal: controller.signal, redirect: 'follow' })
+      const res = await modelFetch(url, { headers, signal: controller.signal, redirect: 'follow' })
       if (cancelled) {
         await res.body?.cancel().catch(() => {})
         throw new Error('已停止下载')
@@ -189,7 +210,7 @@ async function fetchFile(file: VoiceModelFile): Promise<void> {
       }
       // 被用户停止：继续抛出交由外层标记为 paused
       if (cancelled) throw new Error('已停止下载')
-      lastErr = err instanceof Error ? err : new Error(String(err))
+      lastErr = new Error(describeFetchError(err))
       // 切下一个镜像；已有 .part 会被沿用续传
       offset = Math.min(await statSize(part), file.bytes)
     } finally {
@@ -273,7 +294,7 @@ export async function stopServerModelDownload(): Promise<VoiceModelStatus> {
   return getServerModelStatus()
 }
 
-/** 卸载模型：停止下载并清空模型目录（含 .part） */
+/** 删除模型文件：停止下载并清空模型目录（含 .part）；仅删除文件，内存中的识别器由调用方先卸载 */
 export async function uninstallServerModel(): Promise<VoiceModelStatus> {
   await stopServerModelDownload()
   await fsp.rm(getVoiceModelDir(), { recursive: true, force: true })

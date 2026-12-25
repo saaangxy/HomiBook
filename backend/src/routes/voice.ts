@@ -9,7 +9,12 @@ import {
   stopServerModelDownload,
   uninstallServerModel,
 } from '../services/voice/model-store.js'
-import { releaseServerRecognizer, transcribeServerWav } from '../services/voice/sensevoice.js'
+import {
+  isServerRecognizerLoaded,
+  loadServerRecognizer,
+  transcribeServerWav,
+  unloadServerRecognizer,
+} from '../services/voice/sensevoice.js'
 import { transcribeWithCloud } from '../services/voice/cloud.js'
 
 /** 单次上传音频上限（16kHz 单声道 PCM16 WAV 约 8MB ≈ 4 分钟） */
@@ -79,7 +84,9 @@ async function readMultipartTranscribe(req: any): Promise<{ mode: string; config
   let wav: Buffer | null = null
   let tooLarge = false
   for await (const part of req.parts()) {
-    if (part.type === 'file') {
+    // @fastify/multipart@6 的 part 没有 `type` 字段：文件 part 带 `file` 流，普通字段带 `value`。
+    // 必须消费每个文件流，否则 busboy 不会结束，整个请求会一直 pending。
+    if (part.file) {
       if (part.fieldname === 'file') {
         const chunks: Buffer[] = []
         let size = 0
@@ -199,26 +206,53 @@ export async function voiceRoutes(app: FastifyInstance) {
     schema: { summary: '获取离线语音模型清单（含镜像地址与校验值）', tags: ['语音记账'] },
   }, async () => SENSE_VOICE_MANIFEST)
 
-  // ── 服务器 ASR 模型：状态 / 下载 / 停止 / 卸载 ──
+  // ── 服务器 ASR 模型：状态 / 下载 / 停止 / 加载·卸载（内存） / 删除文件 ──
+  /** 状态里补上「是否已加载进内存」；与是否已下载/删除文件相互独立 */
+  async function serverModelView() {
+    const status = await getServerModelStatus()
+    return { ...status, loaded: status.installed && isServerRecognizerLoaded() }
+  }
+
   app.get('/server-model', {
     schema: { summary: '获取服务器语音识别模型状态', tags: ['语音记账'] },
-  }, async () => getServerModelStatus())
+  }, async () => serverModelView())
 
   app.post('/server-model/download', {
     schema: { summary: '开始下载服务器语音识别模型（可断点续传）', tags: ['语音记账'] },
-  }, async () => startServerModelDownload())
+  }, async () => {
+    await startServerModelDownload()
+    return serverModelView()
+  })
 
   app.post('/server-model/stop', {
     schema: { summary: '停止下载服务器语音识别模型（保留已下载分片）', tags: ['语音记账'] },
-  }, async () => stopServerModelDownload())
+  }, async () => {
+    await stopServerModelDownload()
+    return serverModelView()
+  })
+
+  app.post('/server-model/load', {
+    schema: { summary: '把服务器语音识别模型加载进内存', tags: ['语音记账'] },
+  }, async () => {
+    await loadServerRecognizer()
+    return serverModelView()
+  })
+
+  app.post('/server-model/unload', {
+    schema: { summary: '从内存卸载服务器语音识别模型（不删除模型文件）', tags: ['语音记账'] },
+  }, async () => {
+    await unloadServerRecognizer()
+    return serverModelView()
+  })
 
   app.delete('/server-model', {
-    schema: { summary: '卸载服务器语音识别模型（仅管理员，清空模型目录）', tags: ['语音记账'] },
+    schema: { summary: '删除服务器语音识别模型文件（仅管理员，停止下载并清空模型目录）', tags: ['语音记账'] },
   }, async (req, reply) => {
     const userId = (req as any).user.id as string
     if (!(await isAdminUser(userId))) return reply.status(403).send({ message: '需要管理员权限' })
-    releaseServerRecognizer()
-    return uninstallServerModel()
+    await unloadServerRecognizer()
+    await uninstallServerModel()
+    return { ...(await getServerModelStatus()), loaded: false }
   })
 
   // ── 语音转写：cloud（后端代理云供应商） / server（服务器本地模型） ──

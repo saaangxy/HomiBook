@@ -16,6 +16,7 @@ import { ApiKeyManagement } from '@/components/settings/ApiKeyManagement'
 import { MCPSettings } from '@/components/settings/MCPSettings'
 import { useAuthStore } from '@/stores/auth'
 import { AIAssistantSettings } from '@/components/ai/AISettings'
+import { VoiceSettings } from '@/components/ai/VoiceSettings'
 import { AIMemorySettings } from '@/components/ai/AIMemorySettings'
 import { AiAvatarSettingsCard } from '@/components/ai/AiAvatarSettingsCard'
 import { DataMigrationPanel } from '@/components/backup/DataMigrationPanel'
@@ -36,6 +37,7 @@ import {
   Settings,
   Layers,
   Palette,
+  Mic,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
@@ -77,6 +79,7 @@ const SECTION_TAB: Record<string, SettingsTabKey> = {
   'ai-assistant': 'ai',
   'ai-avatar': 'ai',
   'ai-memory': 'ai',
+  voice: 'ai',
   apikeys: 'ai',
   mcp: 'ai',
   general: 'general',
@@ -318,6 +321,21 @@ export function SettingsPage() {
               </AccordionTrigger>
               <AccordionContent className="pb-5 space-y-6">
                 <AIAssistantSettings />
+              </AccordionContent>
+            </AccordionItem>
+
+            {/* 语音记账：识别方式（云供应商 / 服务器 ASR）、云 ASR 配置、服务器离线模型 */}
+            <AccordionItem value="voice" id="settings-section-voice" className="border rounded-xl px-5">
+              <AccordionTrigger className="text-base font-semibold hover:no-underline">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
+                    <Mic size={16} className="text-primary-foreground" />
+                  </div>
+                  语音记账
+                </div>
+              </AccordionTrigger>
+              <AccordionContent className="pb-5 space-y-6">
+                <VoiceSettings />
               </AccordionContent>
             </AccordionItem>
 

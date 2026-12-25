@@ -58,6 +58,8 @@ export interface VoiceModelStatus {
   engine: string;
   license: string;
   installed: boolean;
+  /** 服务器模型是否已加载进内存（仅 server 模式有意义；与是否已下载/删除文件独立） */
+  loaded?: boolean;
   downloading: boolean;
   phase: VoiceModelPhase;
   downloadedBytes: number;
@@ -83,10 +85,15 @@ export const voiceApi = {
   // 离线模型清单（服务端与 App 本地共用同一版本文件）
   fetchModelManifest: () => http.get<VoiceModelManifest>(`${BASE}/model-manifest`),
 
-  // 服务器端离线模型：状态 / 下载 / 停止 / 卸载
+  // 服务器端离线模型：状态 / 下载 / 停止 / 加载·卸载（内存） / 删除文件
   fetchServerModelStatus: () => http.get<VoiceModelStatus>(`${BASE}/server-model`),
   startServerModelDownload: () => http.post<VoiceModelStatus>(`${BASE}/server-model/download`, {}),
   stopServerModelDownload: () => http.post<VoiceModelStatus>(`${BASE}/server-model/stop`, {}),
+  /** 加载模型到服务器内存（预热） */
+  loadServerModel: () => http.post<VoiceModelStatus>(`${BASE}/server-model/load`, {}),
+  /** 从服务器内存卸载模型（不删除模型文件，可随时重新加载） */
+  unloadServerModel: () => http.post<VoiceModelStatus>(`${BASE}/server-model/unload`, {}),
+  /** 删除服务器上的模型文件（仅管理员） */
   uninstallServerModel: () => http.delete<VoiceModelStatus>(`${BASE}/server-model`),
 };
 
@@ -110,32 +117,74 @@ export async function transcribeWithBackend(params: {
 // ── 本机语音偏好（模式与选中的云 ASR 配置随设备保存，对齐 dsh-go） ──
 const MODE_KEY = 'homibook.voice.mode';
 const CONFIG_KEY = 'homibook.voice.asrConfigId';
+const ENABLED_KEY = 'homibook.voice.enabled';
 
 export interface VoicePrefs {
+  /** 是否启用语音记账（默认启用）：关闭后隐藏麦克风入口且长按输入框不触发语音 */
+  enabled: boolean;
   mode: VoiceMode;
   cloudConfigId: string | null;
 }
 
 export async function readVoicePrefs(): Promise<VoicePrefs> {
   try {
-    const [mode, cloudConfigId] = await Promise.all([
+    const [mode, cloudConfigId, enabled] = await Promise.all([
       AsyncStorage.getItem(MODE_KEY),
       AsyncStorage.getItem(CONFIG_KEY),
+      AsyncStorage.getItem(ENABLED_KEY),
     ]);
     return {
+      enabled: enabled !== 'false',
       mode: mode === 'cloud' || mode === 'server' || mode === 'local' ? mode : 'server',
       cloudConfigId: cloudConfigId || null,
     };
   } catch {
-    return { mode: 'server', cloudConfigId: null };
+    return { enabled: true, mode: 'server', cloudConfigId: null };
   }
 }
 
+/** 保存识别方式（写入失败会抛错，由调用方提示用户，避免静默丢失） */
 export async function saveVoiceMode(mode: VoiceMode): Promise<void> {
-  await AsyncStorage.setItem(MODE_KEY, mode).catch(() => {});
+  await AsyncStorage.setItem(MODE_KEY, mode);
 }
 
 export async function saveCloudConfigId(id: string | null): Promise<void> {
   if (id) await AsyncStorage.setItem(CONFIG_KEY, id).catch(() => {});
   else await AsyncStorage.removeItem(CONFIG_KEY).catch(() => {});
+}
+
+// ── 启用开关（轻量外部 store + AsyncStorage，供 useSyncExternalStore 订阅） ──
+let enabledSnapshot = true;
+const enabledListeners = new Set<() => void>();
+
+function emitEnabled(next: boolean): void {
+  if (enabledSnapshot === next) return;
+  enabledSnapshot = next;
+  enabledListeners.forEach((listener) => {
+    try { listener(); } catch { /* ignore */ }
+  });
+}
+
+export function getVoiceEnabledSnapshot(): boolean {
+  return enabledSnapshot;
+}
+
+export function subscribeVoiceEnabled(listener: () => void): () => void {
+  enabledListeners.add(listener);
+  return () => { enabledListeners.delete(listener); };
+}
+
+/** 从本地存储同步启用状态（进入输入框/设置页时调用） */
+export async function refreshVoiceEnabled(): Promise<boolean> {
+  try {
+    const raw = await AsyncStorage.getItem(ENABLED_KEY);
+    emitEnabled(raw !== 'false');
+  } catch { /* 读取失败保持当前值 */ }
+  return enabledSnapshot;
+}
+
+/** 保存启用状态（写入失败会抛错，由调用方提示用户） */
+export async function saveVoiceEnabled(enabled: boolean): Promise<void> {
+  await AsyncStorage.setItem(ENABLED_KEY, enabled ? 'true' : 'false');
+  emitEnabled(enabled);
 }

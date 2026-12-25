@@ -3968,6 +3968,145 @@ nav {
   text-decoration: underline;
 }
 
+/* 顶部「配置引导」入口呼吸动效：轻缩放 + 光晕扩散 */
+@keyframes onboarding-hint-breathe {
+  0%, 100% {
+    scale: 1;
+    box-shadow: 0 2px 10px hsl(var(--primary) / 0.25), 0 0 0 0 hsl(var(--primary) / 0.45);
+  }
+  50% {
+    scale: 1.045;
+    box-shadow: 0 4px 18px hsl(var(--primary) / 0.4), 0 0 0 7px hsl(var(--primary) / 0);
+  }
+}
+.onboarding-hint-btn {
+  animation: onboarding-hint-breathe 2.2s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-hint-btn {
+    animation: none;
+  }
+}
+
+/* 配置引导收起后的继续提醒 tips 入场 */
+@keyframes onboarding-tips-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.onboarding-tips-in {
+  animation: onboarding-tips-in 0.28s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-tips-in {
+    animation: none;
+  }
+}
+
+/* 配置引导步骤切换：下一步从右滑入、上一步从左滑入，配合淡入 */
+@keyframes onboarding-step-next {
+  from { opacity: 0; transform: translateX(36px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes onboarding-step-prev {
+  from { opacity: 0; transform: translateX(-36px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.onboarding-step-next {
+  animation: onboarding-step-next 0.34s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.onboarding-step-prev {
+  animation: onboarding-step-prev 0.34s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+/* 步骤条完成勾弹出 */
+@keyframes onboarding-step-check-pop {
+  0% { transform: scale(0.5); opacity: 0; }
+  60% { transform: scale(1.2); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.onboarding-step-check {
+  animation: onboarding-step-check-pop 0.26s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+/* 完成引导：大号 √ 完成动效（圆徽弹出 + 路径描边 + 光环扩散 + 星光） */
+@keyframes onboarding-complete-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.onboarding-complete {
+  animation: onboarding-complete-fade 0.3s ease-out;
+}
+@keyframes onboarding-complete-badge-pop {
+  0% { transform: scale(0.35); opacity: 0; }
+  65% { transform: scale(1.12); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.onboarding-complete-badge {
+  animation: onboarding-complete-badge-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes onboarding-check-draw {
+  to { stroke-dashoffset: 0; }
+}
+.onboarding-complete-path {
+  stroke-dasharray: 40;
+  stroke-dashoffset: 40;
+  animation: onboarding-check-draw 0.45s cubic-bezier(0.22, 0.61, 0.36, 1) 0.3s forwards;
+}
+@keyframes onboarding-complete-ripple {
+  0% { transform: scale(0.9); opacity: 0.75; }
+  100% { transform: scale(1.75); opacity: 0; }
+}
+.onboarding-complete-ring {
+  animation: onboarding-complete-ripple 1.5s ease-out infinite;
+}
+.onboarding-complete-ring-delay {
+  animation-delay: 0.5s;
+}
+@keyframes onboarding-sparkle-twinkle {
+  0%, 100% { opacity: 0; transform: scale(0.4); }
+  40% { opacity: 0.9; transform: scale(1.2); }
+  70% { opacity: 0.5; transform: scale(0.9); }
+}
+.onboarding-sparkle {
+  position: absolute;
+  border-radius: 9999px;
+  background-color: hsl(var(--primary));
+  opacity: 0;
+  animation: onboarding-sparkle-twinkle 1.4s ease-in-out infinite;
+}
+.onboarding-sparkle-delay {
+  animation-delay: 0.25s;
+}
+.onboarding-sparkle-delay-2 {
+  animation-delay: 0.55s;
+}
+@keyframes onboarding-complete-text-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.onboarding-complete-text {
+  animation: onboarding-complete-text-in 0.45s cubic-bezier(0.22, 0.61, 0.36, 1) 0.25s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .onboarding-step-next,
+  .onboarding-step-prev,
+  .onboarding-step-check,
+  .onboarding-complete,
+  .onboarding-complete-badge,
+  .onboarding-complete-ring,
+  .onboarding-sparkle,
+  .onboarding-complete-text {
+    animation: none;
+  }
+  .onboarding-sparkle {
+    opacity: 0.7;
+  }
+  .onboarding-complete-path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
+
 /* 终止按钮流式动画 */
 @keyframes stop-inner-glow {
   0%, 100% { box-shadow: inset 0 0 4px rgba(239, 68, 68, 0.3); }
@@ -4955,5 +5094,70 @@ html:root :is(input, textarea)[data-embedded-input] {
     animation: none;
     background-image: none;
     color: hsl(var(--muted-foreground));
+  }
+}
+
+/* 语音输入覆盖层 */
+@keyframes voice-overlay-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes voice-live-pulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.72);
+  }
+}
+.voice-overlay {
+  animation: voice-overlay-in 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.voice-live-dot {
+  animation: voice-live-pulse 1.2s ease-in-out infinite;
+}
+/* 语音覆盖层操作按钮：按下回弹缩放 + 光环 */
+.voice-action-btn {
+  transition:
+    transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 0.16s ease,
+    border-color 0.16s ease,
+    color 0.16s ease,
+    box-shadow 0.16s ease;
+  will-change: transform;
+}
+.voice-action-btn:hover {
+  transform: scale(1.06);
+}
+.voice-action-btn:active {
+  transform: scale(0.84);
+  box-shadow: 0 0 0 4px hsl(var(--primary) / 0.18);
+  transition-duration: 0.08s;
+}
+.voice-action-btn:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .voice-overlay {
+    animation: none;
+  }
+  .voice-live-dot {
+    animation: none;
+  }
+  .voice-action-btn {
+    transition: none;
+  }
+  .voice-action-btn:hover,
+  .voice-action-btn:active {
+    transform: none;
   }
 }

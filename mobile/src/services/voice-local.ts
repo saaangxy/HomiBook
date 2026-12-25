@@ -401,28 +401,173 @@ export interface VoiceRecording {
   stop: () => Promise<Float32Array>;
   /** 取消录音并丢弃数据 */
   cancel: () => Promise<void>;
+  /** 当前输入电平（0~1，实时 RMS，静音接近 0），用于音量条动效 */
+  getLevel: () => number;
 }
 
 export function isVoiceSupportedPlatform(): boolean {
   return Platform.OS === 'android' || Platform.OS === 'ios';
 }
 
-/** 开始录音；原生麦克风采集由 react-native-sherpa-onnx/audio 提供 */
+/** 当前安装包是否包含 Sherpa 原生模块（本地识别与 PCM 采集所需；Expo Go 中为 false） */
+export function hasNativeSherpaModule(): boolean {
+  try {
+    return !!TurboModuleRegistry.get('SherpaOnnx');
+  } catch {
+    return false;
+  }
+}
+
+/** 线性插值重采样：仅在硬件实际采样率不是 16kHz 时兜底 */
+function resampleLinear(input: Float32Array, fromRate: number, toRate: number): Float32Array {
+  const ratio = fromRate / toRate;
+  const length = Math.max(1, Math.floor(input.length / ratio));
+  const out = new Float32Array(length);
+  for (let i = 0; i < length; i++) {
+    const pos = i * ratio;
+    const i0 = Math.floor(pos);
+    const frac = pos - i0;
+    const a = input[i0] ?? 0;
+    const b = input[Math.min(input.length - 1, i0 + 1)] ?? a;
+    out[i] = a + (b - a) * frac;
+  }
+  return out;
+}
+
+/**
+ * Expo Go 等没有 Sherpa 原生模块的环境：云供应商 / 服务器 ASR 只需要麦克风录音，
+ * 改用 Expo 内置 expo-audio 的实时 PCM 流（ExpoAudio.AudioStream，16kHz 单声道 float32）。
+ */
+async function startExpoPcmRecording(): Promise<VoiceRecording> {
+  let AudioModule: any = null;
+  try {
+    const core = await import('expo-modules-core');
+    AudioModule = core.requireNativeModule('ExpoAudio');
+  } catch {
+    AudioModule = null;
+  }
+  if (!AudioModule?.AudioStream) {
+    throw new Error('当前安装包未包含可用的语音采集模块，请更新 Expo Go 或重新安装 App 后再使用');
+  }
+  // 权限（iOS 系统弹窗 / Android 已由 PermissionsAndroid 授权则直接通过）
+  try {
+    const perm = await AudioModule.requestRecordingPermissionsAsync?.();
+    if (perm && perm.granted === false) throw new Error('需要麦克风权限才能语音记账');
+  } catch (e: any) {
+    if (e?.message === '需要麦克风权限才能语音记账') throw e;
+  }
+  try {
+    const audio = await import('expo-audio');
+    await audio.setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+  } catch { /* 音频会话配置失败不阻塞录音 */ }
+
+  const stream = new AudioModule.AudioStream({ sampleRate: 16000, channels: 1, encoding: 'float32' });
+  const chunks: Float32Array[] = [];
+  let total = 0;
+  let actualRate = 16000;
+  let rateFixed = false;
+  let failure: string | null = null;
+  /** 实时电平（0~1）：快起慢落的平滑 RMS，驱动音量条动效 */
+  let level = 0;
+  let stopped = false;
+
+  const pushSamples = (samples: Float32Array) => {
+    if (!samples.length) return;
+    if (total + samples.length > 16000 * (MAX_RECORD_SECONDS + 1)) return; // 超长兜底，前端会先自动停止
+    chunks.push(samples);
+    total += samples.length;
+    let sum = 0;
+    for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+    const target = Math.min(1, Math.sqrt(sum / samples.length) * 5);
+    level = target > level ? level + (target - level) * 0.6 : level + (target - level) * 0.25;
+  };
+
+  const onBuffer = (buf: any) => {
+    try {
+      if (!rateFixed && buf?.sampleRate) {
+        // 优先按实际采样率记录：若硬件给的不是 16k，stop 时统一重采样
+        actualRate = Number(buf.sampleRate) || 16000;
+        rateFixed = true;
+      }
+      if (!buf?.data) return;
+      const raw = new Float32Array(buf.data as ArrayBuffer);
+      const channels = Math.max(1, Number(buf.channels) || 1);
+      if (channels === 1) {
+        pushSamples(raw);
+        return;
+      }
+      const mono = new Float32Array(Math.floor(raw.length / channels));
+      for (let i = 0; i < mono.length; i++) {
+        let sum = 0;
+        for (let c = 0; c < channels; c++) sum += raw[i * channels + c] || 0;
+        mono[i] = sum / channels;
+      }
+      pushSamples(mono);
+    } catch { /* 忽略单个缓冲异常 */ }
+  };
+
+  const bufferSub = stream.addListener('audioStreamBuffer', onBuffer);
+  const statusSub = stream.addListener('audioStreamStatus', (s: any) => {
+    if (s?.error) failure = String(s.error);
+  });
+  try {
+    await stream.start();
+  } catch (err: any) {
+    bufferSub?.remove?.();
+    statusSub?.remove?.();
+    try { stream.stop?.(); } catch { /* ignore */ }
+    const msg = String(err?.message || err || '');
+    if (/permission/i.test(msg)) throw new Error('需要麦克风权限才能语音记账');
+    throw new Error(`无法开始录音：${msg || '未知错误'}`);
+  }
+  const cleanup = () => {
+    if (stopped) return;
+    stopped = true;
+    bufferSub?.remove?.();
+    statusSub?.remove?.();
+    try { stream.stop?.(); } catch { /* ignore */ }
+    try { stream.release?.(); } catch { /* ignore */ }
+  };
+  return {
+    stop: async () => {
+      cleanup();
+      if (failure && total === 0) throw new Error(`录音失败：${failure}`);
+      let out: Float32Array = new Float32Array(total);
+      let offset = 0;
+      for (const c of chunks) {
+        out.set(c, offset);
+        offset += c.length;
+      }
+      if (actualRate !== 16000) out = resampleLinear(out, actualRate, 16000);
+      return out;
+    },
+    cancel: async () => {
+      cleanup();
+    },
+    getLevel: () => level,
+  };
+}
+
+/** 开始录音；有 Sherpa 原生模块时用其 PCM 采集，否则（Expo Go）用 expo-audio 实时 PCM 流 */
 export async function startVoiceRecording(): Promise<VoiceRecording> {
   const nativeModule = await resolveNativeSherpa();
-  if (!nativeModule) {
-    throw new Error('当前安装包未包含本地语音识别原生模块，请重新安装 App 后再使用');
-  }
+  if (!nativeModule) return startExpoPcmRecording();
   const { createPcmLiveStream } = await import('react-native-sherpa-onnx/audio');
   const stream = createPcmLiveStream({ sampleRate: 16000, channelCount: 1 });
   const chunks: Float32Array[] = [];
   let total = 0;
   let failure: string | null = null;
+  /** 实时电平（0~1）：快起慢落的平滑 RMS，驱动音量条动效 */
+  let level = 0;
   const unsubData = stream.onData((samples) => {
     if (!samples?.length) return;
     if (total + samples.length > 16000 * (MAX_RECORD_SECONDS + 1)) return; // 超长兜底，前端会先自动停止
     chunks.push(samples);
     total += samples.length;
+    let sum = 0;
+    for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+    const target = Math.min(1, Math.sqrt(sum / samples.length) * 5);
+    level = target > level ? level + (target - level) * 0.6 : level + (target - level) * 0.25;
   });
   const unsubError = stream.onError((msg) => { failure = msg || '录音失败'; });
   try {
@@ -452,6 +597,7 @@ export async function startVoiceRecording(): Promise<VoiceRecording> {
       await stream.stop().catch(() => {});
       cleanup();
     },
+    getLevel: () => level,
   };
 }
 

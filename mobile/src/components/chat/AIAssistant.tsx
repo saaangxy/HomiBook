@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { buildImportMessage, parseImportMessage, IMPORT_AI_SOURCES, IMPORT_SOURCE_LABELS, isAwaitingUserAction } from '@homibook/core';
-import { ActivityIndicator, BackHandler, FlatList, Image, NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, SectionList, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, BackHandler, FlatList, Image, Keyboard, NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, SectionList, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Markdown from 'react-native-markdown-display';
 import { AlertTriangle, ArrowDown, Bot, Camera, Check, ChevronDown, Copy, FileText, FileUp, Globe, ImagePlus, List, Mic, MoreHorizontal, Pencil, Plus, RefreshCw, Send, Settings, Shirt, Sparkles, StopCircle, Trash2, X } from 'lucide-react-native';
 import * as Clipboard from 'expo-clipboard';
+import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useTheme, alpha, haptics } from '@/theme';
 import { Text } from '@/components/ui/Text';
@@ -24,6 +25,7 @@ import { DownloadModeSheet } from '@/components/chrome/DownloadModeSheet';
 import { downloadAttachment, resolveRemoteUrl, type DownloadMode } from '@/services/http';
 import { useAssistantProfile } from '@/hooks/useAssistantProfile';
 import { useVoiceInput } from '@/hooks/useVoiceInput';
+import { useVoiceEnabled } from '@/hooks/useVoiceEnabled';
 import { useLive2DAvatar } from '@/hooks/useLive2DAvatar';
 import { PetAvatar } from './PetAvatar';
 import type { Message, MessageBlock, ChatInjection } from '@homibook/core';
@@ -37,6 +39,8 @@ import { ImportFileCard } from './ImportPreviewCard';
 import { NestedSquares } from './NestedSquares';
 import { ChatReasoning } from './ChatReasoning';
 import { Collapse } from '@/components/ui/Collapse';
+import { VoiceLevelBars } from './VoiceLevelBars';
+import { AnimatedPressable } from '@/components/AnimatedPressable';
 
 // AI 财务助手聊天主体(可嵌入:AI 弹窗 / 记一笔弹窗 AI tab)
 // 复刻 web 端 ChatWindow 能力:流式/Markdown/思考块/工具卡(确认·补充信息·切换账本)/小票上传/账单导入/联网搜索/重发
@@ -92,12 +96,42 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
   const [editingMsg, setEditingMsg] = useState<Message | null>(null);
   const inputRef = useRef<TextInput>(null);
   // 语音记账：录音转写后填入输入框（可编辑），用户确认发送后走现有自然语言记账链路
+  const voiceEnabled = useVoiceEnabled();
   const voice = useVoiceInput({
     onText: (text) => {
       setInput((prev) => (prev.trim() ? `${prev.trim()} ${text}` : text));
       requestAnimationFrame(() => inputRef.current?.focus());
     },
   });
+  // 进入语音输入（长按输入框 / 点击麦克风）时收起键盘与聚焦，避免输入框长按的系统菜单遮挡
+  useEffect(() => {
+    if (voice.status === 'idle') return;
+    inputRef.current?.blur();
+    Keyboard.dismiss();
+  }, [voice.status]);
+  const voiceCancelling = voice.status === 'recording' && voice.cancelHint;
+  const voiceAccent = voiceCancelling ? colors.expense : colors.primary;
+  const voiceElapsedText = `${Math.floor(voice.elapsed / 60)}:${String(voice.elapsed % 60).padStart(2, '0')}`;
+  const voiceStatusLabel = voice.status === 'preparing'
+    ? '正在准备…'
+    : voice.status === 'transcribing'
+      ? '正在识别语音…'
+      : voiceCancelling
+        ? '松开取消'
+        : '正在聆听';
+  const voiceSubHint = voice.status === 'preparing'
+    ? '正在开启麦克风'
+    : voice.status === 'transcribing'
+      ? '结果将自动填入输入框'
+      : voiceCancelling
+        ? '松手不会上传'
+        : '';
+  // 语音覆盖层入场(共享值驱动,避免使用 entering)
+  const voiceAppear = useAppearProgress({ active: voice.status !== 'idle', duration: 180 });
+  const voiceOverlayAnim = useAnimatedStyle(() => ({
+    opacity: voiceAppear.value,
+    transform: [{ translateY: (1 - voiceAppear.value) * 6 }],
+  }));
   const [pendingImages, setPendingImages] = useState<{ id: string; uri: string; fullUrl: string; originalFilename: string }[]>([]);
   const [sessionListOpen, setSessionListOpen] = useState(false);
   /** 顶部「更多」菜单(形象设置 / 助手设置) */
@@ -1113,40 +1147,41 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
             })()}
           </View>
         )}
-        <View style={{ borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.elevated, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 7 }}>
-          {/* 语音录制/识别状态提示 */}
-          {voice.status === 'recording' && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingBottom: 6 }}>
-              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.expense }} />
-              <Text style={{ flex: 1, fontSize: 12, color: colors.expense }}>
-                正在录音 {String(Math.floor(voice.elapsed / 60))}:{String(voice.elapsed % 60).padStart(2, '0')} · 说完再点麦克风
-              </Text>
-              <Pressable hitSlop={8} onPress={voice.cancel} style={composerBtn}>
-                <Text style={{ fontSize: 12, color: colors.mutedForeground }}>取消</Text>
-              </Pressable>
+        <View style={{ position: 'relative', borderRadius: 20, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.elevated, overflow: 'hidden' }}>
+          {/* 原输入框内容（语音输入时透明隐藏，保持挂载/占位，避免打断正在进行的触摸序列） */}
+          <View style={{ opacity: voice.status === 'idle' ? 1 : 0, paddingHorizontal: 12, paddingTop: 8, paddingBottom: 7 }}>
+            {/* 文本输入区：长按进入语音输入（松手结束并上传，上滑取消） */}
+            <View
+              style={{ position: 'relative', justifyContent: 'center' }}
+              onTouchStart={(e) => {
+                if (!isStreaming && voiceEnabled) voice.pressStart(e.nativeEvent.pageY);
+              }}
+              onTouchMove={(e) => voice.pressMove(e.nativeEvent.pageY)}
+              onTouchEnd={() => voice.pressEnd()}
+              onTouchCancel={() => voice.pressCancel()}
+            >
+              <TextInput
+                ref={inputRef}
+                value={input}
+                onChangeText={setInput}
+                placeholder={
+                  editingMsg
+                    ? '修改后重新发送(移除后续消息)…'
+                    : voiceEnabled
+                      ? '输入消息…（长按语音转文字）'
+                      : '输入消息…'
+                }
+                placeholderTextColor={colors.mutedForeground}
+                style={{ minHeight: 34, maxHeight: 108, color: colors.foreground, fontSize: 14, lineHeight: 19, paddingHorizontal: 2, paddingVertical: 4 }}
+                multiline
+              />
             </View>
-          )}
-          {voice.status === 'transcribing' && (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingBottom: 6 }}>
-              <ActivityIndicator size="small" color={colors.primary} />
-              <Text style={{ flex: 1, fontSize: 12, color: colors.mutedForeground }}>正在识别语音…</Text>
-            </View>
-          )}
-          <TextInput
-            ref={inputRef}
-            value={input}
-            onChangeText={setInput}
-            placeholder={editingMsg ? '修改后重新发送(移除后续消息)…' : '输入消息…'}
-            placeholderTextColor={colors.mutedForeground}
-            style={{ minHeight: 34, maxHeight: 108, color: colors.foreground, fontSize: 14, lineHeight: 19, paddingHorizontal: 2, paddingVertical: 4 }}
-            multiline
-          />
-          <View
-            style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 }}
-            onTouchStart={handleComposerTouchStart}
-            onTouchEnd={handleComposerTouchEnd}
-            onTouchCancel={handleComposerTouchEnd}
-          >
+            <View
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6 }}
+              onTouchStart={handleComposerTouchStart}
+              onTouchEnd={handleComposerTouchEnd}
+              onTouchCancel={handleComposerTouchEnd}
+            >
             <Pressable hitSlop={8} onPress={handlePickFile} style={composerBtn}>
               <ImagePlus size={17} color={colors.mutedForeground} />
             </Pressable>
@@ -1166,21 +1201,27 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
               <Text style={{ fontSize: 11.5, color: webSearchEnabled ? colors.primary : colors.mutedForeground, fontWeight: webSearchEnabled ? '600' : '400' }}>联网</Text>
             </Pressable>
             <View style={{ flex: 1 }} />
-            {!isStreaming && (
+            {!isStreaming && voiceEnabled && (
               <Pressable
                 hitSlop={8}
                 onPress={() => {
                   if (voice.status === 'idle') inputRef.current?.blur();
                   voice.toggle();
                 }}
-                disabled={voice.status === 'transcribing'}
+                disabled={voice.status === 'transcribing' || voice.status === 'preparing'}
                 accessibilityLabel="语音记账"
-                style={[composerBtn, { flexDirection: 'row', alignItems: 'center', gap: 4 }]}
+                style={[
+                  composerBtn,
+                  {
+                    flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, padding: 5,
+                    backgroundColor: voice.status === 'recording' ? alpha(colors.expense, 0.10) : alpha(colors.primary, 0.08),
+                  },
+                ]}
               >
-                {voice.status === 'transcribing' ? (
+                {voice.status === 'transcribing' || voice.status === 'preparing' ? (
                   <ActivityIndicator size="small" color={colors.primary} />
                 ) : (
-                  <Mic size={18} color={voice.status === 'recording' ? colors.expense : colors.foreground} />
+                  <Mic size={17} color={voice.status === 'recording' ? colors.expense : colors.primary} />
                 )}
               </Pressable>
             )}
@@ -1210,7 +1251,114 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
                 <Send size={16} color="#fff" />
               </Pressable>
             )}
+            </View>
           </View>
+          {/* 语音输入时：不透明覆盖整块输入框，居中展示随音量实时跳动的音量条与操作 */}
+          {voice.status !== 'idle' && (
+            <Animated.View
+              style={[
+                StyleSheet.absoluteFill,
+                { backgroundColor: colors.elevated, borderRadius: 20, overflow: 'hidden' },
+                voiceOverlayAnim,
+              ]}
+            >
+              {/* 顶部柔光底纹（覆盖层本身不透明，原输入框不可见） */}
+              <LinearGradient
+                pointerEvents="none"
+                colors={
+                  voiceCancelling
+                    ? [alpha(colors.expense, 0.18), 'transparent']
+                    : [alpha(colors.primary, 0.16), 'transparent']
+                }
+                start={{ x: 0.5, y: 0 }}
+                end={{ x: 0.5, y: 1 }}
+                style={StyleSheet.absoluteFill}
+              />
+              <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 6, paddingHorizontal: 12 }}>
+                {/* 波形 + 右侧操作按钮 */}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, width: '100%' }}>
+                  <View
+                    style={{
+                      flex: 1, height: 40, paddingHorizontal: 10, borderRadius: 999,
+                      alignItems: 'center', justifyContent: 'center',
+                      borderWidth: 1,
+                      borderColor: alpha(voiceAccent, 0.18),
+                      backgroundColor: alpha(voiceAccent, 0.06),
+                    }}
+                  >
+                    <VoiceLevelBars
+                      bars={31}
+                      height={26}
+                      barWidth={3}
+                      gap={2.5}
+                      speed={1.2}
+                      color={voiceAccent}
+                      getLevel={voice.getLevel}
+                    />
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                    {voice.status !== 'transcribing' && (
+                      <AnimatedPressable
+                        onPress={voice.cancel}
+                        hitSlop={8}
+                        scale={0.84}
+                        accessibilityRole="button"
+                        accessibilityLabel="取消语音输入"
+                        style={{
+                          width: 32, height: 32, borderRadius: 16, borderWidth: 1,
+                          borderColor: voiceCancelling ? alpha(colors.expense, 0.45) : colors.border,
+                          backgroundColor: alpha(colors.foreground, 0.03),
+                          alignItems: 'center', justifyContent: 'center',
+                        }}
+                      >
+                        <X size={14} color={voiceCancelling ? colors.expense : colors.mutedForeground} />
+                      </AnimatedPressable>
+                    )}
+                    {voice.status === 'recording' ? (
+                      <AnimatedPressable
+                        onPress={voice.toggle}
+                        hitSlop={8}
+                        scale={0.84}
+                        accessibilityRole="button"
+                        accessibilityLabel="完成并识别"
+                        style={{
+                          width: 32, height: 32, borderRadius: 16,
+                          backgroundColor: colors.primary,
+                          alignItems: 'center', justifyContent: 'center',
+                        }}
+                      >
+                        <Check size={15} color={colors.primaryForeground} strokeWidth={3} />
+                      </AnimatedPressable>
+                    ) : (
+                      <View
+                        style={{
+                          width: 32, height: 32, borderRadius: 16,
+                          backgroundColor: alpha(colors.primary, 0.10),
+                          alignItems: 'center', justifyContent: 'center',
+                        }}
+                      >
+                        <ActivityIndicator size="small" color={colors.primary} />
+                      </View>
+                    )}
+                  </View>
+                </View>
+                {/* 状态 + 提示 */}
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                  <View style={{ width: 5, height: 5, borderRadius: 2.5, backgroundColor: voiceAccent }} />
+                  <Text style={{ fontSize: 11.5, fontWeight: '600', color: voiceAccent }}>{voiceStatusLabel}</Text>
+                  {voice.status === 'recording' && !voiceCancelling && (
+                    <>
+                      <Text style={{ fontSize: 11, color: colors.mutedForeground, fontVariant: ['tabular-nums'] }}>{voiceElapsedText}</Text>
+                      <Text style={{ fontSize: 11, color: colors.mutedForeground }}>· 松开结束 · 上滑取消</Text>
+                    </>
+                  )}
+                  {voiceSubHint ? (
+                    <Text style={{ fontSize: 11, color: colors.mutedForeground }}>{voiceSubHint}</Text>
+                  ) : null}
+                </View>
+              </View>
+            </Animated.View>
+          )}
         </View>
       </View>
 

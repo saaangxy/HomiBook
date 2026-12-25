@@ -5,7 +5,7 @@
   "private": true,
   "license": "MIT",
   "dependencies": {
-    "@dr.pogodin/react-native-fs": "^2.42.0",
+    "@dr.pogodin/react-native-fs": "2.40.4",
     "@expo-google-fonts/bebas-neue": "^0.4.1",
     "@expo-google-fonts/cormorant-garamond": "^0.4.1",
     "@expo-google-fonts/crimson-text": "^0.4.0",
@@ -19,6 +19,7 @@
     "@react-native-picker/picker": "2.11.4",
     "dayjs": "^1.11.23",
     "expo": "~57.0.12",
+    "expo-audio": "~57.0.3",
     "expo-blob": "^57.0.1",
     "expo-blur": "~57.0.3",
     "expo-clipboard": "~57.0.1",

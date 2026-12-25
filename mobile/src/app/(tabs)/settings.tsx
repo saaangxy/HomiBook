@@ -11,6 +11,7 @@ import { Text } from '@/components/ui/Text';
 import { FadeInView } from '@/components/FadeInView';
 import { AIAssistantSettings } from '@/components/settings/AIAssistantSettings';
 import { ConfirmProvider } from '@/components/chrome/ConfirmSheet';
+import { useVoiceEnabled } from '@/hooks/useVoiceEnabled';
 import { fetchAppVersion, fetchLatestRelease, type LatestRelease } from '@/services/settings';
 
 // 设置分区标题(App / 服务器)
@@ -59,6 +60,7 @@ export default function SettingsScreen() {
   const { user, nickname, username, currentServer, logout } = useAuth();
   const router = useRouter();
   const isAdmin = user?.role === 'ADMIN';
+  const voiceEnabled = useVoiceEnabled();
   const themeName = themeId === 'system' ? '跟随系统' : palette.name;
   const about = useAboutInfo();
   // AI 助手默认折叠收起,点头部展开(展开时才挂载并拉取配置)
@@ -164,7 +166,7 @@ export default function SettingsScreen() {
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={{ fontSize: 15, fontWeight: '600' }}>语音记账</Text>
-                <Text variant="muted" style={{ fontSize: 11.5 }} numberOfLines={1}>说话记账 · 云 / 服务器 / 本地模型</Text>
+                <Text variant="muted" style={{ fontSize: 11.5 }} numberOfLines={1}>{voiceEnabled ? '说话记账 · 云 / 服务器 / 本地模型' : '已关闭 · 点击开启'}</Text>
               </View>
               <ChevronRight size={17} color={colors.mutedForeground} />
             </View>
