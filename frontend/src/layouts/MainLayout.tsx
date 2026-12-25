@@ -22,6 +22,7 @@ import { BookSwitcher } from '../components/BookSwitcher'
 import { UserMenu } from '../components/UserMenuSheet'
 import { BottomNav } from '../components/BottomNav'
 import { AssistantDock } from '../components/ai/AssistantDock'
+import { useAiAssistantEnabled } from '../stores/ai-enabled'
 import { OnboardingGuide, ONBOARDING_STEPS } from '../components/OnboardingGuide'
 import { authApi } from '../api/auth'
 import { toast } from 'sonner'
@@ -185,6 +186,7 @@ export function MainLayout() {
   const navigate = useNavigate()
   const location = useLocation()
   const { fetchBooks } = useBookStore()
+  const aiAssistantEnabled = useAiAssistantEnabled()
   const isAdmin = user?.role === 'ADMIN'
   /** 管理员首次登录且未完成/跳过引导时展示配置引导 */
   const onboardingPending = isAdmin && user?.onboardingCompleted !== true
@@ -347,8 +349,8 @@ export function MainLayout() {
         )}
       </main>
 
-      {/* 全局 AI 浮窗:挂在布局层,切页不重建,会话与流式状态都保留 */}
-      <AssistantDock />
+      {/* 全局 AI 浮窗:挂在布局层,切页不重建,会话与流式状态都保留；总开关关闭时不渲染 */}
+      {aiAssistantEnabled && <AssistantDock />}
 
       {/* 配置引导弹窗（管理员首次登录） */}
       <OnboardingGuide

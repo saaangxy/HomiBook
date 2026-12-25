@@ -11,6 +11,7 @@ import { Btn, Chips, ErrorText, Field, FieldRow, LabeledInput, OptionModal, Sect
 import { useConfirm } from '@/components/chrome/ConfirmSheet';
 import { showToast } from '@/components/chrome/Toast';
 import { useAuth } from '@/stores/auth';
+import { notifyAIAvailabilityChanged } from '@/hooks/useAIAvailability';
 
 const LANGUAGES = [
   { value: 'zh-CN', label: '简体中文' },
@@ -169,6 +170,7 @@ export function AIAssistantSettings() {
           maxSteps: parseInt(cfg.maxSteps) || 10,
           disabledTools,
         });
+        notifyAIAvailabilityChanged();
       } catch (e: any) {
         showToast(`保存失败: ${e?.message ?? '未知错误'}`);
       } finally {

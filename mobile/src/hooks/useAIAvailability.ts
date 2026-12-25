@@ -28,8 +28,25 @@ export interface AIAvailability {
   loading: boolean;
 }
 
+const availabilityListeners = new Set<() => void>();
+
+/** 设置页保存 AI 助手配置后调用，让桌宠/弹窗/首页入口立即重新读取启用状态 */
+export function notifyAIAvailabilityChanged() {
+  for (const listener of availabilityListeners) listener();
+}
+
 export function useAIAvailability(refreshKey?: unknown): AIAvailability {
   const [state, setState] = useState({ enabled: false, configured: false, loading: true });
+  const [revision, setRevision] = useState(0);
+
+  // 设置页保存后通知所有在用入口重新拉取配置
+  useEffect(() => {
+    const listener = () => setRevision((v) => v + 1);
+    availabilityListeners.add(listener);
+    return () => {
+      availabilityListeners.delete(listener);
+    };
+  }, []);
 
   useEffect(() => {
     // 包一层 async:避免在 effect 体内同步 setState(react-hooks/set-state-in-effect)
@@ -52,7 +69,7 @@ export function useAIAvailability(refreshKey?: unknown): AIAvailability {
     return () => {
       cancelled = true;
     };
-  }, [refreshKey]);
+  }, [refreshKey, revision]);
 
   return { ...state, ready: state.enabled && state.configured };
 }

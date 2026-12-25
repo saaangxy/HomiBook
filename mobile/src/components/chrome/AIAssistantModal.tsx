@@ -7,6 +7,7 @@ import { AIAssistant } from '@/components/chat/AIAssistant';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useUIShell } from './chrome';
 import { useAppearProgress } from '@/components/ui/useAppearAnimation';
+import { useAIAvailability } from '@/hooks/useAIAvailability';
 
 // AI 财务助手全局弹窗:全屏覆盖层(键盘弹出时整体压缩到键盘上方),内嵌完整聊天组件。
 // 使用主 window 覆盖层而非 RN Modal:Android 上 Modal 的独立 Dialog 窗口在
@@ -16,6 +17,12 @@ export function AIAssistantModal() {
   const textured = palette.decor.cardImage != null;
   const { aiOpen, closeAI } = useUIShell();
   const insets = useSafeAreaInsets();
+  /** AI 助手总开关关闭时不展示聊天弹窗 */
+  const ai = useAIAvailability(aiOpen);
+
+  useEffect(() => {
+    if (aiOpen && !ai.loading && !ai.enabled) closeAI();
+  }, [aiOpen, ai.loading, ai.enabled, closeAI]);
 
   // Android 返回键关闭(覆盖层需自行拦截返回键)
   useEffect(() => {
@@ -36,7 +43,7 @@ export function AIAssistantModal() {
     transform: [{ translateY: (1 - appear.value) * 240 }],
   }));
 
-  if (!aiOpen) return null;
+  if (!aiOpen || !ai.enabled) return null;
 
   return (
     <View style={StyleSheet.absoluteFill}>

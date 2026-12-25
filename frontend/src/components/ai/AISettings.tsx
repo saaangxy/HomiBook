@@ -37,6 +37,7 @@ import { AssistantProfileSettings, type AssistantProfileSettingsHandle } from '.
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { toast } from 'sonner'
 import { useAuthStore } from '@/stores/auth'
+import { setAiAssistantEnabled } from '@/stores/ai-enabled'
 
 const LANGUAGES = [
   { value: 'zh-CN', label: '简体中文' },
@@ -190,6 +191,7 @@ export function AIAssistantSettings() {
         visionModel,
         disabledTools,
       })
+      setAiAssistantEnabled(enabled)
       // 助手个性化配置与 AI 配置共用这一个保存按钮
       const profileSaved = (await assistantProfileRef.current?.save()) !== false
       if (profileSaved) toast.success('助手配置已保存')

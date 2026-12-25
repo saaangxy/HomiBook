@@ -15,6 +15,7 @@ import type { PetFitBox } from '@/components/chat/Live2DPet';
 import type { PetState } from '@/lib/pet-animations';
 import { Text } from '@/components/ui/Text';
 import { useLive2DAvatar } from '@/hooks/useLive2DAvatar';
+import { useAIAvailability } from '@/hooks/useAIAvailability';
 import { subscribeTouchPoint } from '@/lib/last-touch';
 import { useAuth } from '@/stores/auth';
 import { alpha, haptics, useTheme } from '@/theme';
@@ -242,6 +243,8 @@ export function AiPetDock() {
   const pathname = usePathname() || '/';
   const { user } = useAuth();
   const userId = user?.id ?? '';
+  /** AI 助手总开关关闭时整块不渲染（即使形象本身已启用） */
+  const ai = useAIAvailability(pathname);
 
   // 覆盖层打开时藏起来(仍保持挂载,避免 WebView 反复重建模型)
   const hidden = aiOpen || recordOpen || sidebarOpen || ledgerOpen;
@@ -1006,8 +1009,8 @@ export function AiPetDock() {
                 ? 'done'
                 : 'idle';
 
-  // 形象未启用、或既没有可动模型 / 静态兜底 / 精灵图时不做透明占位
-  if (!pet.active || (!pet.webUrl && !pet.staticUrl && !pet.spriteUrl)) return null;
+  // AI 助手已关闭、形象未启用、或既没有可动模型 / 静态兜底 / 精灵图时不做透明占位
+  if (!ai.enabled || !pet.active || (!pet.webUrl && !pet.staticUrl && !pet.spriteUrl)) return null;
 
   /** 桌宠中心在屏幕左半边 → 气泡/角标放在它右侧;反之放左侧(永远朝屏幕内) */
   const sideLeft = (anchor?.x ?? 0) + size / 2 < width / 2;
