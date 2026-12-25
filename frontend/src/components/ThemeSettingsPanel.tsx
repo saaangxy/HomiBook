@@ -31,6 +31,9 @@ export function ThemeSettingsPanel() {
           <p className="mt-0.5 text-xs text-muted-foreground">
             当前：{theme.name} · {theme.description}
           </p>
+          <p className="mt-1 text-xs text-muted-foreground">
+            个人主题：登录后同步到当前账号，未登录时仅保存在本机；全局默认主题由管理员在「通用设置 → 全局默认主题」配置
+          </p>
         </div>
         <ThemeSelector compact />
       </section>
@@ -41,14 +44,14 @@ export function ThemeSettingsPanel() {
       <section className="space-y-3">
         <div>
           <h3 className="text-sm font-semibold">界面动效</h3>
-          <p className="mt-0.5 text-xs text-muted-foreground">控制界面过渡与组件动效</p>
+          <p className="mt-0.5 text-xs text-muted-foreground">控制界面过渡与组件动效（保存在本机浏览器）</p>
         </div>
         <div className="divide-y divide-border rounded-xl border border-border">
           <div className="flex items-center justify-between gap-4 p-3.5">
             <div className="min-w-0">
               <div className="text-sm font-medium">界面动效</div>
               <p className="mt-0.5 text-xs text-muted-foreground">
-                关闭后停用过渡动画、潮汐/呼吸球等 JS 动效，交互改为即时响应
+                关闭后停用过渡动画、潮汐进度/加载图标等 JS 动效，交互改为即时响应
               </p>
             </div>
             <Switch
@@ -73,7 +76,7 @@ export function ThemeSettingsPanel() {
               </span>
             </h3>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              从 Grabient 精选配色中为当前主题切换强调色，每个主题单独记忆
+              从 Grabient 精选配色中为当前主题切换强调色，每个主题单独记忆（保存在本机浏览器）
             </p>
           </div>
           {activePaletteId && (

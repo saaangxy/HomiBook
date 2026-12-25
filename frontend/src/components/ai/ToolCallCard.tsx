@@ -11,7 +11,7 @@ import { settingsApi } from '@/api/settings'
 import { useBookStore } from '@/stores/book'
 import { Button } from '@/components/ui/button'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
-import { Wrench, CheckCircle2, XCircle, Loader2, HelpCircle, ChevronDown, MessageSquareMore, AlertTriangle, ExternalLink } from 'lucide-react'
+import { CheckCircle2, XCircle, Loader2, HelpCircle, ChevronDown, MessageSquareMore, AlertTriangle, ExternalLink } from 'lucide-react'
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { ImportPreviewInteractive, type ImportPreviewData } from './ImportPreviewInteractive'
 import { ImportConfirmCard } from './ImportConfirmCard'
@@ -129,7 +129,7 @@ function RecordSummary({ record, actionLabel, labels }: { record: ToolRecord; ac
   return (
     <div className="mt-1.5 space-y-1 text-xs">
       <div className="flex items-center gap-2">
-        <span className="inline-flex items-center gap-1 text-green-600 dark:text-green-400 font-medium"><CheckCircle2 size={12} />{actionLabel}</span>
+        <span className="inline-flex items-center gap-1 font-medium"><CheckCircle2 size={12} />{actionLabel}</span>
         <RecordTypeBadge type={record.type} />
         <RecordAmount type={record.type} amount={record.amount} />
       </div>
@@ -246,7 +246,7 @@ function BudgetSummary({ budget, labels }: { budget: any; labels: Map<string, st
   return (
     <div className="mt-1.5 space-y-1 text-xs">
       <div className="flex items-center gap-2">
-        <span className="inline-flex items-center gap-1 text-green-600 dark:text-green-400 font-medium"><CheckCircle2 size={12} />已设置</span>
+        <span className="inline-flex items-center gap-1 font-medium"><CheckCircle2 size={12} />已设置</span>
         <span className="font-medium">{budget.name || categoryText(labels, budget.categoryCode)}</span>
         <span className="text-muted-foreground">{budgetTypeLabel(budget.type)} · {budget.year}年{budget.month ? `${budget.month}月` : '全年'}</span>
       </div>
@@ -330,7 +330,7 @@ export function ToolCallCard({ toolCall, stale }: Props) {
       case 'update_record':
         return rd?.type ? { summary: <RecordSummary record={rd} actionLabel="已更新" labels={labels} /> } : null
       case 'delete_record':
-        return rd?.deleted ? { summary: <div className="mt-1.5 flex items-center gap-1 text-xs text-green-600 dark:text-green-400"><CheckCircle2 size={12} />已删除该记录</div> } : null
+        return rd?.deleted ? { summary: <div className="mt-1.5 flex items-center gap-1 text-xs"><CheckCircle2 size={12} />已删除该记录</div> } : null
       case 'query_records':
         return Array.isArray(rd?.records) ? {
           table: (
@@ -389,64 +389,58 @@ export function ToolCallCard({ toolCall, stale }: Props) {
   const isImportPending = isInteractivePreview && effectiveStatus === 'success' && !(toolCall.result as any)?.data?.confirmed
 
   return (
-    <div className={cn(
-      'rounded-xl border px-3 py-2 text-xs',
-      effectiveStatus === 'pending' && 'border-blue-500/30 bg-blue-500/10',
-      effectiveStatus === 'error' && 'border-red-500/30 bg-red-500/10',
-      effectiveStatus === 'confirming' && 'border-amber-500/30 bg-amber-500/10',
-      isImportPending && 'border-amber-500/30 bg-amber-500/10',
-      effectiveStatus === 'success' && !isImportPending && 'border-green-500/30 bg-green-500/10',
-      effectiveStatus === 'suggesting' && 'border-violet-500/30 bg-violet-500/10',
-      effectiveStatus === 'switching' && 'border-emerald-500/30 bg-emerald-500/10',
-    )}>
-      {/* 可点击头部（图表工具隐藏主体，仅保留右侧参数折叠箭头） */}
+    <div className="text-xs text-muted-foreground">
+      {/* 可点击头部（图表工具隐藏主体，仅保留参数折叠按钮） */}
       {isChartTool ? (
-        <div className="flex items-center justify-end gap-2">
+        <div className="flex items-center gap-1.5">
           {effectiveStatus === 'pending' && (
-            <span className="flex items-center gap-1.5 text-muted-foreground mr-auto">
-              <Loader2 size={14} className="animate-spin text-blue-500" />
+            <span className="flex items-center gap-1.5">
+              <Loader2 size={12} className="animate-spin" />
               <span>正在生成图表…</span>
             </span>
           )}
           {showArgs && (
             <button
               type="button"
-              className="text-muted-foreground hover:text-foreground transition-colors"
+              className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground transition-colors"
               aria-label={expanded ? '收起参数' : '展开参数'}
               onClick={() => setExpanded(!expanded)}
             >
-              <ChevronDown size={12} className={cn('transition-transform', expanded && 'rotate-180')} />
+              <span className="text-[11px]">参数</span>
+              <ChevronDown size={12} className={cn('shrink-0 opacity-70 transition-transform', expanded && 'rotate-180')} />
             </button>
           )}
         </div>
       ) : (
         <button
-          className="flex items-center gap-2 w-full text-left"
+          className={cn(
+            'flex min-h-6 w-full items-center gap-1.5 py-0.5 text-left transition-colors',
+            showError ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground hover:text-foreground',
+          )}
           onClick={() => setExpanded(!expanded)}
         >
-          {effectiveStatus === 'pending' && <Loader2 size={14} className="animate-spin text-blue-500" />}
-          {isImportPending && <HelpCircle size={14} className="text-amber-500" />}
-          {effectiveStatus === 'success' && !isImportPending && <CheckCircle2 size={14} className="text-green-500" />}
-          {effectiveStatus === 'error' && <XCircle size={14} className="text-red-500" />}
-          {effectiveStatus === 'confirming' && <HelpCircle size={14} className="text-amber-500" />}
-          {effectiveStatus === 'suggesting' && <MessageSquareMore size={14} className="text-violet-500" />}
-          {effectiveStatus === 'switching' && <HelpCircle size={14} className="text-emerald-500" />}
-          <Wrench size={14} className="text-muted-foreground" />
+          {effectiveStatus === 'pending' && <Loader2 size={12} className="shrink-0 animate-spin" />}
+          {isImportPending && <HelpCircle size={12} className="shrink-0" />}
+          {effectiveStatus === 'success' && !isImportPending && <CheckCircle2 size={12} className="shrink-0" />}
+          {effectiveStatus === 'error' && <XCircle size={12} className="shrink-0" />}
+          {effectiveStatus === 'confirming' && <HelpCircle size={12} className="shrink-0" />}
+          {effectiveStatus === 'suggesting' && <MessageSquareMore size={12} className="shrink-0" />}
+          {effectiveStatus === 'switching' && <HelpCircle size={12} className="shrink-0" />}
           <span className="font-medium">{getToolDisplayName(toolCall.toolName)}</span>
           {toolCall.durationMs != null && (
-            <span className="text-muted-foreground ml-auto">{toolCall.durationMs}ms</span>
+            <span className="opacity-70">{toolCall.durationMs}ms</span>
           )}
           {showArgs && (
-            <ChevronDown size={12} className={cn('transition-transform', expanded && 'rotate-180')} />
+            <ChevronDown size={12} className={cn('shrink-0 opacity-70 transition-transform', expanded && 'rotate-180')} />
           )}
         </button>
       )}
 
       {/* 折叠内容：仅参数（交互内容始终可见，与 confirming/suggesting 一致） */}
       {expanded && showArgs && (
-        <div className="mt-1.5">
-          <span className="text-muted-foreground text-[10px] uppercase tracking-wide">参数</span>
-          <pre className="text-xs bg-background rounded p-1.5 max-h-24 overflow-auto mt-0.5">
+        <div className="mt-1 pl-[18px]">
+          <span className="text-[10px] uppercase tracking-wide opacity-70">参数</span>
+          <pre className="mt-0.5 max-h-24 overflow-auto whitespace-pre-wrap break-words font-mono text-xs text-muted-foreground">
             {typeof toolCall.args === 'string'
               ? toolCall.args
               : JSON.stringify(toolCall.args, null, 2)}
@@ -456,7 +450,7 @@ export function ToolCallCard({ toolCall, stale }: Props) {
 
       {/* 错误信息 —— 始终可见 */}
       {showError && (
-        <div className="mt-1.5 text-red-600 dark:text-red-400">
+        <div className="mt-1 text-red-600 dark:text-red-400">
           {typeof toolCall.result === 'object' && (toolCall.result as any)?.error
             ? (toolCall.result as any).error
             : '执行失败'}
@@ -487,17 +481,17 @@ export function ToolCallCard({ toolCall, stale }: Props) {
 
       {/* web_search 结果 */}
       {toolCall.toolName === 'web_search' && showResult && expanded && (
-        <div className="mt-1.5 space-y-1.5">
+        <div className="mt-1 space-y-1.5 pl-[18px]">
           {(() => {
             const data = (toolCall.result as any)?.data
-            if (!data?.results?.length) return <span className="text-muted-foreground">无搜索结果</span>
+            if (!data?.results?.length) return <span>无搜索结果</span>
             return data.results.map((r: any, i: number) => (
-              <div key={i} className="border rounded-lg p-2 bg-background">
-                <a href={r.url} target="_blank" rel="noopener noreferrer" className="flex items-start gap-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline">
+              <div key={i}>
+                <a href={r.url} target="_blank" rel="noopener noreferrer" className="flex items-start gap-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:underline">
                   <ExternalLink size={11} className="mt-0.5 shrink-0" />
                   <span>{r.title}</span>
                 </a>
-                {r.snippet && <p className="text-[11px] text-muted-foreground mt-1 line-clamp-2">{r.snippet}</p>}
+                {r.snippet && <p className="text-[11px] opacity-70 mt-0.5 line-clamp-2">{r.snippet}</p>}
               </div>
             ))
           })()}
@@ -506,17 +500,17 @@ export function ToolCallCard({ toolCall, stale }: Props) {
 
       {/* read_webpage 结果 */}
       {toolCall.toolName === 'read_webpage' && showResult && expanded && (
-        <div className="mt-1.5 space-y-1.5">
+        <div className="mt-1 space-y-1.5 pl-[18px]">
           {(() => {
             const data = (toolCall.result as any)?.data
-            if (!data) return <span className="text-muted-foreground">无内容</span>
+            if (!data) return <span>无内容</span>
             return (
               <>
-                <a href={data.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline">
+                <a href={data.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground hover:underline">
                   <ExternalLink size={11} className="shrink-0" />
                   <span className="truncate">{data.title || data.url}</span>
                 </a>
-                <div className="text-[11px] text-muted-foreground bg-background rounded p-2 border max-h-40 overflow-y-auto whitespace-pre-wrap leading-relaxed">
+                <div className="text-[11px] text-muted-foreground max-h-40 overflow-y-auto whitespace-pre-wrap leading-relaxed">
                   {data.content}
                 </div>
               </>
@@ -531,21 +525,21 @@ export function ToolCallCard({ toolCall, stale }: Props) {
 
       {/* 其他工具结果(无结构化渲染时兜底) -- 折叠内 */}
       {!isInteractivePreview && !isConfirmCard && toolCall.toolName !== 'web_search' && toolCall.toolName !== 'read_webpage' && !structuredResult && showResult && expanded && (
-        <div className="mt-1.5">
-          <span className="text-muted-foreground text-[10px] uppercase tracking-wide">结果</span>
-          <div className="mt-0.5 text-muted-foreground">
+        <div className="mt-1 pl-[18px]">
+          <span className="text-[10px] uppercase tracking-wide opacity-70">结果</span>
+          <pre className="mt-0.5 whitespace-pre-wrap break-words font-mono text-xs text-muted-foreground max-h-48 overflow-auto">
             {typeof toolCall.result === 'string'
               ? toolCall.result
               : JSON.stringify(toolCall.result, null, 2)}
-          </div>
+          </pre>
         </div>
       )}
 
       {/* 历史数据过期提示 —— 始终可见 */}
       {isExpired && (
         <div className={cn(
-          'mt-2 flex items-center gap-1.5 text-[11px]',
-          effectiveStatus === 'error' ? 'text-red-600 dark:text-red-400' : 'text-amber-600',
+          'mt-1.5 flex items-center gap-1.5 text-[11px]',
+          effectiveStatus === 'error' ? 'text-red-600 dark:text-red-400' : 'text-muted-foreground',
         )}>
           <AlertTriangle size={12} />
           <span>{expiredMessage || '此操作在重新加载后已过期，请重新发起请求'}</span>
@@ -664,9 +658,9 @@ function ConfirmPreviewView({
                   {ch.fields.map((f) => (
                     <tr key={f.label} className="border-t">
                       <td className="px-2 py-1 text-muted-foreground w-16">{f.label}</td>
-                      <td className="px-2 py-1 text-red-500 line-through">{f.before}</td>
+                      <td className="px-2 py-1 text-muted-foreground/70 line-through">{f.before}</td>
                       <td className="px-1 py-1 text-muted-foreground">→</td>
-                      <td className="px-2 py-1 text-green-600 dark:text-green-400 font-medium">{f.after}</td>
+                      <td className="px-2 py-1 font-medium">{f.after}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -782,7 +776,7 @@ function SuggestionView({
             <p className="font-medium text-sm mb-1">
               {questions.length > 1 && <span className="text-muted-foreground">{qi + 1}. </span>}
               {q.question}
-              {q.multiple && <span className="ml-1 text-[10px] font-normal text-violet-500">（可多选）</span>}
+              {q.multiple && <span className="ml-1 text-[10px] font-normal text-muted-foreground">（可多选）</span>}
             </p>
             <div className="flex flex-wrap gap-1.5">
               {q.options.map((opt) => {
@@ -827,7 +821,7 @@ function SuggestionView({
         )
       })}
       {expired && (
-        <div className="flex items-center gap-1.5 text-amber-600 text-xs">
+        <div className="flex items-center gap-1.5 text-muted-foreground text-xs">
           <AlertTriangle size={12} />
           <span>此操作在重新加载后已过期，请在聊天输入框中直接回复你的选择</span>
         </div>
@@ -902,10 +896,10 @@ function SwitchBookView({
             key={book.id}
             className={`px-3 py-2 rounded-lg border text-sm text-left transition-colors ${
               bookId === book.id
-                ? 'border-emerald-500 bg-emerald-500/15 ring-1 ring-emerald-500'
+                ? 'border-foreground/40 bg-muted ring-1 ring-foreground/15'
                 : book.isCurrent
-                  ? 'border-emerald-500/40 bg-emerald-500/10'
-                  : 'border-border hover:border-emerald-400/60 bg-card'
+                  ? 'border-border bg-muted/50'
+                  : 'border-border hover:bg-accent/50 bg-transparent'
             }`}
             onClick={() => setBookId(book.id)}
             disabled={expired || locked}
@@ -913,20 +907,20 @@ function SwitchBookView({
             <div className="font-medium">{book.name}</div>
             <div className="text-xs text-muted-foreground">
               {book.role === 'owner' ? '归属人' : book.role === 'admin' ? '管理员' : '成员'}
-              {book.isCurrent && <span className="text-emerald-600 dark:text-emerald-400 ml-1">· 当前</span>}
+              {book.isCurrent && <span className="ml-1">· 当前</span>}
             </div>
             <div className="text-xs text-muted-foreground">{book.memberCount} 位成员</div>
           </button>
         ))}
       </div>
       {locked && !expired && (
-        <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400 text-xs">
+        <div className="flex items-center gap-1.5 text-muted-foreground text-xs">
           <CheckCircle2 size={12} />
           <span>已选择目标账本，等待提交处理</span>
         </div>
       )}
       {expired && (
-        <div className="flex items-center gap-1.5 text-amber-600 text-xs">
+        <div className="flex items-center gap-1.5 text-muted-foreground text-xs">
           <AlertTriangle size={12} />
           <span>切换操作已过期，请在聊天输入框中直接说明要切换的账本</span>
         </div>
@@ -1065,7 +1059,7 @@ function BatchIndicator({ toolCallId }: { toolCallId: string }) {
   const total = cards.filter(b => isAwaitingUserAction(b) || b.decided).length
   if (remaining === 0 || total <= 1) return null
   return (
-    <div className="flex items-center gap-1.5 text-xs text-amber-600 mt-1">
+    <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-1">
       <span>等待全部确认 · 剩余 {remaining} 个</span>
     </div>
   )

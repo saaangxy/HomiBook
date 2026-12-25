@@ -60,7 +60,7 @@ export function ChartCard({ data, labels }: Props) {
           <span className="text-[10px] text-muted-foreground">{data.subtitle}</span>
         )}
       </div>
-      <div className="rounded-lg border bg-background/60 p-2">
+      <div className="py-1">
         <ReactECharts
           option={option}
           style={{ width: '100%', height }}
@@ -272,7 +272,7 @@ function buildPieOption(data: ChartData, t: ReturnType<typeof useChartTheme>): {
       radius: ['40%', '68%'],
       center: ['50%', '45%'],
       cursor: 'pointer',
-      itemStyle: { borderRadius: 3, borderColor: t.bg, borderWidth: 2 },
+      itemStyle: { borderRadius: 3, borderWidth: 0 },
       label: { show: false },
       emphasis: { label: { show: true, fontSize: 12, fontWeight: 'bold' }, scaleSize: 6 },
       data: items.map((it) => ({ name: it.name, value: it.value })),
@@ -390,7 +390,7 @@ function buildCartesianOption(data: ChartData, t: ReturnType<typeof useChartThem
           type: 'scatter' as const,
           symbolSize: 10,
           cursor: 'pointer',
-          itemStyle: { borderColor: t.bg, borderWidth: 1 },
+          itemStyle: { borderWidth: 0 },
           // 类目轴散点需显式给出 [类目下标, 值]
           data: s.data.map((v, i) => [i, v]),
           yAxisIndex,

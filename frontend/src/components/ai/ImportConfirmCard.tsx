@@ -98,9 +98,9 @@ export function ImportConfirmCard({ data, toolCallId }: Props) {
   if (!isPreviewData(data)) {
     return (
       <div className="space-y-3 mt-2">
-        <div className="rounded-lg p-3 text-xs bg-green-500/10 border border-green-500/30">
+        <div className="text-xs text-muted-foreground">
           <div className="flex items-center gap-2">
-            <CheckCircle2 size={14} className="text-green-500" />
+            <CheckCircle2 size={14} />
             <span>
               已导入 <strong>{data.imported}</strong> 条记录
               {data.accountsCreated ? <>，新建 <strong>{data.accountsCreated}</strong> 个账户</> : ''}
@@ -134,22 +134,22 @@ export function ImportConfirmCard({ data, toolCallId }: Props) {
       <div className="flex flex-wrap gap-2 text-xs">
         <Badge variant="secondary">{SOURCE_LABELS[data.source] || data.source}</Badge>
         <Badge variant="outline">{data.stats.totalRecords} 条记录</Badge>
-        <Badge variant="outline" className="text-green-600 dark:text-green-400">收入 {data.stats.incomeCount}</Badge>
-        <Badge variant="outline" className="text-red-600 dark:text-red-400">支出 {data.stats.expenseCount}</Badge>
+        <Badge variant="outline">收入 {data.stats.incomeCount}</Badge>
+        <Badge variant="outline">支出 {data.stats.expenseCount}</Badge>
         {data.stats.transferCount > 0 && (
-          <Badge variant="outline" className="text-blue-600 dark:text-blue-400">转账 {data.stats.transferCount}</Badge>
+          <Badge variant="outline">转账 {data.stats.transferCount}</Badge>
         )}
         {data.stats.accountsToCreate > 0 && (
-          <Badge variant="outline" className="text-amber-600">新增 {data.stats.accountsToCreate} 个账户</Badge>
+          <Badge variant="outline">新增 {data.stats.accountsToCreate} 个账户</Badge>
         )}
       </div>
 
       {/* 新增账户列表 */}
       {data.accountsToCreate.length > 0 && (
-        <div className="rounded border text-xs">
-          <div className="text-muted-foreground px-2 py-1 bg-muted/30 font-medium">将创建以下账户</div>
+        <div className="text-xs">
+          <div className="text-muted-foreground font-medium">将创建以下账户</div>
           {data.accountsToCreate.map((a) => (
-            <div key={a.name} className="flex items-center gap-2 px-2 py-1 border-t">
+            <div key={a.name} className="flex items-center gap-2 py-0.5">
               <span className="font-medium">{a.name}</span>
               <Badge variant="secondary" className="text-[10px]">{a.typeLabel}</Badge>
             </div>
@@ -176,7 +176,7 @@ export function ImportConfirmCard({ data, toolCallId }: Props) {
 
       {/* 记录表格（全量展示，容器内滚动） */}
       {data.records.length > 0 && (
-        <div className="rounded border overflow-hidden max-h-64 overflow-y-auto">
+        <div className="overflow-hidden max-h-64 overflow-y-auto">
           <Table>
             <TableHeader>
               {/* 列与手动向导确认页对齐:日期/类型/金额/账户/目标账户/交易方/原始分类/系统分类/备注 */}
@@ -224,7 +224,7 @@ export function ImportConfirmCard({ data, toolCallId }: Props) {
 
       {/* 服务端裁决不可继续:展示原因并禁用确认(与手动向导「下一步」同一道门禁) */}
       {blocked && (
-        <div className="rounded border border-red-500/30 bg-red-500/10 p-2 text-xs text-red-600 dark:text-red-400 space-y-0.5">
+        <div className="text-xs text-red-600 dark:text-red-400 space-y-0.5">
           <div className="font-medium">暂时无法导入，请先处理以下问题：</div>
           {(data.blockReasons?.length ? data.blockReasons : ['存在未处理的导入问题']).map((r, i) => (
             <div key={i}>· {r}</div>

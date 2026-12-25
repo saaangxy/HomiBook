@@ -12,6 +12,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Text } from '@/components/ui/Text';
 import { FadeInView } from '@/components/FadeInView';
 import { LoadingState } from '@/components/ui/LoadingState';
+import { Collapse } from '@/components/ui/Collapse';
 import { fetchBudgets, fetchGroupSummary, type GroupSummaryItem } from '@/services/records';
 import { currentMonthDateRange, currentYearDateRange, fetchPeriodSummary } from '@/services/stats';
 import { fetchRecurring } from '@/services/recurring';
@@ -469,7 +470,7 @@ export default function HomeScreen() {
                 </View>
               </Pressable>
 
-              {budgetExp && (
+              <Collapse open={budgetExp}>
                 <View style={{ borderTopWidth: 1, borderTopColor: colors.hairline, marginTop: 14, paddingTop: 10 }}>
                   {monthlyBudgets.map((b) => {
                     const bp = b.amount ? Math.min(100, Math.round((b.actualAmount / b.amount) * 100)) : 0;
@@ -486,7 +487,7 @@ export default function HomeScreen() {
                     );
                   })}
                 </View>
-              )}
+              </Collapse>
             </Card>
           </FadeInView>
         )}

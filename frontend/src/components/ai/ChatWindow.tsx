@@ -23,7 +23,7 @@ import {
 import { HoldConfirmButton } from '@/components/ui/hold-confirm-button'
 import { StopCircle, Upload, Paperclip, FileText, X, Globe, Menu, Plus, Loader2, ArrowDown, Settings, Shirt } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
-import { parseContentIntoBlocks, buildImportMessage } from '@homibook/core'
+import { parseContentIntoBlocks, buildImportMessage, isAwaitingUserAction } from '@homibook/core'
 import { type Message, type MessageBlock, type ChatSession, type LocalNote } from '@/stores/chat'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useAssistantGreeting, useAssistantName, DEFAULT_ASSISTANT_GREETING } from '@/stores/assistant-profile'
@@ -462,13 +462,16 @@ export function ChatWindow({
     sendMessage(currentBookId, text, target.dbId, attachments?.map((a) => a.id), attachments, webSearchEnabled)
   }
 
-  // 重试助手回复：回到对应的用户发送节点重新发送，并移除该节点之后的内容
+  // 重试助手回复：回到上一次用户发送的节点重新发送，并移除该节点之后的整批回复
+  // （确认工具中断产生的多条 assistant 消息属于同一批，需要一起重试）
   const handleRetry = (assistantMsgId: string) => {
     if (!currentBookId || isCurrentStreaming) return
     const idx = messages.findIndex((m) => m.id === assistantMsgId)
     if (idx <= 0) return
-    const prevUserMsg = messages[idx - 1]
-    if (prevUserMsg.role !== 'user') return
+    let userIdx = idx - 1
+    while (userIdx >= 0 && messages[userIdx].role !== 'user') userIdx -= 1
+    if (userIdx < 0) return
+    const prevUserMsg = messages[userIdx]
     const text = prevUserMsg.blocks
       .filter((b) => b.type === 'text')
       .map((b) => b.content)
@@ -478,6 +481,23 @@ export function ChatWindow({
 
     truncateMessagesFrom(prevUserMsg.id)
     sendMessage(currentBookId, text, prevUserMsg.dbId, attachments?.map((a) => a.id), attachments, webSearchEnabled)
+  }
+
+  /**
+   * 取助手消息所在整批回复（上一次用户发送之后、下一条用户消息之前）的纯文本，
+   * 用于「复制」复制整个回复而不是被确认工具打断的其中一段。
+   */
+  const getAssistantBatchCopyText = (assistantMsgIndex: number) => {
+    let start = assistantMsgIndex
+    while (start > 0 && messages[start - 1].role !== 'user') start -= 1
+    let end = assistantMsgIndex
+    while (end + 1 < messages.length && messages[end + 1].role !== 'user') end += 1
+    return messages
+      .slice(start, end + 1)
+      .filter((m) => m.role === 'assistant')
+      .map((m) => m.blocks.filter((b) => b.type === 'text').map((b) => b.content).join('\n'))
+      .filter(Boolean)
+      .join('\n\n')
   }
 
   // ---- 导入 ----
@@ -705,7 +725,9 @@ export function ChatWindow({
         {/* 消息列表 */}
         <div className="relative flex-1 min-h-0">
         <ScrollArea className="h-full">
-          <div ref={scrollRef} className="p-4 space-y-4" onPointerDown={() => setStreamPaused(true)}>
+          <div ref={scrollRef} className="px-3 py-3" onPointerDown={() => setStreamPaused(true)}>
+            {/* 正文区底色比两侧留白略深一点，帮助识别聊天内容边界 */}
+            <div className="bg-foreground/[0.02] px-5 py-3">
             {/* 历史消息加载中:切会话时先占位,避免先白屏一下再整块出现 */}
             {messagesLoading && messages.length === 0 && (
               <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
@@ -721,32 +743,57 @@ export function ChatWindow({
                     blocks: [{ id: 'greeting-text', type: 'text' as const, content: greetingText }],
                   }
                 : msg
+              const nextMsg = messages[msgIndex + 1]
+              // 操作按钮只在整批回复结束时出现：下一条是用户消息（或没有下一条），
+              // 且当前没有等待用户确认的工具调用（确认中断后还会续写同一批回复）
+              const awaitingAction = msg.role === 'assistant' && msg.blocks.some((b) => b.type === 'tool-call' && isAwaitingUserAction(b))
+              const isBatchTail = msg.role === 'assistant' && (!nextMsg || nextMsg.role === 'user')
+              const hideActions = msg.role === 'assistant' && (!isBatchTail || awaitingAction)
+              const copyText = msg.role === 'assistant' && !hideActions ? getAssistantBatchCopyText(msgIndex) : undefined
               return (
-                <React.Fragment key={msg.id}>
-                  <div data-chat-msg-index={msgIndex}>
-                    <MessageBubble
-                      message={displayMsg}
-                      onRetry={msg.role === 'assistant' && msg.id !== 'greeting' && !!msg.dbId && !msg.isStreaming
-                        ? () => handleRetry(msg.id)
-                        : undefined}
-                      onResend={(msg.role === 'user' && msg.id !== 'greeting' && !!msg.dbId && !msg.isStreaming)
-                        ? () => handleResendUser(msg.id)
-                        : undefined}
-                      onEditSubmit={msg.role === 'user'
-                        ? handleEditSubmit
-                        : undefined}
-                    />
-                  </div>
-                  {/* 桌宠互动插话：紧跟在发生互动时的那条消息之后 */}
-                  {notesByAnchor.get(msg.dbId || msg.id)?.map((note) => (
-                    <MessageBubble key={note.id} message={noteToMessage(note)} />
-                  ))}
-                </React.Fragment>
+                <div
+                  key={msg.id}
+                  data-chat-msg-index={msgIndex}
+                  className={cn(
+                    msgIndex > 0 && 'mt-3',
+                    msgIndex > 0 && messages[msgIndex - 1]?.role !== msg.role && 'border-t border-border/80 pt-3',
+                  )}
+                >
+                  <MessageBubble
+                    message={displayMsg}
+                    hideActions={hideActions}
+                    copyText={copyText}
+                    onRetry={msg.role === 'assistant' && msg.id !== 'greeting' && !!msg.dbId && !msg.isStreaming
+                      ? () => handleRetry(msg.id)
+                      : undefined}
+                    onResend={(msg.role === 'user' && msg.id !== 'greeting' && !!msg.dbId && !msg.isStreaming)
+                      ? () => handleResendUser(msg.id)
+                      : undefined}
+                    onEditSubmit={msg.role === 'user'
+                      ? handleEditSubmit
+                      : undefined}
+                  />
+                  {/* 桌宠互动插话：紧凑排列，不显示操作按钮 */}
+                  {notesByAnchor.get(msg.dbId || msg.id)?.length ? (
+                    <div className="mt-2 space-y-1">
+                      {notesByAnchor.get(msg.dbId || msg.id)!.map((note) => (
+                        <MessageBubble key={note.id} message={noteToMessage(note)} variant="note" />
+                      ))}
+                    </div>
+                  ) : null}
+                </div>
               )
             })}
-            {orphanNotes.map((note) => (
-              <MessageBubble key={note.id} message={noteToMessage(note)} />
-            ))}
+            {orphanNotes.length > 0 && (
+              <div className={cn(messages.length > 0 && 'mt-3 border-t border-border/80 pt-3')}>
+                <div className="space-y-1">
+                  {orphanNotes.map((note) => (
+                    <MessageBubble key={note.id} message={noteToMessage(note)} variant="note" />
+                  ))}
+                </div>
+              </div>
+            )}
+            </div>
           </div>
         </ScrollArea>
         {/* 右侧消息导航:每条「用户发送」的消息一个缩略标记(紧凑居中排列),按住上下滑动可快速定位 */}

@@ -69,7 +69,7 @@ function buildCategoryPie(
         center: ['50%', '45%'],
         top: 0,
         bottom: 50 + extraBottom,
-        itemStyle: { borderRadius: 3, borderColor: t.bg, borderWidth: 2 },
+        itemStyle: { borderRadius: 3, borderWidth: 0 },
         label: { show: false },
         emphasis: { label: { show: true, fontSize: 14, fontWeight: 'bold' } },
         data,

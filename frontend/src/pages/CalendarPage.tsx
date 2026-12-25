@@ -550,7 +550,7 @@ export function CalendarPage() {
                   { type: 'INCOME' as RecordType, label: '收入', icon: TrendingUp },
                   { type: 'TRANSFER' as RecordType, label: '转账', icon: ArrowLeftRight },
                 ]).map(({ type, label, icon: Icon }) => (
-                  <TabsTrigger key={type} value={type} className="flex-1 text-xs data-[state=active]:bg-background data-[state=active]:shadow-sm rounded-lg h-8 gap-1.5">
+                  <TabsTrigger key={type} value={type} className="flex-1 text-xs rounded-lg h-8 gap-1.5">
                     <Icon size={14} className={RECORD_TYPE_TEXT_CLASS[type]} />
                     {label}
                   </TabsTrigger>

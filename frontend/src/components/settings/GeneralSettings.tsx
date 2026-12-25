@@ -14,7 +14,8 @@ import { Spinner } from '@/components/ui/spinner'
 import { settingsApi } from '@/api/settings'
 import { holidayApi } from '@/api/holiday'
 import { ThemeSelector } from '@/components/ThemeSelector'
-import { Check, RefreshCw } from 'lucide-react'
+import { Switch } from '@/components/ui/switch'
+import { RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 
 const CURRENCIES = ['CNY', 'USD', 'EUR', 'JPY', 'GBP', 'HKD']
@@ -114,31 +115,11 @@ export function GeneralSettings() {
                   关闭后登录页面将隐藏注册入口，仅显示登录表单
                 </p>
               </div>
-              <div className="flex items-center gap-1 bg-muted rounded-lg p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setRegistrationOpen(true)}
-                  className={`flex items-center gap-1 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                    registrationOpen
-                      ? 'bg-background text-foreground shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  {registrationOpen && <Check size={12} />}
-                  已开启
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setRegistrationOpen(false)}
-                  className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                    !registrationOpen
-                      ? 'bg-[#ef4444] text-white shadow-sm'
-                      : 'text-muted-foreground hover:text-foreground'
-                  }`}
-                >
-                  已关闭
-                </button>
-              </div>
+              <Switch
+                checked={registrationOpen}
+                onCheckedChange={setRegistrationOpen}
+                aria-label="开放注册"
+              />
             </div>
 
             {/* 分隔 */}

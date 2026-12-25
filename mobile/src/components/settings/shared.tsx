@@ -3,6 +3,7 @@ import { KeyboardAvoidingView, Modal, PanResponder, Pressable, TextInput, View }
 import { Check, ChevronDown, ChevronRight } from 'lucide-react-native';
 import { useTheme, alpha, glassCardStyle } from '@/theme';
 import { Text } from '@/components/ui/Text';
+import { Collapse } from '@/components/ui/Collapse';
 
 // 设置页共享 UI 原语:手风琴分区 / 字段行 / 选项组 / 列表选择弹窗 / 输入框
 
@@ -20,11 +21,11 @@ export function Section({ icon, title, children, defaultOpen = false }: {
         <Text style={{ fontSize: 15, fontWeight: '600', flex: 1 }}>{title}</Text>
         {open ? <ChevronDown size={16} color={colors.mutedForeground} /> : <ChevronRight size={16} color={colors.mutedForeground} />}
       </Pressable>
-      {open && (
+      <Collapse open={open}>
         <View style={{ paddingHorizontal: 14, paddingBottom: 16, paddingTop: 12, borderTopWidth: 1, borderTopColor: colors.hairline, gap: 14 }}>
           {children}
         </View>
-      )}
+      </Collapse>
     </View>
   );
 }

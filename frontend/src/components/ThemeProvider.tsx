@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useAuthStore } from '@/stores/auth'
 import { authApi } from '@/api/auth'
+import { settingsApi } from '@/api/settings'
 import { themes, defaultTheme, getTheme, getSystemThemeId, creativeThemeIds, type Theme } from '@/themes'
 import { buildPaletteVars, getThemePalette } from '@/themes/palettes'
 
@@ -94,17 +95,38 @@ function resolveActualId(prefId: string): string {
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const { user, updateUser } = useAuthStore()
 
-  // 初始化偏好 ID
+  // 初始化偏好 ID：账号个人主题 > 本机缓存 > 待服务端全局默认主题
   const [prefId, setPrefId] = useState<string>(() => {
     if (user?.theme) return user.theme
-    return getStoredPreference() || 'system'
+    return getStoredPreference() ?? ''
   })
   const [systemTheme, setSystemTheme] = useState<string>(() => getSystemThemeId())
   const [preferences, setPreferences] = useState<ThemePreferences>(loadPreferences)
+  /** 当前主题来自管理员全局默认（而非个人选择）：不写入本机缓存，下次仍跟随全局配置 */
+  const [usingGlobalDefault, setUsingGlobalDefault] = useState(false)
 
-  const actualId = prefId === 'system' ? systemTheme : resolveActualId(prefId)
+  /** 尚未确定个人偏好时先按跟随系统渲染，等全局默认主题返回 */
+  const effectivePrefId = prefId || 'system'
+  const actualId = effectivePrefId === 'system' ? systemTheme : resolveActualId(effectivePrefId)
   const theme = getTheme(actualId)
   const activePaletteId = preferences.palettes[actualId] ?? null
+
+  // 首次访问（无账号个人主题、本机也无缓存）时读取管理员配置的全局默认主题
+  useEffect(() => {
+    if (prefId || user?.theme) return
+    let cancelled = false
+    settingsApi.getPublicConfig()
+      .then((cfg) => {
+        if (cancelled) return
+        const t = cfg.defaultTheme
+        setUsingGlobalDefault(true)
+        setPrefId(t && (t === 'system' || themes[t]) ? t : 'system')
+      })
+      .catch(() => {
+        if (!cancelled) setPrefId('system')
+      })
+    return () => { cancelled = true }
+  }, [prefId, user?.theme])
 
   // 应用主题 CSS 变量 + 配色覆盖 + 动效属性
   useEffect(() => {
@@ -118,8 +140,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     document.documentElement.classList.toggle('dark', useDarkVariants)
     document.documentElement.style.colorScheme = t.mode
     document.documentElement.dataset.motion = preferences.motion ? 'on' : 'off'
-    savePreference(prefId)
-  }, [actualId, prefId, preferences, activePaletteId])
+    if (prefId && !usingGlobalDefault) savePreference(prefId)
+  }, [actualId, prefId, preferences, activePaletteId, usingGlobalDefault])
 
   useEffect(() => {
     savePreferences(preferences)
@@ -128,6 +150,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const setTheme = useCallback(async (newPrefId: string) => {
     const newActual = resolveActualId(newPrefId)
     if (!themes[newActual]) return
+    setUsingGlobalDefault(false)
     setPrefId(newPrefId)
 
     if (user) {
@@ -141,7 +164,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // 用户登录/切换时同步个人主题
   useEffect(() => {
     if (user?.theme && user.theme !== prefId) {
-      if (themes[resolveActualId(user.theme)]) setPrefId(user.theme)
+      if (themes[resolveActualId(user.theme)]) {
+        setUsingGlobalDefault(false)
+        setPrefId(user.theme)
+      }
     }
   }, [user?.theme]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -172,7 +198,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<ThemeContextValue>(() => ({
     theme,
-    themeId: prefId,
+    themeId: effectivePrefId,
     setTheme,
     themeList,
     preferences,
@@ -180,7 +206,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     setMotionEnabled,
     setThemePalette,
     clearThemePalette,
-  }), [theme, prefId, setTheme, themeList, preferences, activePaletteId, setMotionEnabled, setThemePalette, clearThemePalette])
+  }), [theme, effectivePrefId, setTheme, themeList, preferences, activePaletteId, setMotionEnabled, setThemePalette, clearThemePalette])
 
   return (
     <ThemeContext.Provider value={value}>

@@ -10,8 +10,7 @@ import {
 import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from '@/components/ui/alert-dialog'
 import { HoldConfirmButton } from '@/components/ui/hold-confirm-button'
-import {
-  Select, SelectContent, SelectItem, SelectTrigger, SelectValue, } from '@/components/ui/select'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Table, TableHeader, TableBody, TableRow, TableHead, TableCell, } from '@/components/ui/table'
 import { Spinner } from '@/components/ui/spinner'
@@ -144,16 +143,15 @@ export function AccountMappingSettings() {
           </p>
           {/* 工具条对齐分类映射面板:左侧数据源,右侧操作组(与分类面板保持同一套视觉层级) */}
           <div className="flex items-center gap-2 mb-3">
-            <Select value={accountMappingSource} onValueChange={(v) => { setAccountMappingSource(v); loadAccountMappings(v) }}>
-              <SelectTrigger className="w-28 h-8 text-xs bg-background border-border">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="bg-card border-border">
+            <Tabs value={accountMappingSource} onValueChange={setAccountMappingSource}>
+              <TabsList className="flex h-8 items-center gap-0.5 rounded-lg bg-muted p-0.5">
                 {MAPPING_SOURCE_DEFS.map((s) => (
-                  <SelectItem key={s.key} value={s.key} className="text-xs">{s.label}</SelectItem>
+                  <TabsTrigger key={s.key} value={s.key} className="h-7 rounded-md px-3 text-xs">
+                    {s.label}
+                  </TabsTrigger>
                 ))}
-              </SelectContent>
-            </Select>
+              </TabsList>
+            </Tabs>
             <div className="flex items-center gap-1.5 ml-auto">
               <Button
                 size="sm"

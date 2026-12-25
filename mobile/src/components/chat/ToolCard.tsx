@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { AlertTriangle, CheckCircle2, ChevronDown, ExternalLink, HelpCircle, Loader2, MessageSquareMore, Wrench, XCircle } from 'lucide-react-native';
-import { useTheme, alpha, semanticTypeColor } from '@/theme';
+import { useTheme, alpha } from '@/theme';
 import { Text } from '@/components/ui/Text';
 import { useChatStore, useSessionView } from '@/stores/chat';
 import { getToolDisplayName } from '@/services/chat';
@@ -12,6 +12,7 @@ import { accountLabel, isMultiOwnerAccounts, ACCOUNT_TYPE_LABELS, BUDGET_TYPE_LA
 
 
 import { ImportPreviewCard } from './ImportPreviewCard';
+import { Collapse } from '@/components/ui/Collapse';
 import type { Ledger } from '@/types';
 
 // 工具卡片(复刻 web ToolCallCard:状态语义色/参数折叠/确认预览/建议补充/切换账本/web_search)。
@@ -102,18 +103,6 @@ function toTableData(raw: string): { keys: string[]; rows: Record<string, string
   } catch { return null; }
 }
 
-// 状态语义色(随主题:待处理=转账蓝 / 错误=支出红 / 待确认=预警琥珀 / 建议=点缀 / 成功=收入绿)
-const statusColor = (colors: ReturnType<typeof useTheme>['colors'], status: string) => (
-  status === 'pending' ? colors.transfer
-  : status === 'error' ? colors.expense
-  : status === 'confirming' ? colors.warning
-  : status === 'suggesting' ? colors.accent
-  : status === 'switching' ? colors.income
-  : status === 'success' ? colors.income
-  : colors.primary
-);
-
-
 export function BatchIndicator({ toolCallId }: { toolCallId: string }) {
   const { colors } = useTheme();
   const { messages } = useSessionView();
@@ -126,7 +115,7 @@ export function BatchIndicator({ toolCallId }: { toolCallId: string }) {
   // 同一条消息里有多张需要用户操作的卡时始终显示进度(点完第一张时 decisions 还没提交,需要提示)
   const total = cards.filter((b) => isAwaitingUserAction(b) || b.decided).length;
   if (remaining === 0 || total <= 1) return null;
-  return <Text style={{ fontSize: 11, color: colors.warning, marginTop: 4 }}>等待全部确认 · 剩余 {remaining} 个</Text>;
+  return <Text style={{ fontSize: 11, color: colors.mutedForeground, marginTop: 4 }}>等待全部确认 · 剩余 {remaining} 个</Text>;
 }
 
 // 确认预览(记录表格/变更对比/预算卡/通用 JSON 表格)
@@ -138,7 +127,7 @@ function ConfirmPreviewView({ preview, submitted, submitting, onConfirm }: {
 }) {
   const { colors } = useTheme();
   const parsed = parsePreview(preview);
-  const cellColor = (c?: 'green' | 'red') => (c === 'green' ? colors.income : c === 'red' ? colors.expense : colors.foreground);
+  const cellColor = (c?: 'green' | 'red') => (c === 'red' ? colors.expense : colors.mutedForeground);
 
   return (
     <View style={{ marginTop: 8, gap: 8 }}>
@@ -195,9 +184,9 @@ function ConfirmPreviewView({ preview, submitted, submitting, onConfirm }: {
           {ch.fields.map((f) => (
             <View key={f.label} style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8, paddingVertical: 4, borderTopWidth: 1, borderTopColor: colors.hairline }}>
               <Text style={{ fontSize: 10.5, color: colors.mutedForeground, width: 60 }}>{f.label}</Text>
-              <Text style={{ fontSize: 10.5, color: colors.expense, textDecorationLine: 'line-through', flex: 1 }} numberOfLines={1}>{f.before}</Text>
+              <Text style={{ fontSize: 10.5, color: alpha(colors.mutedForeground, 0.7), textDecorationLine: 'line-through', flex: 1 }} numberOfLines={1}>{f.before}</Text>
               <Text style={{ fontSize: 10.5, color: colors.mutedForeground, paddingHorizontal: 4 }}>→</Text>
-              <Text style={{ fontSize: 10.5, color: colors.income, fontWeight: '500', flex: 1 }} numberOfLines={1}>{f.after}</Text>
+              <Text style={{ fontSize: 10.5, color: colors.foreground, fontWeight: '500', flex: 1 }} numberOfLines={1}>{f.after}</Text>
             </View>
           ))}
         </View>
@@ -303,7 +292,8 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
   const isConfirmCard = confirmResult && (confirmResult.mode === 'confirm_preview' || confirmResult.imported != null);
   const isImportPending = isInteractivePreview && effectiveStatus === 'success' && !(toolCall.result as any)?.data?.confirmed;
 
-  const color = statusColor(colors, effectiveStatus);
+  // 除调用错误外，其余状态统一用思考信息的灰阶色，避免工具卡一片彩色
+  const color = effectiveStatus === 'error' ? colors.expense : colors.mutedForeground;
   const StatusIcon =
     effectiveStatus === 'pending' ? Loader2
     : isImportPending ? HelpCircle
@@ -338,10 +328,10 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
           summary: (
             <View style={{ marginTop: 4, gap: 3 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <CheckCircle2 size={12} color={colors.income} />
-                <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.income }}>{action}</Text>
-                <Text style={{ fontSize: 11.5, fontWeight: '600', color: semanticTypeColor(colors, rd.type) }}>{typeSign(rd.type)}{(rd.amount ?? 0).toFixed(2)}</Text>
-                <Text style={{ fontSize: 11, color: colors.foreground }}>{typeLabel(rd.type)}</Text>
+                <CheckCircle2 size={12} color={colors.mutedForeground} />
+                <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.mutedForeground }}>{action}</Text>
+                <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.mutedForeground }}>{typeSign(rd.type)}{(rd.amount ?? 0).toFixed(2)}</Text>
+                <Text style={{ fontSize: 11, color: colors.mutedForeground }}>{typeLabel(rd.type)}</Text>
               </View>
               <Text variant="muted" style={{ fontSize: 10.5 }}>
                 {rd.date || '-'} · 账户 {rd.accountName || '-'} · 分类 {cat(rd.categoryCode)}{rd.payer ? ` · 交易方 ${rd.payer}` : ''}
@@ -355,8 +345,8 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
         return rd?.deleted ? {
           summary: (
             <View style={{ marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-              <CheckCircle2 size={12} color={colors.income} />
-              <Text style={{ fontSize: 11.5, color: colors.income }}>已删除该记录</Text>
+              <CheckCircle2 size={12} color={colors.mutedForeground} />
+              <Text style={{ fontSize: 11.5, color: colors.mutedForeground }}>已删除该记录</Text>
             </View>
           ),
         } : null;
@@ -365,9 +355,9 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
           summary: (
             <View style={{ marginTop: 4, gap: 3 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <CheckCircle2 size={12} color={colors.income} />
-                <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.income }}>已设置</Text>
-                <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.foreground }}>{rd.name || cat(rd.categoryCode)}</Text>
+                <CheckCircle2 size={12} color={colors.mutedForeground} />
+                <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.mutedForeground }}>已设置</Text>
+                <Text style={{ fontSize: 11.5, fontWeight: '600', color: colors.mutedForeground }}>{rd.name || cat(rd.categoryCode)}</Text>
               </View>
               <Text variant="muted" style={{ fontSize: 10.5 }}>
                 {budgetTypeLabel(rd.type)} · {rd.year}年{rd.month ? `${rd.month}月` : '全年'} · 金额 {(rd.amount ?? 0).toFixed(2)}
@@ -479,7 +469,7 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
   const btnText = { fontSize: 12.5, fontWeight: '600' as const };
 
   return (
-    <View style={{ borderRadius: 12, borderWidth: 1, borderColor: alpha(color, 0.35), backgroundColor: alpha(color, 0.07), paddingHorizontal: 10, paddingVertical: 8, gap: 6 }}>
+    <View style={{ paddingVertical: 1, gap: 6 }}>
       {/* 可点击头部:状态图标 + 工具名 + 耗时 + 展开（图表工具隐藏主体，仅保留右侧折叠箭头） */}
       {isChartTool ? (
         <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 6 }}>
@@ -499,33 +489,35 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
         <Pressable
           hitSlop={6}
           onPress={() => setExpanded((v) => !v)}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}
+          style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 2 }}
         >
           {effectiveStatus === 'pending'
-            ? <Loader2 size={14} color={color} />
-            : <StatusIcon size={14} color={color} />}
-          <Wrench size={13} color={colors.mutedForeground} />
-          <Text style={{ flex: 1, fontSize: 12.5, fontWeight: '600', color: colors.foreground }} numberOfLines={1}>{name}</Text>
-          {toolCall.durationMs != null && <Text style={{ fontSize: 10, color: colors.mutedForeground }}>{toolCall.durationMs}ms</Text>}
+            ? <Loader2 size={13} color={color} />
+            : <StatusIcon size={13} color={color} />}
+          <Wrench size={12} color={colors.mutedForeground} />
+          <Text style={{ flex: 1, fontSize: 12.5, fontWeight: '500', color }} numberOfLines={1}>{name}</Text>
+          {toolCall.durationMs != null && <Text style={{ fontSize: 10, color: colors.mutedForeground, opacity: 0.7 }}>{toolCall.durationMs}ms</Text>}
           {showArgs && <ChevronDown size={12} color={colors.mutedForeground} style={{ transform: [{ rotate: expanded ? '180deg' : '0deg' }] }} />}
         </Pressable>
       )}
 
       {/* 参数折叠 */}
-      {expanded && showArgs && (
-        <View>
-          <Text style={{ fontSize: 9.5, textTransform: 'uppercase', color: colors.mutedForeground, letterSpacing: 0.5 }}>参数</Text>
-          <View style={{ backgroundColor: colors.card, borderRadius: 6, padding: 6, marginTop: 2, maxHeight: 96, overflow: 'hidden' }}>
-            <Text style={{ fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace' }), fontSize: 10.5, color: colors.mutedForeground }}>
-              {typeof toolCall.args === 'string' ? toolCall.args : JSON.stringify(toolCall.args, null, 2)}
-            </Text>
+      {showArgs && (
+        <Collapse open={expanded}>
+          <View style={{ paddingLeft: 19, gap: 2 }}>
+            <Text style={{ fontSize: 9.5, textTransform: 'uppercase', color: colors.mutedForeground, letterSpacing: 0.5 }}>参数</Text>
+            <View style={{ maxHeight: 96, overflow: 'hidden' }}>
+              <Text style={{ fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace' }), fontSize: 10.5, color: colors.mutedForeground }}>
+                {typeof toolCall.args === 'string' ? toolCall.args : JSON.stringify(toolCall.args, null, 2)}
+              </Text>
+            </View>
           </View>
-        </View>
+        </Collapse>
       )}
 
       {/* 批量确认提示:同消息还有待决定工具时,全部决定后才会统一提交 */}
       {['confirming', 'suggesting', 'switching'].includes(effectiveStatus) && batchRemaining > 1 && (
-        <Text style={{ fontSize: 10.5, color: colors.warning }}>等待全部确认 · 剩余 {batchRemaining} 个，全部决定后统一提交</Text>
+        <Text style={{ fontSize: 10.5, color: colors.mutedForeground }}>等待全部确认 · 剩余 {batchRemaining} 个，全部决定后统一提交</Text>
       )}
 
       {/* 错误信息(始终可见) */}
@@ -535,37 +527,41 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
         </Text>
       )}
 
-      {/* web_search 结果(展开时) */}
-      {toolCall.toolName === 'web_search' && showResult && expanded && (
-        <View style={{ gap: 6 }}>
-          {(() => {
-            const data = (toolCall.result as any)?.data;
-            if (!data?.results?.length) return <Text style={{ fontSize: 11, color: colors.mutedForeground }}>无搜索结果</Text>;
-            return data.results.map((r: any, i: number) => (
-              <Pressable key={i} onPress={() => { Linking.openURL(r.url).catch(() => {}); }} style={{ borderRadius: 8, borderWidth: 1, borderColor: colors.hairline, backgroundColor: colors.card, padding: 8 }}>
-                <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 4 }}>
-                  <ExternalLink size={11} color={colors.primary} style={{ marginTop: 2 }} />
-                  <Text style={{ flex: 1, fontSize: 11.5, fontWeight: '500', color: colors.primary }}>{r.title}</Text>
-                </View>
-                {r.snippet ? <Text numberOfLines={2} style={{ fontSize: 10.5, color: colors.mutedForeground, marginTop: 3 }}>{r.snippet}</Text> : null}
-              </Pressable>
-            ));
-          })()}
-        </View>
+      {/* web_search 结果(展开时滑动展开/收起) */}
+      {toolCall.toolName === 'web_search' && showResult && (
+        <Collapse open={expanded}>
+          <View style={{ paddingLeft: 19, gap: 2 }}>
+            {(() => {
+              const data = (toolCall.result as any)?.data;
+              if (!data?.results?.length) return <Text style={{ fontSize: 11, color: colors.mutedForeground }}>无搜索结果</Text>;
+              return data.results.map((r: any, i: number) => (
+                <Pressable key={i} onPress={() => { Linking.openURL(r.url).catch(() => {}); }} style={{ paddingVertical: 4 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 4 }}>
+                    <ExternalLink size={11} color={colors.mutedForeground} style={{ marginTop: 2 }} />
+                    <Text style={{ flex: 1, fontSize: 11.5, fontWeight: '500', color: colors.mutedForeground }}>{r.title}</Text>
+                  </View>
+                  {r.snippet ? <Text numberOfLines={2} style={{ fontSize: 10.5, color: colors.mutedForeground, opacity: 0.8, marginTop: 2 }}>{r.snippet}</Text> : null}
+                </Pressable>
+              ));
+            })()}
+          </View>
+        </Collapse>
       )}
 
       {/* 结构化结果:操作简报(始终显示) + 数据表格(展开后显示) */}
       {structured?.summary}
-      {structured?.table && expanded && structured.table}
+      {structured?.table && <Collapse open={expanded}>{structured.table}</Collapse>}
 
       {/* 其他工具结果(无结构化渲染时兜底,折叠内) */}
-      {!isInteractivePreview && !isConfirmCard && toolCall.toolName !== 'web_search' && !structured && showResult && expanded && (
-        <View>
-          <Text style={{ fontSize: 9.5, textTransform: 'uppercase', color: colors.mutedForeground, letterSpacing: 0.5 }}>结果</Text>
-          <Text style={{ fontSize: 10.5, color: colors.mutedForeground, marginTop: 2 }}>
-            {typeof toolCall.result === 'string' ? toolCall.result : JSON.stringify(toolCall.result, null, 2)}
-          </Text>
-        </View>
+      {!isInteractivePreview && !isConfirmCard && toolCall.toolName !== 'web_search' && !structured && showResult && (
+        <Collapse open={expanded}>
+          <View style={{ paddingLeft: 19 }}>
+            <Text style={{ fontSize: 9.5, textTransform: 'uppercase', color: colors.mutedForeground, letterSpacing: 0.5 }}>结果</Text>
+            <Text style={{ fontSize: 10.5, color: colors.mutedForeground, marginTop: 2 }}>
+              {typeof toolCall.result === 'string' ? toolCall.result : JSON.stringify(toolCall.result, null, 2)}
+            </Text>
+          </View>
+        </Collapse>
       )}
 
       {/* preview_import 预览模式:完整交互卡(复刻 web ImportPreviewInteractive) */}
@@ -587,9 +583,9 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
         if (data.mode !== 'confirm_preview') {
           // 导入完成结果
           return (
-            <View style={{ borderRadius: 8, borderWidth: 1, borderColor: alpha(colors.income, 0.35), backgroundColor: alpha(colors.income, 0.1), padding: 8, flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 }}>
-              <CheckCircle2 size={14} color={colors.income} />
-              <Text style={{ fontSize: 11.5, color: colors.foreground }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 }}>
+              <CheckCircle2 size={13} color={colors.mutedForeground} />
+              <Text style={{ fontSize: 11.5, color: colors.mutedForeground }}>
                 已导入 <Text style={{ fontWeight: '700' }}>{data.imported}</Text> 条记录{data.accountsCreated ? `，新建 ${data.accountsCreated} 个账户` : ''}
               </Text>
             </View>
@@ -642,7 +638,7 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
             )}
             {/* 服务端裁决不可继续:展示原因并禁用确认(与手动向导「下一步」同一道门禁) */}
             {data.canProceed === false && (
-              <View style={{ borderRadius: 8, borderWidth: 1, borderColor: alpha(colors.expense, 0.4), backgroundColor: alpha(colors.expense, 0.08), padding: 8, gap: 2 }}>
+              <View style={{ gap: 2 }}>
                 <Text style={{ fontSize: 11, fontWeight: '600', color: colors.expense }}>暂时无法导入，请先处理以下问题：</Text>
                 {((data.blockReasons?.length ? data.blockReasons : ['存在未处理的导入问题']) as string[]).map((r, i) => (
                   <Text key={i} style={{ fontSize: 10.5, color: colors.expense }}>· {r}</Text>
@@ -671,8 +667,8 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
       {/* 历史数据过期提示(始终可见) */}
       {isExpired && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 2 }}>
-          <AlertTriangle size={12} color={effectiveStatus === 'error' ? colors.expense : colors.warning} />
-          <Text style={{ fontSize: 10.5, color: effectiveStatus === 'error' ? colors.expense : colors.warning, flex: 1 }}>
+          <AlertTriangle size={12} color={effectiveStatus === 'error' ? colors.expense : colors.mutedForeground} />
+          <Text style={{ fontSize: 10.5, color: effectiveStatus === 'error' ? colors.expense : colors.mutedForeground, flex: 1 }}>
             {expiredMessage || '此操作在重新加载后已过期，请重新发起请求'}
           </Text>
         </View>
@@ -697,7 +693,7 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
               <View key={q.field} style={{ gap: 6 }}>
                 <Text style={{ fontSize: 12.5, fontWeight: '600', color: colors.foreground }}>
                   {suggestionQuestions.length > 1 && <Text style={{ color: colors.mutedForeground }}>{qi + 1}. </Text>}{q.question}
-                  {q.multiple && <Text style={{ fontSize: 10, fontWeight: '400', color: colors.accent }}>（可多选）</Text>}
+                  {q.multiple && <Text style={{ fontSize: 10, fontWeight: '400', color: colors.mutedForeground }}>（可多选）</Text>}
                 </Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                   {q.options.map((opt) => {
@@ -730,8 +726,8 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
           })}
           {isExpired && (
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-              <AlertTriangle size={12} color={colors.warning} />
-              <Text style={{ fontSize: 10.5, color: colors.warning, flex: 1 }}>此操作在重新加载后已过期，请在聊天输入框中直接回复你的选择</Text>
+              <AlertTriangle size={12} color={colors.mutedForeground} />
+              <Text style={{ fontSize: 10.5, color: colors.mutedForeground, flex: 1 }}>此操作在重新加载后已过期，请在聊天输入框中直接回复你的选择</Text>
             </View>
           )}
           <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -765,7 +761,7 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
                     key={b.id}
                     onPress={() => setBookChoice(b.id)}
                     disabled={switchLocked}
-                    style={{ width: 150, borderRadius: 10, borderWidth: 1, padding: 10, borderColor: active ? colors.income : colors.hairline, backgroundColor: active ? alpha(colors.income, 0.08) : colors.card, opacity: switchLocked && !active ? 0.6 : 1 }}
+                    style={{ width: 150, borderRadius: 10, borderWidth: 1, padding: 10, borderColor: active ? colors.mutedForeground : colors.hairline, backgroundColor: active ? alpha(colors.foreground, 0.05) : 'transparent', opacity: switchLocked && !active ? 0.6 : 1 }}
                   >
                     <Text style={{ fontSize: 12.5, fontWeight: '600', color: colors.foreground }} numberOfLines={1}>{b.name}</Text>
                     <Text style={{ fontSize: 10.5, color: colors.mutedForeground, marginTop: 2 }}>{b.memberCount} 位成员</Text>
@@ -775,20 +771,20 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
             </View>
             {switchLocked ? (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                <CheckCircle2 size={12} color={colors.income} />
-                <Text style={{ fontSize: 10.5, color: colors.income }}>已选择目标账本，等待提交处理</Text>
+                <CheckCircle2 size={12} color={colors.mutedForeground} />
+                <Text style={{ fontSize: 10.5, color: colors.mutedForeground }}>已选择目标账本，等待提交处理</Text>
               </View>
             ) : null}
             {isExpired && (
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-                <AlertTriangle size={12} color={colors.warning} />
-                <Text style={{ fontSize: 10.5, color: colors.warning, flex: 1 }}>切换操作已过期，请在聊天输入框中直接说明要切换的账本</Text>
+                <AlertTriangle size={12} color={colors.mutedForeground} />
+                <Text style={{ fontSize: 10.5, color: colors.mutedForeground, flex: 1 }}>切换操作已过期，请在聊天输入框中直接说明要切换的账本</Text>
               </View>
             )}
             <Pressable
               onPress={() => { if (bookChoice && !switchLocked) { setSubmitted(true); switchBook(bookId, toolCall.toolCallId, bookChoice); } }}
               disabled={!bookChoice || switchLocked}
-              style={{ borderRadius: 10, paddingVertical: 8, alignItems: 'center', backgroundColor: colors.income, opacity: !bookChoice || switchLocked ? 0.5 : 1 }}
+              style={{ borderRadius: 10, paddingVertical: 8, alignItems: 'center', backgroundColor: colors.primary, opacity: !bookChoice || switchLocked ? 0.5 : 1 }}
             >
               <Text style={{ color: colors.primaryForeground, ...btnText }}>{switchLocked ? '已选择' : '切换到此账本'}</Text>
             </Pressable>

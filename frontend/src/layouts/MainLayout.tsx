@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { Outlet, useNavigate, useLocation } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -59,6 +59,57 @@ function NavItems() {
   const { isMobile, setOpenMobile } = useSidebar()
   const isAdmin = user?.role === 'ADMIN'
   const navItems = allNavItems.filter((item) => !item.adminOnly || isAdmin)
+  const navRef = useRef<HTMLDivElement>(null)
+  const indicatorRef = useRef<HTMLSpanElement>(null)
+
+  /** 把选中指示器定位到当前菜单项，位置变化由 CSS 过渡形成滑动效果 */
+  const syncIndicator = useCallback(() => {
+    const nav = navRef.current
+    const indicator = indicatorRef.current
+    if (!nav || !indicator) return
+    const active = nav.querySelector<HTMLElement>('[data-sidebar="menu-button"][data-active="true"]')
+    if (!active) {
+      indicator.dataset.ready = 'false'
+      return
+    }
+    const navRect = nav.getBoundingClientRect()
+    const rect = active.getBoundingClientRect()
+    indicator.style.width = `${rect.width}px`
+    indicator.style.height = `${rect.height}px`
+    indicator.style.transform = `translate(${rect.left - navRect.left}px, ${rect.top - navRect.top}px)`
+    indicator.style.setProperty('--nav-radius', getComputedStyle(active).borderRadius)
+    if (indicator.dataset.ready !== 'true') {
+      // 首次定位完成后再显示，避免指示器从容器左上角滑入
+      requestAnimationFrame(() => {
+        indicator.dataset.ready = 'true'
+      })
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    const nav = navRef.current
+    if (!nav) return
+    syncIndicator()
+    const raf = requestAnimationFrame(syncIndicator)
+    const resizeObserver = new ResizeObserver(() => syncIndicator())
+    resizeObserver.observe(nav)
+    nav.querySelectorAll('[data-sidebar="menu-button"]').forEach((button) => resizeObserver.observe(button))
+    const mutationObserver = new MutationObserver(() => requestAnimationFrame(syncIndicator))
+    mutationObserver.observe(nav, {
+      attributes: true,
+      attributeFilter: ['data-active'],
+      subtree: true,
+      childList: true,
+    })
+    window.addEventListener('resize', syncIndicator)
+    document.fonts?.ready.then(syncIndicator).catch(() => {})
+    return () => {
+      cancelAnimationFrame(raf)
+      resizeObserver.disconnect()
+      mutationObserver.disconnect()
+      window.removeEventListener('resize', syncIndicator)
+    }
+  }, [syncIndicator, location.pathname, isAdmin])
 
   /** 窄屏下侧栏是覆盖层:点完导航立刻收起,否则会一直挡着页面内容 */
   const handleNavigate = (path: string) => {
@@ -67,29 +118,32 @@ function NavItems() {
   }
 
   return (
-    <SidebarMenu>
-      {navItems.map((item) => {
-        const active = location.pathname === item.path
-        return (
-          <SidebarMenuItem key={item.path}>
-            <SidebarMenuButton
-              onClick={() => handleNavigate(item.path)}
-              isActive={active}
-              size="lg"
-              tooltip={item.label}
-              className={cn(
-                active && 'text-primary hover:text-primary',
-                '[&>svg]:size-5',
-                'group-data-[collapsible=icon]:justify-center',
-              )}
-            >
-              <item.icon />
-              <span className="group-data-[collapsible=icon]:hidden">{item.label}</span>
-            </SidebarMenuButton>
-          </SidebarMenuItem>
-        )
-      })}
-    </SidebarMenu>
+    <div ref={navRef} className="sidebar-nav relative">
+      <span ref={indicatorRef} className="sidebar-nav-indicator" aria-hidden="true" />
+      <SidebarMenu>
+        {navItems.map((item) => {
+          const active = location.pathname === item.path
+          return (
+            <SidebarMenuItem key={item.path}>
+              <SidebarMenuButton
+                onClick={() => handleNavigate(item.path)}
+                isActive={active}
+                size="lg"
+                tooltip={item.label}
+                className={cn(
+                  active && 'text-primary hover:text-primary',
+                  '[&>svg]:size-5',
+                  'group-data-[collapsible=icon]:justify-center',
+                )}
+              >
+                <item.icon />
+                <span className="group-data-[collapsible=icon]:hidden">{item.label}</span>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          )
+        })}
+      </SidebarMenu>
+    </div>
   )
 }
 

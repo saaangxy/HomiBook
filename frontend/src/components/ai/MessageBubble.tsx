@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -7,11 +7,12 @@ import { useSessionView, type Message, type MessageBlock } from '@/stores/chat'
 import { parseImportMessage, type ChatInjection } from '@homibook/core'
 import { useAuthStore } from '@/stores/auth'
 import { ToolCallCard, SaveImageHint } from './ToolCallCard'
-import { AlertTriangle, Brain, ChevronDown, FileSpreadsheet, FileText, RefreshCw, Pencil, Sparkles } from 'lucide-react'
+import { ChatReasoning } from './ChatReasoning'
+import { AlertTriangle, ChevronDown, FileSpreadsheet, FileText, RefreshCw, Pencil, Sparkles } from 'lucide-react'
 import { Textarea } from '@/components/ui/textarea'
 import { Button } from '@/components/ui/button'
 import { CopyIcon } from '@/components/ui/copy-icon'
-import { BreathOrb } from '@/components/ui/breath-orb'
+import { NestedSquares } from '@/components/ui/nested-squares'
 
 /** 图片扩展名(与 RecordFormDialog / AttachmentViewer 同一份判定) */
 const IMAGE_EXT_RE = /\.(jpg|jpeg|png|gif|webp|bmp)$/i
@@ -26,6 +27,12 @@ interface Props {
   onRetry?: () => void
   onResend?: () => void
   onEditSubmit?: (msgId: string, newText: string) => void
+  /** note: 桌宠互动插话，紧凑排版且不显示复制/重试等操作按钮 */
+  variant?: 'default' | 'note'
+  /** 整批回复的中间消息 / 等待用户确认时隐藏操作区 */
+  hideActions?: boolean
+  /** 整批回复的复制文本（默认仅复制当前消息） */
+  copyText?: string
 }
 
 /**
@@ -44,17 +51,17 @@ function InjectChip({ injection }: { injection: ChatInjection }) {
   if (parts.length === 0) return null
 
   return (
-    <div className="border rounded-lg overflow-hidden text-xs max-w-full text-left">
+    <div className="text-xs text-muted-foreground max-w-full text-left">
       <button
-        className="flex items-center gap-1.5 w-full px-2.5 py-1.5 text-muted-foreground hover:bg-muted/50 transition-colors"
+        className="flex items-center gap-1.5 py-0.5 hover:text-foreground transition-colors"
         onClick={() => setOpen((v) => !v)}
       >
         <Sparkles size={12} />
         <span className="truncate">本轮注入:{parts.join(' · ')}</span>
-        <ChevronDown size={12} className={cn('ml-auto shrink-0 transition-transform', open && 'rotate-180')} />
+        <ChevronDown size={12} className={cn('shrink-0 transition-transform', open && 'rotate-180')} />
       </button>
       {open && (
-        <div className="px-2.5 py-2 border-t space-y-1.5 text-muted-foreground break-words">
+        <div className="mt-1 pl-5 space-y-1.5 text-muted-foreground break-words">
           {date && <div>日期:{date}</div>}
           {memories.length > 0 && (
             <div>
@@ -91,7 +98,7 @@ export function getMessageText(message: Message): string {
     .join('\n')
 }
 
-export function MessageBubble({ message, onRetry, onResend, onEditSubmit }: Props) {
+export function MessageBubble({ message, onRetry, onResend, onEditSubmit, variant = 'default', hideActions = false, copyText }: Props) {
   // 当前分支的最后一条:不是它,说明这条消息之后又有了新对话,里面的待确认卡片应视为过期
   const { messages: sessionMessages } = useSessionView()
   const isLatestMessage =
@@ -100,23 +107,12 @@ export function MessageBubble({ message, onRetry, onResend, onEditSubmit }: Prop
   const userInitial = (user?.nickname || user?.username || '用')[0]
 
   const isUser = message.role === 'user'
-  const [openThinkBlocks, setOpenThinkBlocks] = useState<Set<string>>(new Set())
   const [copied, setCopied] = useState(false)
   const [isEditing, setIsEditing] = useState(false)
   const [editText, setEditText] = useState('')
 
   const isStreaming = message.isStreaming
   const isEmpty = !isUser && isStreaming && message.blocks.length === 0
-
-  /** 思考过程**默认折叠**（流式期间也不自动展开）：展开与否只由用户点击决定，与移动端一致 */
-  const toggleThink = (id: string) => {
-    setOpenThinkBlocks((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      return next
-    })
-  }
 
   const handleStartEdit = () => {
     setEditText(getMessageText(message))
@@ -138,15 +134,61 @@ export function MessageBubble({ message, onRetry, onResend, onEditSubmit }: Prop
   }
 
   const handleCopy = async () => {
-    const text = getMessageText(message)
+    const text = copyText ?? getMessageText(message)
     await navigator.clipboard.writeText(text)
     setCopied(true)
     setTimeout(() => setCopied(false), 2000)
   }
 
+  /** 渲染单个助手消息块 */
+  const renderAssistantBlock = (block: MessageBlock, blockIndex: number): ReactNode => {
+    switch (block.type) {
+      case 'thinking': {
+        const isThinkingStreaming = isStreaming && blockIndex === message.blocks.length - 1
+        return (
+          <ChatReasoning key={block.id} isStreaming={isThinkingStreaming}>
+            {block.content}
+          </ChatReasoning>
+        )
+      }
+      case 'text':
+        return (
+          <div key={block.id} className="text-sm leading-relaxed break-words markdown-body max-w-full overflow-x-auto">
+            <ReactMarkdown remarkPlugins={[remarkGfm]}>{block.content}</ReactMarkdown>
+          </div>
+        )
+      case 'tool-call':
+        // 读图工具只给一行轻量进度(不落库,历史里不会出现),不渲染完整工具卡
+        // view_image 的「请求看原图」没有视觉产出(只有 requestImage 标记),卡片无信息量
+        if (
+          block.toolName === 'view_image' &&
+          (block.result as { data?: { requestImage?: boolean } } | undefined)?.data?.requestImage === true
+        ) {
+          return null
+        }
+        return block.toolName === 'save_image_content'
+          ? <SaveImageHint key={block.id} status={block.status} />
+          : <ToolCallCard key={block.id} toolCall={block} stale={!isLatestMessage} />
+      default:
+        return null
+    }
+  }
+
+  /** 把连续的思考/工具调用归为一组，组内超过一项时用左侧竖线串联成过程轨道 */
+  const blockGroups: Array<{ key: string; process: boolean; items: Array<{ block: MessageBlock; index: number }> }> = []
+  message.blocks.forEach((block, index) => {
+    const isProcess = block.type === 'thinking' || block.type === 'tool-call'
+    const last = blockGroups[blockGroups.length - 1]
+    if (isProcess && last?.process) {
+      last.items.push({ block, index })
+    } else {
+      blockGroups.push({ key: block.id, process: isProcess, items: [{ block, index }] })
+    }
+  })
+
   return (
     <div
-      className={cn('flex gap-3 group', isUser ? 'flex-row-reverse' : 'flex-row')}
+      className={cn('flex gap-3 group', isUser ? 'flex-row-reverse' : 'flex-row', variant === 'note' && 'py-0.5')}
     >
       {/* 只保留用户头像；助手（agent）头像不再展示 */}
       {isUser && (
@@ -159,7 +201,7 @@ export function MessageBubble({ message, onRetry, onResend, onEditSubmit }: Prop
       </Avatar>
       )}
 
-      <div className={cn('flex flex-col gap-2 min-w-0', isUser ? 'items-end' : 'items-start min-w-[60%]', isEditing ? 'w-[60%]' : 'max-w-[75%]')}>
+      <div className={cn('flex flex-1 flex-col min-w-0', variant === 'note' ? 'gap-1' : 'gap-2', isUser ? 'items-end' : 'items-start')}>
         {isUser ? (
           <>
             {isEditing ? (
@@ -209,7 +251,7 @@ export function MessageBubble({ message, onRetry, onResend, onEditSubmit }: Prop
                 return (
                 <div key={block.id} className="space-y-1.5 max-w-full">
                   <div
-                    className="bg-primary text-primary-foreground rounded-2xl rounded-tr-md px-4 py-2.5 text-sm leading-relaxed whitespace-pre-wrap break-words max-w-full"
+                    className="bg-primary text-primary-foreground rounded-2xl rounded-tr-md px-4 py-2 text-sm leading-relaxed whitespace-pre-wrap break-words max-w-full"
                   >
                     {block.type === 'text' ? (importMeta ? importMeta.desc : block.content) : ''}
                   </div>
@@ -267,74 +309,39 @@ export function MessageBubble({ message, onRetry, onResend, onEditSubmit }: Prop
             ))}
           </>
         ) : (
-          <div className="space-y-2 min-w-0 w-full">
+          <div className={cn('min-w-0 w-full', variant === 'note' ? 'space-y-1' : 'space-y-2')}>
             {/* 加载状态：流式但还没有任何 block */}
             {isEmpty && (
-              <div className="bg-muted/60 rounded-2xl rounded-tl-md px-4 py-2.5 text-sm flex items-center gap-2.5 text-muted-foreground">
-                <BreathOrb size={22} className="text-primary" />
+              <div className="flex items-center gap-2 py-0.5 text-sm text-muted-foreground">
+                <NestedSquares size={20} />
                 思考中...
               </div>
             )}
 
-            {message.blocks.map((block) => {
-              switch (block.type) {
-                case 'thinking': {
-                  const isOpen = openThinkBlocks.has(block.id)
-                  return (
-                    <div key={block.id} className="border rounded-lg overflow-hidden text-xs max-w-full">
-                      <button
-                        className="flex items-center gap-1.5 w-full px-3 py-1.5 text-muted-foreground hover:bg-muted/50 transition-colors"
-                        onClick={() => toggleThink(block.id)}
-                      >
-                        <Brain size={12} />
-                        <span>思考过程</span>
-                        <ChevronDown size={12} className={cn('ml-auto transition-transform', isOpen && 'rotate-180')} />
-                      </button>
-                      {isOpen && (
-                        <div className="px-3 py-2 border-t whitespace-pre-wrap text-muted-foreground break-words">
-                          {block.content}
-                        </div>
-                      )}
-                    </div>
-                  )
-                }
-                case 'text': {
-                  return (
-                    <div
-                      key={block.id}
-                      className="bg-muted/60 rounded-2xl rounded-tl-md px-4 py-2.5 text-sm leading-relaxed break-words markdown-body max-w-full overflow-x-auto"
-                    >
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                        {block.content}
-                      </ReactMarkdown>
-                    </div>
-                  )
-                }
-                case 'tool-call':
-                  // 读图工具只给一行轻量进度(不落库,历史里不会出现),不渲染完整工具卡
-                  // view_image 的「请求看原图」没有视觉产出(只有 requestImage 标记),卡片无信息量
-                  if (
-                    block.toolName === 'view_image' &&
-                    (block.result as { data?: { requestImage?: boolean } } | undefined)?.data?.requestImage === true
-                  ) {
-                    return null
+            {variant === 'note'
+              ? message.blocks.map((block) => block.type === 'text' ? (
+                  <div key={block.id} className="text-[13px] leading-[1.5] break-words whitespace-pre-wrap text-foreground">
+                    {block.content}
+                  </div>
+                ) : null)
+              : blockGroups.map((group) => {
+                  if (group.items.length === 1) {
+                    const { block, index } = group.items[0]
+                    return renderAssistantBlock(block, index)
                   }
-                  return block.toolName === 'save_image_content'
-                    ? <SaveImageHint key={block.id} status={block.status} />
-                    : <ToolCallCard key={block.id} toolCall={block} stale={!isLatestMessage} />
-                default:
-                  return null
-              }
-            })}
+                  return (
+                    <div key={group.key} className="space-y-1.5 border-l border-border pl-2.5">
+                      {group.items.map(({ block, index }) => renderAssistantBlock(block, index))}
+                    </div>
+                  )
+                })}
 
             {/* 端内提示(流中断 / 输出截断):独立于正文,不影响复制内容 */}
             {message.notice && (
               <div
                 className={cn(
-                  'flex items-start gap-1.5 rounded-xl border px-3 py-2 text-xs leading-relaxed max-w-full',
-                  message.notice.kind === 'error'
-                    ? 'border-destructive/30 bg-destructive/5 text-destructive'
-                    : 'border-amber-500/30 bg-amber-500/5 text-amber-600 dark:text-amber-400',
+                  'flex items-start gap-1.5 text-xs leading-relaxed max-w-full',
+                  message.notice.kind === 'error' ? 'text-destructive' : 'text-muted-foreground',
                 )}
               >
                 <AlertTriangle size={13} className="mt-0.5 shrink-0" />
@@ -342,41 +349,44 @@ export function MessageBubble({ message, onRetry, onResend, onEditSubmit }: Prop
               </div>
             )}
 
-            {/* 操作按钮 —— 仅非流式时显示 */}
-            {!isStreaming && (
-              <div className="flex items-center gap-1">
-                <button
-                  className="inline-flex items-center gap-1 px-2 py-1 text-xs text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors"
-                  onClick={handleCopy}
-                  aria-label={copied ? '已复制' : '复制'}
-                >
-                  <CopyIcon copied={copied} size={12} />
-                  <span className="copy-swap" data-done={copied ? '' : undefined} aria-hidden="true">
-                    <span>复制</span>
-                    <span>已复制</span>
-                  </span>
-                </button>
-                {onRetry && (
+            {/* 操作按钮 / Token 消耗(互动插话、整批中间消息、等待确认时不显示) */}
+            {!isStreaming && variant !== 'note' && !hideActions && (
+              <div className="space-y-1">
+                {/* 操作按钮 —— 仅非流式时显示；PC 端悬停消息时才显示 */}
+                <div className="msg-hover-actions flex items-center gap-1">
                   <button
                     className="inline-flex items-center gap-1 px-2 py-1 text-xs text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors"
-                    onClick={onRetry}
+                    onClick={handleCopy}
+                    aria-label={copied ? '已复制' : '复制'}
                   >
-                    <RefreshCw size={12} />
-                    重试
+                    <CopyIcon copied={copied} size={12} />
+                    <span className="copy-swap" data-done={copied ? '' : undefined} aria-hidden="true">
+                      <span>复制</span>
+                      <span>已复制</span>
+                    </span>
                   </button>
-                )}
-              </div>
-            )}
+                  {onRetry && (
+                    <button
+                      className="inline-flex items-center gap-1 px-2 py-1 text-xs text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors"
+                      onClick={onRetry}
+                    >
+                      <RefreshCw size={12} />
+                      重试
+                    </button>
+                  )}
+                </div>
 
-            {/* Token 消耗展示 */}
-            {!isStreaming && message.usage && message.usage.inputTokens != null && (
-              <div className="text-xs text-muted-foreground/60">
-                Token: ↑{message.usage.inputTokens.toLocaleString()} + ↓{message.usage.outputTokens?.toLocaleString() ?? 0} = {message.usage.totalTokens?.toLocaleString() ?? 0}
-                {message.usage.cachedInputTokens != null && message.usage.cachedInputTokens > 0 && (
-                  <>
-                    {' '}| 缓存命中 {message.usage.cachedInputTokens.toLocaleString()}
-                    （{Math.round((message.usage.cachedInputTokens / Math.max(message.usage.inputTokens, 1)) * 100)}%）
-                  </>
+                {/* Token 消耗展示 */}
+                {message.usage && message.usage.inputTokens != null && (
+                  <div className="msg-hover-actions text-xs text-muted-foreground/60">
+                    Token: ↑{message.usage.inputTokens.toLocaleString()} + ↓{message.usage.outputTokens?.toLocaleString() ?? 0} = {message.usage.totalTokens?.toLocaleString() ?? 0}
+                    {message.usage.cachedInputTokens != null && message.usage.cachedInputTokens > 0 && (
+                      <>
+                        {' '}| 缓存命中 {message.usage.cachedInputTokens.toLocaleString()}
+                        （{Math.round((message.usage.cachedInputTokens / Math.max(message.usage.inputTokens, 1)) * 100)}%）
+                      </>
+                    )}
+                  </div>
                 )}
               </div>
             )}
@@ -385,7 +395,7 @@ export function MessageBubble({ message, onRetry, onResend, onEditSubmit }: Prop
 
         {/* 用户消息操作按钮 */}
         {isUser && !isStreaming && !isEditing && onEditSubmit && (
-          <div className="flex items-center gap-1">
+          <div className="msg-hover-actions flex items-center gap-1">
             <button
               className="inline-flex items-center gap-1 px-2 py-1 text-xs text-muted-foreground hover:text-foreground hover:bg-muted rounded transition-colors"
               onClick={handleCopy}

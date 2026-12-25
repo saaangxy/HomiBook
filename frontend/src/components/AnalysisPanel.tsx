@@ -69,7 +69,7 @@ function buildPie(data: { name: string; value: number }[], t: ChartTheme): { opt
       center: ['50%', '45%'],
       top: 0,
       bottom: 50 + extraBottom,
-      itemStyle: { borderRadius: 3, borderColor: t.bg, borderWidth: 2 },
+      itemStyle: { borderRadius: 3, borderWidth: 0 },
       label: { show: false },
       emphasis: { label: { show: true, fontSize: 14, fontWeight: 'bold' }, scaleSize: 8 },
       data,
@@ -259,7 +259,7 @@ export function AnalysisPanel({ bookId, dateFrom, dateTo, accountId, ownerId, ta
               <TabsTrigger
                 key={value}
                 value={value}
-                className="text-xs rounded-md h-8 data-[state=active]:bg-background data-[state=active]:shadow-sm"
+                className="text-xs rounded-md h-8"
                 style={{ color: activeType === value ? color : undefined }}
               >
                 {label}

@@ -12,6 +12,7 @@ import {
 import { HoldConfirmButton } from '@/components/ui/hold-confirm-button'
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue, } from '@/components/ui/select'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   Table, TableHeader, TableBody, TableRow, TableHead, TableCell, } from '@/components/ui/table'
 import { Spinner } from '@/components/ui/spinner'
@@ -173,16 +174,15 @@ export function CategoryMappingSettings() {
           {/* 工具条:左侧数据源,右侧「规则体检(下拉)」+ 主操作 —— 原先 4 个元素 justify-between
               被均匀拉开,一排 outline 按钮很散 */}
           <div className="flex items-center gap-2 mb-3">
-            <Select value={mappingSource} onValueChange={(v) => { setMappingSource(v); loadMappings(v) }}>
-              <SelectTrigger className="w-28 h-8 text-xs bg-background">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="bg-card border-border">
+            <Tabs value={mappingSource} onValueChange={setMappingSource}>
+              <TabsList className="flex h-8 items-center gap-0.5 rounded-lg bg-muted p-0.5">
                 {MAPPING_SOURCE_DEFS.map((s) => (
-                  <SelectItem key={s.key} value={s.key} className="text-xs">{s.label}</SelectItem>
+                  <TabsTrigger key={s.key} value={s.key} className="h-7 rounded-md px-3 text-xs">
+                    {s.label}
+                  </TabsTrigger>
                 ))}
-              </SelectContent>
-            </Select>
+              </TabsList>
+            </Tabs>
             {invalidCount > 0 && <span className="text-xs text-[#ef4444]">{invalidCount} 条无效</span>}
             <div className="flex items-center gap-1.5 ml-auto">
               <DropdownMenu>

@@ -177,7 +177,7 @@ export function DictionaryManagement() {
           <Tabs value={dictTab} onValueChange={setDictTab}>
             <TabsList className="mb-5 flex-wrap h-auto gap-1 bg-muted p-1 rounded-lg">
               {DICT_GROUPS.map((g) => (
-                <TabsTrigger key={g.key} value={g.key} className="text-xs data-[state=active]:bg-background data-[state=active]:shadow-sm rounded-md">
+                <TabsTrigger key={g.key} value={g.key} className="text-xs rounded-md">
                   {g.label}
                 </TabsTrigger>
               ))}

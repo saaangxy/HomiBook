@@ -8,6 +8,7 @@ import { useTabBarInset } from '@/hooks/useTabBarInset';
 import { Text } from '@/components/ui/Text';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { LoadingState } from '@/components/ui/LoadingState';
+import { Collapse } from '@/components/ui/Collapse';
 import { ConfirmSheet } from '@/components/chrome/ConfirmSheet';
 import { showToast } from '@/components/chrome/Toast';
 import { ChipSelect } from '@/components/ui/ChipSelect';
@@ -787,7 +788,7 @@ export default function BudgetPage() {
               <Text style={{ flex: 1, fontSize: 13, fontWeight: '600', color: colors.foreground }}>维度汇总</Text>
               <Text style={{ fontSize: 12, color: colors.mutedForeground }}>{summaryOpen ? '收起' : '展开'}</Text>
             </Pressable>
-            {summaryOpen && (
+            <Collapse open={summaryOpen}>
               <View style={{ paddingHorizontal: 12, paddingBottom: 12, gap: 10 }}>
                 {[
                   { title: `按${BUDGET_DIMENSION_LABELS.member}`, groups: dimensionSummary.member },
@@ -810,7 +811,7 @@ export default function BudgetPage() {
                   </View>
                 ))}
               </View>
-            )}
+            </Collapse>
           </View>
         )}
 

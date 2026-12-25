@@ -32,6 +32,7 @@ import {
   type ProviderInfo, type UserProviderConfig, type ToolInfo,
 } from '@/api/chat'
 import { Switch } from '@/components/ui/switch'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { AssistantProfileSettings, type AssistantProfileSettingsHandle } from './AssistantProfileSettings'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { toast } from 'sonner'
@@ -41,6 +42,37 @@ const LANGUAGES = [
   { value: 'zh-CN', label: '简体中文' },
   { value: 'en', label: 'English' },
 ]
+
+const SEARCH_ENGINES = [
+  { value: 'bing', label: 'Bing' },
+  { value: 'baidu', label: '百度' },
+  { value: 'google', label: 'Google' },
+]
+
+/** 设置项内的分段选项卡（带滑动选中指示器） */
+function ChoiceTabs({
+  value,
+  options,
+  onChange,
+  className,
+}: {
+  value: string
+  options: { value: string; label: string }[]
+  onChange: (value: string) => void
+  className?: string
+}) {
+  return (
+    <Tabs value={value} onValueChange={onChange} className={className}>
+      <TabsList className="flex h-9 w-full items-center gap-0.5 rounded-lg bg-muted p-0.5">
+        {options.map((opt) => (
+          <TabsTrigger key={opt.value} value={opt.value} className="h-8 flex-1 rounded-md px-2 text-xs">
+            {opt.label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
+  )
+}
 
 export function AIAssistantSettings() {
   const { user } = useAuthStore()
@@ -385,13 +417,11 @@ export function AIAssistantSettings() {
           <Label className="text-xs font-medium">启用 AI 助手</Label>
           <p className="text-xs text-muted-foreground mt-0.5">开启后首页显示聊天窗口，关闭则隐藏</p>
         </div>
-        <Select value={enabled ? 'true' : 'false'} onValueChange={(v) => setEnabled(v === 'true')}>
-          <SelectTrigger className="w-24"><SelectValue /></SelectTrigger>
-          <SelectContent>
-            <SelectItem value="false">关闭</SelectItem>
-            <SelectItem value="true">开启</SelectItem>
-          </SelectContent>
-        </Select>
+        <Switch
+          checked={enabled}
+          onCheckedChange={setEnabled}
+          aria-label="启用 AI 助手"
+        />
       </div>
 
       {/* ==================== 模型供应商配置 ==================== */}
@@ -495,24 +525,19 @@ export function AIAssistantSettings() {
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
                 <Label className="text-xs">回复语言</Label>
-                <Select value={language} onValueChange={setLanguage}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {LANGUAGES.map((l) => (
-                      <SelectItem key={l.value} value={l.value}>{l.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <ChoiceTabs value={language} onChange={setLanguage} options={LANGUAGES} className="w-60" />
               </div>
               <div className="space-y-2">
                 <Label className="text-xs">自动确认记账</Label>
-                <Select value={autoConfirm ? 'true' : 'false'} onValueChange={(v) => setAutoConfirm(v === 'true')}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="false">关闭（推荐）</SelectItem>
-                    <SelectItem value="true">开启</SelectItem>
-                  </SelectContent>
-                </Select>
+                <ChoiceTabs
+                  value={autoConfirm ? 'true' : 'false'}
+                  onChange={(v) => setAutoConfirm(v === 'true')}
+                  options={[
+                    { value: 'false', label: '关闭（推荐）' },
+                    { value: 'true', label: '开启' },
+                  ]}
+                  className="w-60"
+                />
               </div>
               <div className="space-y-2">
                 <Label className="text-xs">最大迭代次数</Label>
@@ -602,22 +627,18 @@ export function AIAssistantSettings() {
             </div>
           </AccordionTrigger>
           <AccordionContent className="px-4 pb-4 pt-1">
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <Label className="text-xs shrink-0">搜索引擎</Label>
-              <Select
-                value={searchEngine}
-                onValueChange={async (v) => {
-                  setSearchEngine(v)
-                  try { await updateSearchEngine(v) } catch { /* ignore */ }
-                }}
-              >
-                <SelectTrigger className="w-40"><SelectValue /></SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="bing">Bing</SelectItem>
-                  <SelectItem value="baidu">百度</SelectItem>
-                  <SelectItem value="google">Google</SelectItem>
-                </SelectContent>
-              </Select>
+              <div className="w-60">
+                <ChoiceTabs
+                  value={searchEngine}
+                  options={SEARCH_ENGINES}
+                  onChange={async (v) => {
+                    setSearchEngine(v)
+                    try { await updateSearchEngine(v) } catch { /* ignore */ }
+                  }}
+                />
+              </div>
               <span className="text-xs text-muted-foreground">AI 助手搜索信息时使用的引擎</span>
             </div>
           </AccordionContent>

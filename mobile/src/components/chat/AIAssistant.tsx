@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { buildImportMessage, parseImportMessage, IMPORT_AI_SOURCES, IMPORT_SOURCE_LABELS } from '@homibook/core';
-import { ActivityIndicator, BackHandler, FlatList, Image, NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, SectionList, TextInput, View } from 'react-native';
+import { buildImportMessage, parseImportMessage, IMPORT_AI_SOURCES, IMPORT_SOURCE_LABELS, isAwaitingUserAction } from '@homibook/core';
+import { BackHandler, FlatList, Image, NativeScrollEvent, NativeSyntheticEvent, Platform, Pressable, SectionList, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { cancelAnimation, Easing, useAnimatedStyle, useSharedValue, withRepeat, withTiming } from 'react-native-reanimated';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Markdown from 'react-native-markdown-display';
-import { AlertTriangle, ArrowDown, Bot, Brain, Camera, ChevronDown, FileText, FileUp, Globe, ImagePlus, List, Pencil, Plus, RefreshCw, Send, Settings, Shirt, Sparkles, StopCircle, Trash2, X } from 'lucide-react-native';
+import { AlertTriangle, ArrowDown, Bot, Camera, Check, ChevronDown, Copy, FileText, FileUp, Globe, ImagePlus, List, MoreHorizontal, Pencil, Plus, RefreshCw, Send, Settings, Shirt, Sparkles, StopCircle, Trash2, X } from 'lucide-react-native';
+import * as Clipboard from 'expo-clipboard';
 import { useRouter } from 'expo-router';
 import { useTheme, alpha, haptics } from '@/theme';
 import { Text } from '@/components/ui/Text';
@@ -32,6 +33,9 @@ import type { Message, MessageBlock, ChatInjection } from '@homibook/core';
 // 拆分出的子组件(工具卡/导入预览卡)
 import { ToolCard, ImageReadHint } from './ToolCard';
 import { ImportFileCard } from './ImportPreviewCard';
+import { NestedSquares } from './NestedSquares';
+import { ChatReasoning } from './ChatReasoning';
+import { Collapse } from '@/components/ui/Collapse';
 
 // AI 财务助手聊天主体(可嵌入:AI 弹窗 / 记一笔弹窗 AI tab)
 // 复刻 web 端 ChatWindow 能力:流式/Markdown/思考块/工具卡(确认·补充信息·切换账本)/小票上传/账单导入/联网搜索/重发
@@ -67,8 +71,8 @@ function getMessageText(message: Message): string {
 
 /** 空状态里模型（替换默认 Bot 头像）的展示尺寸 */
 const PET_HERO_SIZE = 120;
-/** 有对话后模型贴左上角的展示尺寸（比空状态小，少挡内容） */
-const PET_CHAT_SIZE = 104;
+/** 有对话后模型放在列表顶部右侧的展示尺寸（比空状态小，减少占用） */
+const PET_CHAT_SIZE = 84;
 
 // onClose:宿主为独立弹窗时提供关闭按钮(渲染在工具行右侧);嵌入 RecordModal 等容器时不传
 // shareIntake:仅全局 AI 弹窗传 true —— 系统分享带入的草稿只由该实例消费
@@ -88,6 +92,10 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
   const inputRef = useRef<TextInput>(null);
   const [pendingImages, setPendingImages] = useState<{ id: string; uri: string; fullUrl: string; originalFilename: string }[]>([]);
   const [sessionListOpen, setSessionListOpen] = useState(false);
+  /** 顶部「更多」菜单(形象设置 / 助手设置) */
+  const [moreOpen, setMoreOpen] = useState(false);
+  /** 刚复制过的消息 id，用于把「复制」短暂切成「已复制」 */
+  const [copiedId, setCopiedId] = useState<string | null>(null);
   /** 待确认删除的会话:抽屉里的删除是危险操作,先弹确认再执行 */
   const [sessionToDelete, setSessionToDelete] = useState<ChatSession | null>(null);
   // 会话列表抽屉入场(共享值驱动,替代 entering —— 见 useAppearAnimation.ts 顶部说明)
@@ -443,6 +451,16 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
     sendText(msg);
   };
 
+  /** 复制消息纯文本内容（传入 override 时可复制整批回复），短暂反馈「已复制」 */
+  const handleCopyMessage = async (item: Message, textOverride?: string) => {
+    const text = (textOverride ?? getMessageText(item)).trim();
+    if (!text) return;
+    await Clipboard.setStringAsync(text);
+    haptics.tap();
+    setCopiedId(item.id);
+    setTimeout(() => setCopiedId((cur) => (cur === item.id ? null : cur)), 1600);
+  };
+
   /** 选择并上传附件:不限类型(与 web 端回形针一致);图片按缩略图渲染,其余显示为文件条。
    *  csv/excel 在这里只作普通附件 —— 要导入账单走「导入账单」入口,不在这里识别来源。 */
   const handlePickFile = async () => {
@@ -539,13 +557,16 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
     sendMessage(bookId, text, userMsg.dbId, attachments?.map((a) => a.id), webSearchEnabled, attachments);
   };
 
-  // 重试助手回复：回到对应的用户发送节点重新发送，并移除该节点之后的内容
+  // 重试助手回复：回到上一次用户发送的节点重新发送，并移除该节点之后的整批回复
+  // （确认工具中断产生的多条 assistant 消息属于同一批，需要一起重试）
   const handleRetry = (assistantMsgId: string) => {
     if (!bookId || isStreaming) return;
     const idx = messages.findIndex((m) => m.id === assistantMsgId);
     if (idx <= 0) return;
-    const prev = messages[idx - 1];
-    if (prev.role !== 'user') return;
+    let userIdx = idx - 1;
+    while (userIdx >= 0 && messages[userIdx].role !== 'user') userIdx -= 1;
+    if (userIdx < 0) return;
+    const prev = messages[userIdx];
     const text = prev.blocks.filter((b) => b.type === 'text').map((b) => b.content).join('\n');
     const attachments = prev.attachments;
     if (!text && !attachments?.length) return;
@@ -610,10 +631,10 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
     haptics.warn();
   };
 
-  const renderBlock = (block: MessageBlock, isUser = false, isLatest = true) => {
+  const renderBlock = (block: MessageBlock, isUser = false, isLatest = true, isStreamingBlock = false) => {
     switch (block.type) {
       case 'thinking':
-        return <ThinkingBlock key={block.id} block={block} />;
+        return <ChatReasoning key={block.id} isStreaming={isStreamingBlock}>{block.content}</ChatReasoning>;
       case 'text': {
         if (!block.content.trim()) return null;
         // 导入消息:fileId/source/文件名 元数据行渲染为文件卡片,仅保留描述文本
@@ -644,12 +665,20 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
     }
   };
 
-  // 消息气泡基础样式(对齐 web MessageBubble:rounded-2xl + 角部差异化)
-  const bubbleBase = {
+  // 用户气泡基础样式(对齐 web MessageBubble:rounded-2xl + 角部差异化)
+  const userBubbleStyle = {
     borderRadius: 16,
     paddingHorizontal: 13,
-    paddingVertical: 10,
+    paddingVertical: 7,
   } as const;
+  /** 消息下方轻量文字操作按钮(无底色、无边框) */
+  const actionBtn = {
+    flexDirection: 'row' as const,
+    alignItems: 'center' as const,
+    gap: 3,
+    paddingVertical: 4,
+    paddingHorizontal: 4,
+  };
   // 用户消息头像(助手 / agent 头像已隐藏,只保留用户这一侧)
   const userAvatar = (
     <View style={{
@@ -659,15 +688,77 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
       <Text style={{ fontSize: 11, fontWeight: '700', color: '#fff' }}>我</Text>
     </View>
   );
+  /** 复制按钮内容(点击后短暂显示「已复制」) */
+  const copyAction = (item: Message, textOverride?: string) => (
+    <Pressable hitSlop={6} onPress={() => handleCopyMessage(item, textOverride)} style={actionBtn}>
+      {copiedId === item.id
+        ? <Check size={12} color={colors.mutedForeground} />
+        : <Copy size={12} color={colors.mutedForeground} />}
+      <Text style={{ fontSize: 11, color: colors.mutedForeground }}>{copiedId === item.id ? '已复制' : '复制'}</Text>
+    </Pressable>
+  );
 
-  const renderMessage = ({ item }: { item: Message }) => {
+  /**
+   * 取助手消息所在整批回复（上一次用户发送之后、下一条用户消息之前）的纯文本，
+   * 用于「复制」复制整个回复而不是被确认工具打断的其中一段。
+   */
+  const getAssistantBatchCopyText = (assistantMsgIndex: number) => {
+    let start = assistantMsgIndex;
+    while (start > 0 && messages[start - 1].role !== 'user') start -= 1;
+    let end = assistantMsgIndex;
+    while (end + 1 < messages.length && messages[end + 1].role !== 'user') end += 1;
+    return messages
+      .slice(start, end + 1)
+      .filter((m) => m.role === 'assistant')
+      .map((m) => getMessageText(m))
+      .filter(Boolean)
+      .join('\n\n');
+  };
+
+  /** 助手消息按「连续思考/工具调用」分组，组内多于一项时用左侧竖线串联成过程轨道 */
+  const renderAssistantBlocks = (item: Message, isLatest: boolean) => {
+    const groups: Array<{ key: string; process: boolean; items: Array<{ block: MessageBlock; index: number }> }> = [];
+    item.blocks.forEach((block, index) => {
+      const isProcess = block.type === 'thinking' || block.type === 'tool-call';
+      const last = groups[groups.length - 1];
+      if (isProcess && last?.process) {
+        last.items.push({ block, index });
+      } else {
+        groups.push({ key: block.id, process: isProcess, items: [{ block, index }] });
+      }
+    });
+    return groups.map((group) => {
+      const nodes = group.items
+        .map(({ block, index }) => renderBlock(block, false, isLatest, item.isStreaming && index === item.blocks.length - 1))
+        .filter(Boolean);
+      if (nodes.length === 0) return null;
+      if (group.process && nodes.length > 1) {
+        return (
+          <View key={group.key} style={{ borderLeftWidth: 1.5, borderLeftColor: colors.hairline, paddingLeft: 10, gap: 6 }}>
+            {nodes}
+          </View>
+        );
+      }
+      return <View key={group.key} style={{ gap: 6 }}>{nodes}</View>;
+    });
+  };
+
+  const renderMessage = ({ item, index }: { item: Message; index: number }) => {
     const isUser = item.role === 'user';
+    // 角色切换才画分隔线；确认工具中断产生的同批 assistant 消息之间不再画线
+    const showTurnDivider = index > 0 && messages[index - 1]?.role !== item.role;
+    const turnDivider = showTurnDivider ? (
+      <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: alpha(colors.mutedForeground, 0.32), marginBottom: 12 }} />
+    ) : null;
+    const itemBottom = index < messages.length - 1 ? 12 : 0;
 
     if (isUser) {
       return (
-        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'flex-start', gap: 8, marginBottom: 14 }}>
+        <View style={{ marginBottom: itemBottom }}>
+        {turnDivider}
+        <View style={{ flexDirection: 'row', justifyContent: 'flex-end', alignItems: 'flex-start', gap: 8 }}>
           {/* 列:气泡在上、附件在气泡**下方**(与 web MessageBubble 一致,不再塞进气泡内) */}
-          <View style={{ maxWidth: '82%', alignItems: 'flex-end', gap: 6 }}>
+          <View style={{ flex: 1, alignItems: 'flex-end', gap: 6 }}>
             {/* 用户气泡:主色,右上角收窄(web: rounded-2xl rounded-tr-md)。
                 点击气泡本体 ⇒ 用下方输入框进入编辑态;附件区留在可点区域之外,不受影响。
                 纯附件消息(无文本)不渲染气泡本体 —— 与 web MessageBubble 跳过空文本块同口径 */}
@@ -675,7 +766,7 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
               <Pressable
                 onPress={() => beginEdit(item)}
                 disabled={isStreaming}
-                style={[bubbleBase, { backgroundColor: colors.primary, borderTopRightRadius: 5 }]}
+                style={[userBubbleStyle, { backgroundColor: colors.primary, borderTopRightRadius: 5 }]}
               >
                 <View style={{ gap: 6 }}>
                   {item.blocks.map((b) => renderBlock(b, true))}
@@ -718,69 +809,81 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
                 })()}
               </View>
             )}
-            {/* 本轮注入的上下文(日期/记忆/技能/附件清单):折叠展示,不属于对话正文 */}
-            {item.injections?.map((injection) => (
-              <InjectChip key={injection.id} injection={injection} />
-            ))}
-            {!isStreaming && item.id !== GREETING_ID && (
-              <Pressable
-                hitSlop={8}
-                onPress={() => handleResendUser(item)}
-                style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 8, borderRadius: 999, backgroundColor: colors.muted }}
-              >
-                <RefreshCw size={12} color={colors.mutedForeground} />
-                <Text style={{ fontSize: 11, color: colors.mutedForeground }}>重新发送</Text>
-              </Pressable>
+            {(item.injections?.length || (!isStreaming && item.id !== GREETING_ID)) && (
+              <View style={{ alignSelf: 'stretch', marginTop: 2, gap: 4 }}>
+                {/* 本轮注入的上下文(日期/记忆/技能/附件清单):折叠展示,不属于对话正文 */}
+                {item.injections?.map((injection) => (
+                  <InjectChip key={injection.id} injection={injection} />
+                ))}
+                {!isStreaming && item.id !== GREETING_ID && (
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 10, paddingVertical: 2 }}>
+                    {!!getMessageText(item).trim() && copyAction(item)}
+                    <Pressable hitSlop={6} onPress={() => handleResendUser(item)} style={actionBtn}>
+                      <RefreshCw size={12} color={colors.mutedForeground} />
+                      <Text style={{ fontSize: 11, color: colors.mutedForeground }}>重新发送</Text>
+                    </Pressable>
+                  </View>
+                )}
+              </View>
             )}
           </View>
           {userAvatar}
+        </View>
         </View>
       );
     }
 
     const isEmptyStreaming = item.isStreaming && !item.blocks.some((b) => (b.type === 'text' && b.content.trim()) || b.type === 'tool-call' || (b.type === 'thinking' && b.content));
+    const isLatest = messages[messages.length - 1]?.id === item.id;
+    const hasText = !!getMessageText(item).trim();
+    // 操作按钮只在整批回复结束时出现：下一条是用户消息（或没有下一条），
+    // 且当前没有等待用户确认的工具调用（确认中断后还会续写同一批回复）
+    const nextMsg = messages[index + 1];
+    const awaitingAction = item.blocks.some((b) => b.type === 'tool-call' && isAwaitingUserAction(b));
+    const isBatchTail = !nextMsg || nextMsg.role === 'user';
+    const showActions = isBatchTail && !awaitingAction;
+    const batchCopyText = showActions ? getAssistantBatchCopyText(index) : undefined;
     return (
-      <View style={{ marginBottom: 16 }}>
-        <View style={{ flexShrink: 1, maxWidth: '86%', minWidth: '58%' }}>
-          {/* AI 气泡:浅灰底,左上角收窄;流式空态显示「思考中...」 */}
-          {/* 无可渲染内容时整个气泡不出现(与 web 相同);纯空消息只保留头像,不留空灰块 */}
-          {(isEmptyStreaming || hasRenderableBlocks(item)) && (
-            <View style={[bubbleBase, { backgroundColor: alpha(colors.foreground, 0.05), borderTopLeftRadius: 5, alignSelf: isEmptyStreaming ? 'flex-start' : 'stretch' }]}>
-              {isEmptyStreaming ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                  <ActivityIndicator size="small" color={colors.mutedForeground} />
-                  <Text style={{ fontSize: 13, color: colors.mutedForeground }}>思考中...</Text>
-                </View>
-              ) : (
-                <View style={{ gap: 8 }}>{item.blocks.map((b) => renderBlock(b, false, messages[messages.length - 1]?.id === item.id))}</View>
-              )}
+      <View style={{ marginBottom: itemBottom }}>
+        {turnDivider}
+        {/* 助手消息无气泡：思考/工具/正文直接铺在卡片底色上，窄屏给足宽度 */}
+        <View style={{ gap: 6 }}>
+          {isEmptyStreaming ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 2 }}>
+              <NestedSquares size={20} color={colors.mutedForeground} />
+              <Text style={{ fontSize: 12.5, color: colors.mutedForeground }}>思考中...</Text>
             </View>
-          )}
-          {/* 端内提示(流中断 / 输出截断):独立于正文,不影响复制内容 */}
-          {item.notice && (
-            <View style={{
-              flexDirection: 'row', alignItems: 'flex-start', gap: 6, marginTop: 6,
-              paddingHorizontal: 10, paddingVertical: 7, borderRadius: 10,
-              backgroundColor: alpha(item.notice.kind === 'error' ? colors.destructive : colors.warning, 0.1),
-            }}>
-              <AlertTriangle size={13} color={item.notice.kind === 'error' ? colors.destructive : colors.warning} style={{ marginTop: 1 }} />
-              <Text style={{ flex: 1, fontSize: 11.5, lineHeight: 17, color: item.notice.kind === 'error' ? colors.destructive : colors.warning }}>
-                {item.notice.text}
-              </Text>
-            </View>
-          )}
-          {/* 次要信息行:Token 消耗 + 重试(流式结束后才显示) */}
-          {!item.isStreaming && (item.usage || item.blocks.some((b) => b.type === 'text')) ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 6, minHeight: 22 }}>
+          ) : hasRenderableBlocks(item) ? (
+            <View style={{ gap: 8 }}>{renderAssistantBlocks(item, isLatest)}</View>
+          ) : null}
+        </View>
+        {/* 端内提示(流中断 / 输出截断):独立于正文,不影响复制内容 */}
+        {item.notice && (
+          <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 5, marginTop: 4 }}>
+            <AlertTriangle
+              size={13}
+              color={item.notice.kind === 'error' ? colors.expense : colors.mutedForeground}
+              style={{ marginTop: 2 }}
+            />
+            <Text style={{ flex: 1, fontSize: 11.5, lineHeight: 17, color: item.notice.kind === 'error' ? colors.expense : colors.mutedForeground }}>
+              {item.notice.text}
+            </Text>
+          </View>
+        )}
+        {/* 次要信息行:Token 消耗 + 复制 / 重试(流式结束后且整批回复结束时才显示) */}
+        {!item.isStreaming && showActions && (item.usage || item.blocks.some((b) => b.type === 'text')) ? (
+          <View style={{ marginTop: 2 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4, minHeight: 22 }}>
               <UsageBadge usage={item.usage} />
-              <View style={{ flex: 1 }} />
-              <Pressable hitSlop={10} onPress={() => handleRetry(item.id)} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingVertical: 4, paddingHorizontal: 8, borderRadius: 999, backgroundColor: colors.muted }}>
+              <View style={{ flex: 1, minWidth: 8 }} />
+              {hasText && copyAction(item, batchCopyText)}
+              <Pressable hitSlop={6} onPress={() => handleRetry(item.id)} style={actionBtn}>
                 <RefreshCw size={12} color={colors.mutedForeground} />
                 <Text style={{ fontSize: 11, color: colors.mutedForeground }}>重试</Text>
               </Pressable>
             </View>
-          ) : null}
-        </View>
+          </View>
+        ) : null}
       </View>
     );
   };
@@ -797,55 +900,46 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
     <GestureDetector gesture={sessionSwipe}>
       <View style={{ flex: 1 }}>
         {/* 底色由宿主提供(全局 AI 弹窗 / 记一笔弹窗均为 card 白面),保持整体一色不割裂;右滑可拉出会话列表 */}
-      {/* 会话工具行:菜单按钮 + 当前会话标题 + 新建 */}
+      {/* 会话工具行:菜单按钮 + 当前会话标题 + 新建 + 更多(形象/助手设置) + 关闭 */}
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.hairline }}>
-        <Pressable onPress={openSessionList} style={iconBtn}>
+        <Pressable onPress={openSessionList} style={iconBtn} accessibilityLabel="会话列表">
           <List size={16} color={colors.foreground} />
         </Pressable>
         <Text numberOfLines={1} style={{ flex: 1, fontSize: 15, fontWeight: '600' }}>{currentSession?.title ?? assistantName}</Text>
-        <Pressable onPress={handleCreateSession} style={iconBtn}>
+        <Pressable onPress={handleCreateSession} style={iconBtn} accessibilityLabel="新建会话">
           <Plus size={16} color={colors.foreground} />
         </Pressable>
         <Pressable
-          onPress={() => {
-            haptics.tap();
-            closeAI();
-            closeRecord();
-            router.push('/server-settings?section=ai-avatar');
-          }}
+          onPress={() => { haptics.tap(); setMoreOpen(true); }}
           style={iconBtn}
-          accessibilityLabel="AI 形象设置"
+          accessibilityLabel="更多"
         >
-          <Shirt size={16} color={colors.foreground} />
-        </Pressable>
-        <Pressable
-          onPress={() => {
-            haptics.tap();
-            closeAI();
-            closeRecord();
-            router.push('/settings?section=ai-assistant');
-          }}
-          style={iconBtn}
-          accessibilityLabel="AI 助手设置"
-        >
-          <Settings size={16} color={colors.foreground} />
+          <MoreHorizontal size={16} color={colors.foreground} />
         </Pressable>
         {onClose && (
-          <Pressable onPress={onClose} style={iconBtn}>
+          <Pressable onPress={onClose} style={iconBtn} accessibilityLabel="关闭">
             <X size={16} color={colors.foreground} />
           </Pressable>
         )}
       </View>
 
       {/* 消息列表 */}
-      <Animated.View style={[{ flex: 1 }, sessionEnterStyle]} onLayout={(e) => setListH(e.nativeEvent.layout.height)}>
+      <Animated.View style={[{ flex: 1, position: 'relative' }, sessionEnterStyle]} onLayout={(e) => setListH(e.nativeEvent.layout.height)}>
+      {/* 正文区底色比两侧留白略深一点，帮助识别聊天内容边界 */}
+      <View pointerEvents="none" style={{ position: 'absolute', top: 0, bottom: 0, left: 16, right: 16, backgroundColor: alpha(colors.foreground, 0.02) }} />
       <FlatList
         ref={listRef}
         style={{ flex: 1 }}
         data={displayMessages}
         keyExtractor={(m) => m.id}
         renderItem={renderMessage}
-        contentContainerStyle={{ padding: 14 }}
+        // 对话开始后把形象放在列表顶部右侧独立一行，随列表滚动，不遮挡任何消息
+        ListHeaderComponent={live2dPet.active && hasConversation && !hideChatPet ? (
+          <View style={{ alignItems: 'flex-end', marginBottom: 4 }}>
+            <PetAvatar pet={live2dPet} size={PET_CHAT_SIZE} active />
+          </View>
+        ) : null}
+        contentContainerStyle={{ paddingHorizontal: 32, paddingVertical: 14 }}
         onContentSizeChange={handleContentSizeChange}
         onScroll={handleScroll}
         scrollEventThrottle={100}
@@ -896,13 +990,6 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
           )
         }
       />
-      {/* 形象:进入对话后贴消息区左上角（与 Web 端一致），不拦截触摸；
-          空状态时它已经在欢迎区替代了 Bot 头像，这里不再重复渲染 */}
-      {live2dPet.active && hasConversation && !hideChatPet && (
-        <View pointerEvents="none" style={{ position: 'absolute', top: 6, left: 6, zIndex: 15 }}>
-          <PetAvatar pet={live2dPet} size={PET_CHAT_SIZE} active />
-        </View>
-      )}
       {/* 右侧消息导航:每条「用户发送」的消息一个缩略标记(紧凑居中,不再按整条轨道均分),按住上下滑动定位 */}
       {navItems.length >= 2 && (
         <View
@@ -1159,6 +1246,53 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
         </GestureDetector>
       )}
 
+      {/* 更多菜单:形象设置 / 助手设置(从顶部工具行收起,给标题留出空间) */}
+      <FormSheet visible={moreOpen} title="更多" onClose={() => setMoreOpen(false)}>
+        <View style={{ gap: 8 }}>
+          {[
+            {
+              key: 'avatar',
+              label: 'AI 形象设置',
+              desc: 'Live2D / 像素形象与互动',
+              icon: Shirt,
+              onPress: () => router.push('/server-settings?section=ai-avatar'),
+            },
+            {
+              key: 'assistant',
+              label: 'AI 助手设置',
+              desc: '模型、工具与助手个性化',
+              icon: Settings,
+              onPress: () => router.push('/settings?section=ai-assistant'),
+            },
+          ].map((row) => (
+            <Pressable
+              key={row.key}
+              onPress={() => {
+                haptics.tap();
+                setMoreOpen(false);
+                closeAI();
+                closeRecord();
+                row.onPress();
+              }}
+              style={{
+                flexDirection: 'row', alignItems: 'center', gap: 12,
+                paddingVertical: 12, paddingHorizontal: 12, borderRadius: 12,
+                backgroundColor: colors.muted,
+              }}
+            >
+              <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: alpha(colors.primary, 0.12), alignItems: 'center', justifyContent: 'center' }}>
+                <row.icon size={17} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 14, fontWeight: '600', color: colors.foreground }}>{row.label}</Text>
+                <Text style={{ fontSize: 11, color: colors.mutedForeground, marginTop: 1 }}>{row.desc}</Text>
+              </View>
+              <ChevronDown size={15} color={colors.mutedForeground} style={{ transform: [{ rotate: '-90deg' }] }} />
+            </Pressable>
+          ))}
+        </View>
+      </FormSheet>
+
       {/* 导入弹窗:自定义来源选择(对齐 web DropdownMenu),选择后打开系统文件选择器 */}
       <FormSheet visible={importSheetOpen} title="导入账单" onClose={() => setImportSheetOpen(false)}>
         <Text style={{ fontSize: 12, color: colors.mutedForeground, marginBottom: 12 }}>
@@ -1224,7 +1358,7 @@ function MarkdownBody({ content, inverted = false }: { content: string; inverted
   const fg = inverted ? (colors.primaryForeground || '#fff') : colors.foreground;
   const bodyStyle = {
     body: { fontSize: 14, lineHeight: 21, color: fg },
-    paragraph: { marginVertical: 2 },
+    paragraph: { marginVertical: inverted ? 0 : 2 },
     heading1: { color: fg, fontSize: 20, fontWeight: '700' as const, marginVertical: 6 },
     heading2: { color: fg, fontSize: 17, fontWeight: '700' as const, marginVertical: 5 },
     heading3: { color: fg, fontSize: 15, fontWeight: '700' as const, marginVertical: 4 },
@@ -1283,23 +1417,23 @@ function InjectChip({ injection }: { injection: ChatInjection }) {
   if (parts.length === 0) return null;
 
   return (
-    <View style={{ marginTop: 6, borderRadius: 10, borderWidth: 1, borderColor: colors.hairline, overflow: 'hidden' }}>
+    <View style={{ marginTop: 2 }}>
       <Pressable
         hitSlop={6}
         onPress={() => setOpen((v) => !v)}
-        style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: colors.muted }}
+        style={{ flexDirection: 'row', alignItems: 'center', gap: 5, paddingVertical: 3 }}
       >
         <Sparkles size={12} color={colors.mutedForeground} />
         {/* 注意:这里**不能**用 flex:1 —— 该行宽度按内容收缩(flexBasis 0 会被压成 0 宽),
             文案会整段消失(只剩图标和箭头)。用 flexShrink 让文案取内容宽度,过长才截断,
-            与 ThinkingBlock 的写法一致 */}
+            与思考过程标题的写法一致 */}
         <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 11, color: colors.mutedForeground, fontWeight: '500' }}>
           本轮注入:{parts.join(' · ')}
         </Text>
         <ChevronDown size={12} color={colors.mutedForeground} style={{ marginLeft: 'auto', transform: [{ rotate: open ? '180deg' : '0deg' }] }} />
       </Pressable>
-      {open && (
-        <View style={{ padding: 10, gap: 6, backgroundColor: alpha(colors.foreground, 0.03) }}>
+      <Collapse open={open}>
+        <View style={{ paddingLeft: 17, paddingTop: 4, gap: 6 }}>
           {date ? <Text style={{ fontSize: 11, color: colors.mutedForeground }}>日期:{date}</Text> : null}
           {memories.length > 0 ? (
             <View style={{ gap: 2 }}>
@@ -1320,30 +1454,8 @@ function InjectChip({ injection }: { injection: ChatInjection }) {
           {hasAttachments ? <Text style={{ fontSize: 11, color: colors.mutedForeground }}>含附件清单(attachmentId / 文件名)</Text> : null}
           <Text style={{ fontSize: 10, color: colors.mutedForeground, lineHeight: 15 }}>{raw}</Text>
         </View>
-      )}
+      </Collapse>
     </View>
   );
 }
 
-// ── 思考块(折叠) ──
-function ThinkingBlock({ block }: { block: Extract<MessageBlock, { type: 'thinking' }> }) {
-  const { colors } = useTheme();
-  const [open, setOpen] = useState(false);
-  const toggle = () => setOpen((v) => !v);
-  return (
-    <View style={{ borderRadius: 10, borderWidth: 1, borderColor: colors.hairline, overflow: 'hidden' }}>
-      <Pressable hitSlop={6} onPress={toggle} style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 10, paddingVertical: 6, backgroundColor: colors.muted }}>
-        <Brain size={12} color={colors.mutedForeground} />
-        <Text style={{ fontSize: 11, color: colors.mutedForeground, fontWeight: '500' }}>思考过程</Text>
-        <ChevronDown size={12} color={colors.mutedForeground} style={{ marginLeft: 'auto', transform: [{ rotate: open ? '180deg' : '0deg' }] }} />
-      </Pressable>
-      {open && (
-        <View style={{ padding: 10, backgroundColor: alpha(colors.foreground, 0.03) }}>
-          <Text style={{ fontSize: 12, color: colors.mutedForeground, lineHeight: 18 }}>
-            {block.content}
-          </Text>
-        </View>
-      )}
-    </View>
-  );
-}

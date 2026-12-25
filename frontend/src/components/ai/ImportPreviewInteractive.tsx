@@ -309,17 +309,17 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
       {/* 统计摘要 */}
       {stats && (
         <div className="grid grid-cols-3 gap-1 text-[10px]">
-          <div className="bg-background rounded px-1.5 py-0.5 text-center">
+          <div className="px-1.5 py-0.5 text-center">
             <span className="text-muted-foreground">待处理 </span>
-            <span className="font-medium text-[#ef4444]">{progress.pending}</span>
+            <span className="font-medium">{progress.pending}</span>
           </div>
-          <div className="bg-background rounded px-1.5 py-0.5 text-center">
+          <div className="px-1.5 py-0.5 text-center">
             <span className="text-muted-foreground">已映射 </span>
-            <span className="font-medium text-[#22c55e]">{progress.mapped}</span>
+            <span className="font-medium">{progress.mapped}</span>
           </div>
-          <div className="bg-background rounded px-1.5 py-0.5 text-center">
+          <div className="px-1.5 py-0.5 text-center">
             <span className="text-muted-foreground">将跳过 </span>
-            <span className="font-medium text-amber-600">{progress.willSkip}</span>
+            <span className="font-medium">{progress.willSkip}</span>
           </div>
         </div>
       )}

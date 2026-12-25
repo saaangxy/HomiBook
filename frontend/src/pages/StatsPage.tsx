@@ -41,7 +41,7 @@ export function StatsPage() {
               <TabsTrigger
                 key={key}
                 value={key}
-                className="text-sm rounded-md h-8 px-4 data-[state=active]:bg-background data-[state=active]:shadow-sm"
+                className="text-sm rounded-md h-8 px-4"
               >
                 {label}
               </TabsTrigger>

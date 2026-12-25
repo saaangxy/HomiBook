@@ -806,6 +806,16 @@ export function AssistantDock() {
     if (!open) return
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
+      // 有其他浮层（数据透视弹窗、确认弹窗、下拉菜单等）打开时，Esc 只交由最上层浮层处理，不关闭聊天窗口
+      const target = e.target instanceof Element ? e.target : null
+      if (
+        target?.closest('[role="dialog"], [role="alertdialog"], [role="menu"], [data-radix-popper-content-wrapper]') ||
+        document.querySelector(
+          '[role="dialog"][data-state="open"], [role="alertdialog"][data-state="open"], [role="menu"][data-state="open"], [data-radix-popper-content-wrapper]',
+        )
+      ) {
+        return
+      }
       if (prefs.maximized) {
         setPrefs((p) => ({ ...p, maximized: false }))
         return

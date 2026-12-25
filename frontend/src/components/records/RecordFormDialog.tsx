@@ -240,7 +240,7 @@ export function RecordFormDialog({ open, editRecord, currentBookId, accounts, mu
                     <TabsTrigger
                       key={t}
                       value={t}
-                      className={`text-xs rounded-md h-8 data-[state=active]:bg-background data-[state=active]:shadow-sm ${RECORD_TYPE_TEXT_CLASS[t]}`}
+                      className={`text-xs rounded-md h-8 ${RECORD_TYPE_TEXT_CLASS[t]}`}
                     >
                       {RECORD_TYPE_LABELS[t]}
                     </TabsTrigger>

@@ -47,6 +47,7 @@ import { BudgetDetailSheet } from '@/components/BudgetDetailSheet'
 import { TideProgress } from '@/components/ui/tide-progress'
 import { budgetTone } from '@/lib/budget-tone'
 import { DatePicker } from '@/components/ui/date-picker'
+import { MonthPicker, YearPicker } from '@/components/ui/year-month-picker'
 import { useBookStore } from '../stores/book'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { budgetApi, type BudgetItem, type BudgetType, type BudgetOwnerOption } from '@/api/budget'
@@ -881,27 +882,8 @@ export function BudgetsPage() {
                 <PiggyBank size={18} />{BUDGET_TYPE_LABELS.FIXED}预算
               </h2>
               <div className="flex items-center gap-3 mb-3">
-                <Select value={String(year)} onValueChange={(v) => setYear(Number(v))}>
-                  <SelectTrigger className="w-[100px] h-8">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {Array.from({ length: 10 }, (_, i) => year - 5 + i).map((y) => (
-                      <SelectItem key={y} value={String(y)}>{y}年</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select value={month === undefined ? 'all' : String(month)} onValueChange={(v) => setMonth(v === 'all' ? undefined : Number(v))}>
-                  <SelectTrigger className="w-[100px] h-8">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">全年</SelectItem>
-                    {MONTHS.map((m) => (
-                      <SelectItem key={m} value={String(m)}>{m}月</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <YearPicker year={year} onChange={setYear} className="w-[104px]" />
+                <MonthPicker year={year} month={month} onYearChange={setYear} onChange={setMonth} className="w-[104px]" />
               </div>
               {renderList(filteredFixedBudgets)}
             </div>

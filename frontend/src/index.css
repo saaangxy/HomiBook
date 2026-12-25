@@ -4622,46 +4622,55 @@ nav {
   transform: scaleX(1);
 }
 
-/* AI 思考等待 · 呼吸球 */
-.breath-orb {
+/* AI 思考等待 · 回字（Nested Squares，UI Moments 原创加载动效 · MIT） */
+.nested-squares {
+  display: block;
   position: relative;
-  display: inline-grid;
-  place-items: center;
   flex: none;
-  width: var(--orb-size, 24px);
-  height: var(--orb-size, 24px);
+  width: var(--ns-size, 22px);
+  aspect-ratio: 1;
+  color: var(--ns-color, currentColor);
 }
-.breath-orb span {
+.nested-squares .ns-box {
   position: absolute;
-  border-radius: 50%;
-  animation: um-orb-breathe 8s ease-in-out infinite;
+  inset: 0;
+  margin: auto;
+  width: 70%;
+  aspect-ratio: 1;
+  border: calc(var(--ns-size, 22px) * 0.035) solid currentColor;
+  border-radius: 14%;
+  animation: um-nest var(--ns-period, 2.9s) cubic-bezier(0.3, 0.6, 0.4, 1) infinite;
 }
-.breath-orb .core {
-  inset: 26%;
-  background: currentColor;
+.nested-squares .ns-box-2 {
+  animation-delay: calc(var(--ns-period, 2.9s) * -0.33);
 }
-.breath-orb .ring {
-  inset: 8%;
-  border: 1.5px solid color-mix(in srgb, currentColor 38%, transparent);
-  animation-delay: -0.25s;
+.nested-squares .ns-box-3 {
+  animation-delay: calc(var(--ns-period, 2.9s) * -0.66);
 }
-.breath-orb .ring-2 {
-  inset: -4%;
-  border: 1.5px solid color-mix(in srgb, currentColor 16%, transparent);
-  animation-delay: -0.5s;
-}
-@keyframes um-orb-breathe {
-  0%, 100% { scale: 0.62; }
-  50% { scale: 1; }
+@keyframes um-nest {
+  0% {
+    transform: scale(0.15) rotate(0deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(90deg);
+    opacity: 0;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .send-plane-fly,
   .dl-btn .dl-ring,
   .um-step[data-current] i,
-  .breath-orb span,
   .um-check input:checked + .um-check-box {
     animation: none;
+  }
+  .nested-squares,
+  .nested-squares * {
+    animation-play-state: paused !important;
   }
   .dl-btn,
   .dl-label,
@@ -4753,6 +4762,18 @@ html[data-motion="off"] *::after {
   scroll-behavior: auto !important;
 }
 
+/* ==================== 聊天消息：PC 端悬停时才显示操作按钮与缓存信息 ==================== */
+@media (hover: hover) {
+  .msg-hover-actions {
+    opacity: 0;
+    transition: opacity 0.18s ease;
+  }
+  .group:hover .msg-hover-actions,
+  .msg-hover-actions:focus-within {
+    opacity: 1;
+  }
+}
+
 /* ==================== 组合输入框：内嵌字段透出外层容器 ==================== */
 /* 主题会给 input / textarea 强制独立底色、边框或聚焦阴影，嵌在带边框容器里会产生色差，这里统一抹平 */
 html:root :is(input, textarea)[data-embedded-input] {
@@ -4761,4 +4782,178 @@ html:root :is(input, textarea)[data-embedded-input] {
   background: transparent !important;
   box-shadow: none !important;
   outline: none !important;
+}
+
+/* ==================== Tabs 选中态滑动指示器 ==================== */
+.um-tabs > .tabs-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  box-sizing: border-box;
+  border-radius: var(--tab-radius, 2px);
+  background-color: hsl(var(--background));
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
+  pointer-events: none;
+  opacity: 0;
+  transition:
+    transform 0.34s cubic-bezier(0.3, 1, 0.35, 1),
+    width 0.34s cubic-bezier(0.3, 1, 0.35, 1),
+    height 0.34s cubic-bezier(0.3, 1, 0.35, 1),
+    opacity 0.18s ease;
+}
+.um-tabs > .tabs-indicator[data-ready="true"] {
+  opacity: 1;
+}
+.um-tabs > [role="tab"] {
+  position: relative;
+  z-index: 1;
+}
+/* 选中态外观交由指示器承载，避免新标签瞬间高亮盖住滑动过程 */
+.um-tabs > [role="tab"][data-state="active"]:not(:focus-visible) {
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+.um-tabs > [role="tab"][data-state="active"] {
+  border-bottom-color: transparent !important;
+}
+
+/* 各主题原有选中态装饰迁移到指示器，随滑动一起移动 */
+[data-theme="telegram"] .um-tabs > .tabs-indicator {
+  border-radius: 0 !important;
+  border-bottom: 2px solid hsl(120 45% 42%);
+}
+[data-theme="botanical"] .um-tabs > .tabs-indicator {
+  border-bottom: 2px solid hsl(var(--primary));
+}
+[data-theme="mondrian"] .um-tabs > .tabs-indicator {
+  border-radius: 0 !important;
+  border-bottom: 3px solid hsl(0 0% 10%);
+}
+[data-theme="rococo"] .um-tabs > .tabs-indicator {
+  box-shadow: inset 0 -1.5px 0 hsl(344 42% 55%);
+}
+[data-theme="washi"] .um-tabs > .tabs-indicator {
+  box-shadow: inset 0 -2px 0 hsl(6 55% 46%);
+}
+[data-theme="noir"] .um-tabs > .tabs-indicator {
+  box-shadow: inset 0 -1.5px 0 hsl(38 45% 55%);
+}
+[data-theme="candy"] .um-tabs > .tabs-indicator {
+  border-radius: 50px !important;
+  background-color: hsl(0 0% 100%) !important;
+  box-shadow: 0 1px 4px hsl(289 14% 22% / 0.07);
+}
+[data-theme="frost"] .um-tabs > .tabs-indicator {
+  background-color: #fff !important;
+  box-shadow:
+    0 3px 8px rgb(15 23 42 / 0.12),
+    0 3px 1px rgb(15 23 42 / 0.04);
+}
+[data-theme="frost-dark"] .um-tabs > .tabs-indicator {
+  background-color: rgb(255 255 255 / 0.18) !important;
+  box-shadow:
+    0 3px 8px rgb(0 0 0 / 0.45),
+    0 3px 1px rgb(0 0 0 / 0.25),
+    inset 0 1px 0 rgb(255 255 255 / 0.12);
+}
+@media (prefers-reduced-motion: reduce) {
+  .um-tabs > .tabs-indicator {
+    transition: none;
+  }
+}
+
+/* ==================== 侧边栏菜单选中态滑动指示器 ==================== */
+.sidebar-nav > .sidebar-nav-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  box-sizing: border-box;
+  border-radius: var(--nav-radius, 6px);
+  background-color: hsl(var(--sidebar-accent));
+  pointer-events: none;
+  opacity: 0;
+  transition:
+    transform 0.34s cubic-bezier(0.3, 1, 0.35, 1),
+    width 0.34s cubic-bezier(0.3, 1, 0.35, 1),
+    height 0.34s cubic-bezier(0.3, 1, 0.35, 1),
+    opacity 0.18s ease;
+}
+.sidebar-nav > .sidebar-nav-indicator[data-ready="true"] {
+  opacity: 1;
+}
+.sidebar-nav > [data-sidebar="menu"] {
+  position: relative;
+  z-index: 1;
+}
+/* 选中态外观交给指示器承载，避免新菜单项瞬间高亮盖住滑动过程 */
+.sidebar-nav > [data-sidebar="menu"] > li > [data-sidebar="menu-button"][data-active="true"] {
+  background-color: transparent !important;
+  box-shadow: none !important;
+}
+
+/* 各主题原有侧边栏选中态装饰迁移到指示器，随滑动一起移动 */
+[data-theme="botanical"] .sidebar-nav > .sidebar-nav-indicator {
+  background-color: transparent !important;
+}
+[data-theme="mondrian"] .sidebar-nav > .sidebar-nav-indicator {
+  border-radius: 0 !important;
+  background-color: hsl(355 78% 56%) !important;
+}
+[data-theme="frost"] .sidebar-nav > .sidebar-nav-indicator {
+  border-radius: 10px !important;
+  background-color: hsl(211 100% 50% / 0.14) !important;
+  box-shadow: inset 0 0 0 1px hsl(211 100% 50% / 0.1);
+}
+[data-theme="frost-dark"] .sidebar-nav > .sidebar-nav-indicator {
+  border-radius: 10px !important;
+  background-color: hsl(211 100% 58% / 0.22) !important;
+  box-shadow: inset 0 0 0 1px hsl(211 100% 62% / 0.16);
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar-nav > .sidebar-nav-indicator {
+    transition: none;
+  }
+}
+
+/* ==================== 模型思考内容块（参考 Astryx ChatReasoning） ==================== */
+.chat-reasoning-content {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 0.28s cubic-bezier(0.2, 0, 0, 1);
+}
+.chat-reasoning-content[data-expanded="true"] {
+  grid-template-rows: 1fr;
+}
+.chat-reasoning-shimmer {
+  background-image: linear-gradient(
+    90deg,
+    hsl(var(--muted-foreground)) 0%,
+    hsl(var(--muted-foreground) / 0.35) 50%,
+    hsl(var(--muted-foreground)) 100%
+  );
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: chat-reasoning-shimmer 4s linear infinite;
+}
+@keyframes chat-reasoning-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-reasoning-content {
+    transition: none;
+  }
+  .chat-reasoning-shimmer {
+    animation: none;
+    background-image: none;
+    color: hsl(var(--muted-foreground));
+  }
 }
