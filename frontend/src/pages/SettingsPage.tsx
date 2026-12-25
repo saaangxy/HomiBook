@@ -21,6 +21,7 @@ import { AiAvatarSettingsCard } from '@/components/ai/AiAvatarSettingsCard'
 import { DataMigrationPanel } from '@/components/backup/DataMigrationPanel'
 import { BackupSystemPanel } from '@/components/backup/BackupSystemPanel'
 import { TaskCenterSettings } from '@/components/settings/TaskCenterSettings'
+import { ThemeSettingsPanel } from '@/components/ThemeSettingsPanel'
 import {
   Bot,
   Brain,
@@ -34,6 +35,7 @@ import {
   Clock,
   Settings,
   Layers,
+  Palette,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 
@@ -48,7 +50,7 @@ interface LatestRelease {
   error: string | null
 }
 
-type SettingsTabKey = 'ai' | 'general' | 'system' | 'data' | 'tasks' | 'about'
+type SettingsTabKey = 'ai' | 'theme' | 'general' | 'system' | 'data' | 'tasks' | 'about'
 
 const SETTINGS_TABS: Array<{ key: SettingsTabKey; label: string; adminOnly: boolean }> = [
   { key: 'general', label: '通用设置', adminOnly: true },
@@ -56,11 +58,13 @@ const SETTINGS_TABS: Array<{ key: SettingsTabKey; label: string; adminOnly: bool
   { key: 'ai', label: 'AI 与账号', adminOnly: false },
   { key: 'data', label: '数据与备份', adminOnly: true },
   { key: 'tasks', label: '定时任务', adminOnly: true },
+  { key: 'theme', label: '主题外观', adminOnly: false },
   { key: 'about', label: '关于', adminOnly: false },
 ]
 
 const TAB_ICONS: Record<SettingsTabKey, ReactNode> = {
   ai: <Bot size={14} />,
+  theme: <Palette size={14} />,
   general: <Settings size={14} />,
   system: <Layers size={14} />,
   data: <ArchiveRestore size={14} />,
@@ -420,6 +424,13 @@ export function SettingsPage() {
             <TaskCenterSettings />
           </TabsContent>
         )}
+
+        {/* 主题外观（所有用户） */}
+        <TabsContent value="theme" className="mt-4">
+          <div className="rounded-xl border border-border bg-card p-5">
+            <ThemeSettingsPanel />
+          </div>
+        </TabsContent>
 
         {/* 关于（所有用户） */}
         <TabsContent value="about" className="mt-4">

@@ -1,0 +1,160 @@
+import { Check, RotateCcw } from 'lucide-react'
+import { useThemeContext } from '@/components/ThemeProvider'
+import { ThemeSelector } from '@/components/ThemeSelector'
+import { Switch } from '@/components/ui/switch'
+import { Button } from '@/components/ui/button'
+import { themePalettes } from '@/themes/palettes'
+import { cn } from '@/lib/utils'
+
+/** 主题设置面板：主题、界面动效与 Grabient 主题色；弹窗和设置页共用 */
+export function ThemeSettingsPanel() {
+  const {
+    theme,
+    preferences,
+    activePaletteId,
+    setMotionEnabled,
+    setThemePalette,
+    clearThemePalette,
+  } = useThemeContext()
+
+  const originalSwatches = ['--primary', '--accent', '--secondary', '--muted']
+    .map((key) => theme.vars[key])
+    .filter(Boolean)
+    .map((value) => `hsl(${value})`)
+
+  return (
+    <div className="space-y-6">
+      {/* 主题 */}
+      <section className="space-y-3">
+        <div>
+          <h3 className="text-sm font-semibold">选择主题</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            当前：{theme.name} · {theme.description}
+          </p>
+        </div>
+        <ThemeSelector compact />
+      </section>
+
+      <div className="border-t border-border" />
+
+      {/* 界面动效 */}
+      <section className="space-y-3">
+        <div>
+          <h3 className="text-sm font-semibold">界面动效</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">控制界面过渡与组件动效</p>
+        </div>
+        <div className="divide-y divide-border rounded-xl border border-border">
+          <div className="flex items-center justify-between gap-4 p-3.5">
+            <div className="min-w-0">
+              <div className="text-sm font-medium">界面动效</div>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                关闭后停用过渡动画、潮汐/呼吸球等 JS 动效，交互改为即时响应
+              </p>
+            </div>
+            <Switch
+              checked={preferences.motion}
+              onCheckedChange={setMotionEnabled}
+              aria-label="界面动效"
+            />
+          </div>
+        </div>
+      </section>
+
+      <div className="border-t border-border" />
+
+      {/* 主题色 */}
+      <section className="space-y-3">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="flex items-center gap-2 text-sm font-semibold">
+              主题色
+              <span className="rounded border border-border px-1.5 py-0.5 text-[10px] font-normal text-muted-foreground">
+                Grabient
+              </span>
+            </h3>
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              从 Grabient 精选配色中为当前主题切换强调色，每个主题单独记忆
+            </p>
+          </div>
+          {activePaletteId && (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 shrink-0 text-xs"
+              onClick={clearThemePalette}
+            >
+              <RotateCcw size={12} className="mr-1" />
+              恢复原色
+            </Button>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          {/* 主题原色 */}
+          <button
+            type="button"
+            data-ui-raw
+            aria-pressed={!activePaletteId}
+            onClick={clearThemePalette}
+            className={cn(
+              'overflow-hidden rounded-xl border p-3 text-left transition-all',
+              !activePaletteId
+                ? 'border-[hsl(var(--ring))] ring-2 ring-[hsl(var(--ring))]/25 shadow-sm'
+                : 'border-border hover:border-[hsl(var(--ring))]/60 hover:bg-accent/40',
+            )}
+          >
+            <span className="flex h-7 w-full overflow-hidden rounded-lg">
+              {originalSwatches.map((color, index) => (
+                <span key={`${color}-${index}`} className="flex-1" style={{ backgroundColor: color }} />
+              ))}
+            </span>
+            <span className="mt-2.5 flex items-center gap-1.5">
+              <span className="text-xs font-semibold">主题原色</span>
+              {!activePaletteId && <Check size={14} className="ml-auto shrink-0 text-primary" />}
+            </span>
+            <span className="mt-0.5 block text-[10px] text-muted-foreground">当前主题默认强调色</span>
+          </button>
+
+          {themePalettes.map((palette) => {
+            const active = activePaletteId === palette.id
+            const recommended = palette.recommendedFor.includes(theme.id)
+            return (
+              <button
+                key={palette.id}
+                type="button"
+                data-ui-raw
+                aria-pressed={active}
+                title={`Grabient · ${palette.sourceTitle}`}
+                onClick={() => setThemePalette(theme.id, palette.id)}
+                className={cn(
+                  'overflow-hidden rounded-xl border p-3 text-left transition-all',
+                  active
+                    ? 'border-[hsl(var(--ring))] ring-2 ring-[hsl(var(--ring))]/25 shadow-sm'
+                    : 'border-border hover:border-[hsl(var(--ring))]/60 hover:bg-accent/40',
+                )}
+              >
+                <span className="flex h-7 w-full overflow-hidden rounded-lg">
+                  {palette.colors.map((color, index) => (
+                    <span key={`${color}-${index}`} className="flex-1" style={{ backgroundColor: color }} />
+                  ))}
+                </span>
+                <span className="mt-2.5 flex items-center gap-1.5">
+                  <span className="text-xs font-semibold">{palette.name}</span>
+                  {recommended && (
+                    <span className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                      推荐
+                    </span>
+                  )}
+                  {active && <Check size={14} className="ml-auto shrink-0 text-primary" />}
+                </span>
+                <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">
+                  {palette.description} · Grabient · {palette.sourceTitle}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </section>
+    </div>
+  )
+}

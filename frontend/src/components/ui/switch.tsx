@@ -1,6 +1,7 @@
 import * as React from "react"
 import * as SwitchPrimitives from "@radix-ui/react-switch"
 import { cn } from "@/lib/utils"
+import { prefersReducedMotion } from "@/lib/motion"
 
 /** 墨滴开关（UI Moments Ink Switch · MIT）：墨色从滑块处晕开，滑块带水滴收放 */
 const Switch = React.forwardRef<
@@ -13,7 +14,7 @@ const Switch = React.forwardRef<
 
   const runMotion = (checked: boolean) => {
     if (typeof window === 'undefined') return
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (prefersReducedMotion()) return
     const knob = knobRef.current
     const fill = fillRef.current
     const easing = 'cubic-bezier(.2,.75,.25,1)'

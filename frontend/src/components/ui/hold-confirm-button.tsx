@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type Poi
 import { Trash2 } from 'lucide-react'
 import { AlertDialogAction } from '@/components/ui/alert-dialog'
 import { cn } from '@/lib/utils'
+import { prefersReducedMotion } from '@/lib/motion'
 
 interface HoldConfirmButtonProps {
   /** 长按完成后执行 */
@@ -37,7 +38,7 @@ export function HoldConfirmButton({
   const [fullWidth, setFullWidth] = useState<number | null>(null)
 
   const motionEnabled = () =>
-    typeof window !== 'undefined' && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    typeof window !== 'undefined' && !prefersReducedMotion()
 
   const cancelAnim = () => {
     animRef.current?.cancel()

@@ -6,9 +6,10 @@ import { settingsApi } from '../api/settings'
 import { useAuthStore } from '../stores/auth'
 import { resetAccountCaches } from '../stores/reset-account'
 import { PasswordStrength } from '../components/PasswordStrength'
-import { ThemeSelector } from '../components/ThemeSelector'
+import { ThemeSettingsDialog } from '../components/ThemeSettingsDialog'
 import { Spinner } from '../components/ui/spinner'
 import { useIsMobile } from '../hooks/use-mobile'
+import { prefersReducedMotion } from '@/lib/motion'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import * as React from "react";
 
@@ -189,7 +190,7 @@ const styles = {
     top: 0,
     width: '50%',
     height: '100%',
-    zIndex: 100,
+    zIndex: 40,
     right: 0,
     overflow: 'hidden',
     transition: 'all 0.6s ease-in-out',
@@ -263,7 +264,7 @@ const styles = {
 /** 登录/注册失败时输入框抖动（UI Moments Code Shake · MIT） */
 function shakeElement(el: HTMLElement | null) {
   if (!el || typeof el.animate !== 'function') return
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  if (prefersReducedMotion()) return
   el.animate(
     [
       { transform: 'translateX(0)' },
@@ -294,7 +295,7 @@ export function LoginPage() {
   const [registrationOpen, setRegistrationOpen] = useState(true)
   const [hasUsers, setHasUsers] = useState(true)
   const [configLoaded, setConfigLoaded] = useState(false)
-  const [themePopover, setThemePopover] = useState(false)
+  const [themeOpen, setThemeOpen] = useState(false)
   const navigate = useNavigate()
   const { setAuth } = useAuthStore()
   const isMobile = useIsMobile()
@@ -551,26 +552,15 @@ export function LoginPage() {
       <div style={styles.bgOrb2} className="login-bg-orb" />
       <div style={styles.bgAccent} className="login-bg-accent" />
 
-      {/* 主题切换按钮 */}
+      {/* 主题设置入口 */}
       <div style={styles.themeBtn}>
-        <div className="relative">
-          <button
-            onClick={() => setThemePopover(!themePopover)}
-            className="w-10 h-10 flex items-center justify-center rounded-xl border border-border bg-card hover:bg-accent transition-colors"
-            title="切换主题"
-          >
-            <Palette size={18} className="text-muted-foreground" />
-          </button>
-          {themePopover && (
-            <>
-              <div className="fixed inset-0 z-20" onClick={() => setThemePopover(false)} />
-              <div className="absolute right-0 top-12 z-30 w-72 p-4 rounded-2xl border border-border bg-card shadow-2xl">
-                <h3 className="text-sm font-semibold text-foreground mb-3">选择主题</h3>
-                <ThemeSelector compact />
-              </div>
-            </>
-          )}
-        </div>
+        <button
+          onClick={() => setThemeOpen(true)}
+          className="w-10 h-10 flex items-center justify-center rounded-xl border border-border bg-card hover:bg-accent transition-colors"
+          title="主题设置"
+        >
+          <Palette size={18} className="text-muted-foreground" />
+        </button>
       </div>
 
       {/* Header with logo */}
@@ -738,6 +728,7 @@ export function LoginPage() {
         </div>
       </div>
       )}
+      <ThemeSettingsDialog open={themeOpen} onOpenChange={setThemeOpen} />
     </div>
   )
 }

@@ -4739,3 +4739,26 @@ nav {
     transition: none;
   }
 }
+
+/* ==================== 主题设置 · 关闭界面动效 ==================== */
+
+html[data-motion="off"] *,
+html[data-motion="off"] *::before,
+html[data-motion="off"] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  animation-delay: 0s !important;
+  transition-duration: 0.001ms !important;
+  transition-delay: 0s !important;
+  scroll-behavior: auto !important;
+}
+
+/* ==================== 组合输入框：内嵌字段透出外层容器 ==================== */
+/* 主题会给 input / textarea 强制独立底色、边框或聚焦阴影，嵌在带边框容器里会产生色差，这里统一抹平 */
+html:root :is(input, textarea)[data-embedded-input] {
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+}

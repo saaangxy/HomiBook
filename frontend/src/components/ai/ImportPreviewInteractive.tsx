@@ -541,6 +541,7 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
                                   <div className="flex items-center border-b px-2 py-1.5">
                                     <Search size={12} className="text-muted-foreground mr-1" />
                                     <input
+                                      data-embedded-input=""
                                       className="flex-1 text-xs bg-transparent outline-none"
                                       placeholder="搜索分类..."
                                       value={categorySearch}

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { cn } from '@/lib/utils'
+import { isMotionOff } from '@/lib/motion'
 
 export type TideTone = 'ok' | 'warn' | 'primary' | 'danger'
 
@@ -67,6 +68,7 @@ export function TideProgress({ percent, tone = 'primary', showLabel = true, clas
     let frame = 0
     let visible = true
     const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const motionBlocked = () => motionQuery.matches || isMotionOff()
 
     const readColors = () => {
       const colorProbe = colorProbeRef.current
@@ -177,7 +179,7 @@ export function TideProgress({ percent, tone = 'primary', showLabel = true, clas
         Math.min(1, dt * 3.2)
       phaseRef.current += dt * (2.2 + Math.abs(velocityRef.current) * 6)
       draw()
-      if (visible && !document.hidden && !motionQuery.matches) {
+      if (visible && !document.hidden && !motionBlocked()) {
         frame = requestAnimationFrame(tick)
       }
     }
@@ -191,7 +193,7 @@ export function TideProgress({ percent, tone = 'primary', showLabel = true, clas
 
     const startLoop = () => {
       if (frame) return
-      if (motionQuery.matches) {
+      if (motionBlocked()) {
         snap()
         draw()
         return
@@ -230,11 +232,12 @@ export function TideProgress({ percent, tone = 'primary', showLabel = true, clas
 
     const mutationObserver = new MutationObserver(() => {
       readColors()
-      draw()
+      stopLoop()
+      startLoop()
     })
     mutationObserver.observe(document.documentElement, {
       attributes: true,
-      attributeFilter: ['class', 'style', 'data-theme'],
+      attributeFilter: ['class', 'style', 'data-theme', 'data-motion'],
     })
 
     document.addEventListener('visibilitychange', onVisibility)

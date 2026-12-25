@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent } from 'react'
 import { cn } from '@/lib/utils'
+import { prefersReducedMotion } from '@/lib/motion'
 
 export interface LeafTabOption {
   value: string
@@ -28,7 +29,7 @@ export function LeafTabs({ options, value, onChange, ariaLabel, className }: Lea
     prevIndex.current = index
     if (from === index) return
     if (typeof leaf.animate !== 'function') return
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (prefersReducedMotion()) return
     const pct = (n: number) => `${n * 100}%`
     const turn = index > from ? -180 : 180
     leaf.animate(

@@ -18,9 +18,9 @@ import {
   DialogTitle,
   DialogDescription,
 } from '@/components/ui/dialog'
-import { User, Lock, FileText } from 'lucide-react'
+import { User, Lock, FileText, Palette } from 'lucide-react'
 import { PasswordStrength } from './PasswordStrength'
-import { ThemeSelector } from './ThemeSelector'
+import { ThemeSettingsDialog } from './ThemeSettingsDialog'
 import { toast } from 'sonner'
 
 interface Props {
@@ -76,7 +76,7 @@ function ProfileDialog({
       <DialogContent className="max-w-sm">
         <DialogHeader>
           <DialogTitle>个人信息</DialogTitle>
-          <DialogDescription>修改您的昵称和个人主题</DialogDescription>
+          <DialogDescription>修改您的昵称</DialogDescription>
         </DialogHeader>
         <div className="space-y-4 mt-2">
           <div>
@@ -102,12 +102,6 @@ function ProfileDialog({
                 {saving ? '...' : '保存'}
               </Button>
             </div>
-          </div>
-
-          {/* 个人主题选择 */}
-          <div>
-            <Label className="text-xs text-muted-foreground mb-2 block">个人主题</Label>
-            <ThemeSelector compact />
           </div>
 
           {msg && (
@@ -249,6 +243,7 @@ export function UserMenu({ children }: Props) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [profileOpen, setProfileOpen] = useState(false)
   const [passwordOpen, setPasswordOpen] = useState(false)
+  const [themeOpen, setThemeOpen] = useState(false)
 
   return (
     <>
@@ -260,6 +255,10 @@ export function UserMenu({ children }: Props) {
           <DropdownMenuItem onClick={() => setProfileOpen(true)}>
             <User size={16} />
             <span>个人信息</span>
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setThemeOpen(true)}>
+            <Palette size={16} />
+            <span>主题设置</span>
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => setPasswordOpen(true)}>
             <Lock size={16} />
@@ -274,6 +273,7 @@ export function UserMenu({ children }: Props) {
 
       <ProfileDialog open={profileOpen} onOpenChange={setProfileOpen} />
       <PasswordDialog open={passwordOpen} onOpenChange={setPasswordOpen} />
+      <ThemeSettingsDialog open={themeOpen} onOpenChange={setThemeOpen} />
     </>
   )
 }

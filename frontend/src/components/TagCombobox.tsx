@@ -175,6 +175,7 @@ export function TagCombobox({ value, onChange, bookId, placeholder = '选择或�
             onKeyDown={handleKeyDown}
             placeholder={value.length === 0 ? placeholder : '继续输入...'}
             disabled={disabled}
+            data-embedded-input=""
             aria-label="标签输入"
             className={cn(
               'min-w-[72px] flex-1 bg-transparent outline-none placeholder:text-muted-foreground',

@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/auth'
 import { live2dApi } from '@/api/live2d'
 import { setPetSnapshot, getPetSnapshot } from '@/stores/pet-snapshot'
 import { cn } from '@/lib/utils'
+import { prefersReducedMotion } from '@/lib/motion'
 import { builtinAssetUrl, isBuiltinModelId } from '@/lib/live2d-builtin'
 import { coreKindForModel, ensureLive2DCore } from '@/lib/live2d-core'
 
@@ -535,7 +536,7 @@ export function AiPet({ size, active, state, className, onFit, interactTick = 0,
   // 指针跟随：把视口坐标换算到模型世界坐标，眼睛会看向鼠标
   useEffect(() => {
     if (!ready || !active) return
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (prefersReducedMotion()) return
 
     let raf = 0
     let lastX = Number.NaN

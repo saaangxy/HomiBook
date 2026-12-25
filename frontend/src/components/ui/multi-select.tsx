@@ -99,6 +99,7 @@ export function MultiSelect({
           <div className="flex items-center border-b px-3 py-2">
             <Search className="h-4 w-4 shrink-0 opacity-50 mr-2" />
             <input
+              data-embedded-input=""
               className="flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
               placeholder="搜索..."
               value={search}

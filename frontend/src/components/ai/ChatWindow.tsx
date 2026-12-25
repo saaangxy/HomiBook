@@ -8,6 +8,7 @@ import { recordApi } from '@/api/record'
 import { MessageBubble } from './MessageBubble'
 import { SessionList } from './SessionList'
 import { cn } from '@/lib/utils'
+import { prefersReducedMotion } from '@/lib/motion'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -535,7 +536,7 @@ export function ChatWindow({
   // 切换会话 / 历史加载完成:内容区滑入 + 淡入(与移动端同口径:220ms、从 0.3 起步不闪白)。
   // 用 Web Animations API 直接打在内容节点上 —— 不重挂消息树、不触发额外渲染
   useEffect(() => {
-    if (messagesLoading) return
+    if (messagesLoading || prefersReducedMotion()) return
     const el = scrollRef.current
     el?.animate?.(
       [
@@ -847,6 +848,7 @@ export function ChatWindow({
               onPaste={handlePaste}
               placeholder="输入消息... (Enter 发送，Shift+Enter 换行，可直接粘贴或拖拽文件)"
               rows={2}
+              data-embedded-input=""
               className="border-0 focus-visible:ring-0 focus-visible:ring-offset-0 resize-none px-4 py-3 min-h-[60px]"
               disabled={isCurrentStreaming || importing || uploadingFiles}
             />

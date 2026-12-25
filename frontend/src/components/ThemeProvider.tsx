@@ -1,15 +1,56 @@
-import { createContext, useContext, useEffect, useCallback, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useCallback, useMemo, useState, type ReactNode } from 'react'
 import { useAuthStore } from '@/stores/auth'
 import { authApi } from '@/api/auth'
 import { themes, defaultTheme, getTheme, getSystemThemeId, creativeThemeIds, type Theme } from '@/themes'
+import { buildPaletteVars, getThemePalette } from '@/themes/palettes'
 
 const STORAGE_KEY = 'homibook-theme'
+const PREFS_KEY = 'homibook-theme-prefs'
+
+export interface ThemePreferences {
+  /** 界面动效开关 */
+  motion: boolean
+  /** 每个主题单独保存的 Grabient 配色 id */
+  palettes: Record<string, string>
+}
+
+const DEFAULT_PREFERENCES: ThemePreferences = { motion: true, palettes: {} }
+
+function loadPreferences(): ThemePreferences {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY)
+    if (!raw) return DEFAULT_PREFERENCES
+    const parsed = JSON.parse(raw) as Partial<ThemePreferences>
+    const palettes: Record<string, string> = {}
+    if (parsed.palettes && typeof parsed.palettes === 'object') {
+      for (const [themeId, paletteId] of Object.entries(parsed.palettes)) {
+        if (typeof paletteId === 'string' && getThemePalette(paletteId)) palettes[themeId] = paletteId
+      }
+    }
+    return {
+      motion: typeof parsed.motion === 'boolean' ? parsed.motion : true,
+      palettes,
+    }
+  } catch {
+    return DEFAULT_PREFERENCES
+  }
+}
+
+function savePreferences(prefs: ThemePreferences) {
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)) } catch { /* noop */ }
+}
 
 interface ThemeContextValue {
   theme: Theme
   themeId: string
   setTheme: (id: string) => void
   themeList: Theme[]
+  preferences: ThemePreferences
+  /** 当前实际主题选中的配色 id（无则 null） */
+  activePaletteId: string | null
+  setMotionEnabled: (enabled: boolean) => void
+  setThemePalette: (themeId: string, paletteId: string | null) => void
+  clearThemePalette: () => void
 }
 
 const ThemeContext = createContext<ThemeContextValue>({
@@ -17,6 +58,11 @@ const ThemeContext = createContext<ThemeContextValue>({
   themeId: defaultTheme,
   setTheme: () => {},
   themeList: Object.values(themes),
+  preferences: DEFAULT_PREFERENCES,
+  activePaletteId: null,
+  setMotionEnabled: () => {},
+  setThemePalette: () => {},
+  clearThemePalette: () => {},
 })
 
 export function useThemeContext() {
@@ -53,29 +99,35 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     if (user?.theme) return user.theme
     return getStoredPreference() || 'system'
   })
+  const [systemTheme, setSystemTheme] = useState<string>(() => getSystemThemeId())
+  const [preferences, setPreferences] = useState<ThemePreferences>(loadPreferences)
 
-  const actualId = resolveActualId(prefId)
+  const actualId = prefId === 'system' ? systemTheme : resolveActualId(prefId)
   const theme = getTheme(actualId)
+  const activePaletteId = preferences.palettes[actualId] ?? null
 
-  // 应用 CSS 变量 + data-theme 属性
-  const applyTheme = useCallback((actual: string, pref: string) => {
-    const t = themes[actual]
-    if (!t) return
-    applyThemeVars(t.vars)
-    document.documentElement.setAttribute('data-theme', actual)
+  // 应用主题 CSS 变量 + 配色覆盖 + 动效属性
+  useEffect(() => {
+    const t = themes[actualId] ?? themes[defaultTheme]
+    const palette = getThemePalette(activePaletteId)
+    applyThemeVars({ ...t.vars, ...(palette ? buildPaletteVars(palette) : {}) })
+    document.documentElement.setAttribute('data-theme', actualId)
     // Tailwind 的 dark: 变体依赖 html.dark；按主题明暗同步切换，保证深色主题下 dark: 样式生效。
     // telegram 虽是暗色终端风，但卡片/弹窗是浅色纸张，启用 dark: 变体会让浅底上的浅色文字不可读，故排除。
     const useDarkVariants = t.mode === 'dark' && t.id !== 'telegram'
     document.documentElement.classList.toggle('dark', useDarkVariants)
     document.documentElement.style.colorScheme = t.mode
-    savePreference(pref)
-  }, [])
+    document.documentElement.dataset.motion = preferences.motion ? 'on' : 'off'
+    savePreference(prefId)
+  }, [actualId, prefId, preferences, activePaletteId])
+
+  useEffect(() => {
+    savePreferences(preferences)
+  }, [preferences])
 
   const setTheme = useCallback(async (newPrefId: string) => {
     const newActual = resolveActualId(newPrefId)
     if (!themes[newActual]) return
-
-    applyTheme(newActual, newPrefId)
     setPrefId(newPrefId)
 
     if (user) {
@@ -84,44 +136,54 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         updateUser(updated)
       } catch { /* 后端失败不影响前端 */ }
     }
-  }, [user, updateUser, applyTheme])
-
-  // 初始化时应用主题
-  useEffect(() => {
-    applyTheme(actualId, prefId)
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [user, updateUser])
 
   // 用户登录/切换时同步个人主题
   useEffect(() => {
     if (user?.theme && user.theme !== prefId) {
-      const newActual = resolveActualId(user.theme)
-      if (themes[newActual]) {
-        applyTheme(newActual, user.theme)
-        setPrefId(user.theme)
-      }
+      if (themes[resolveActualId(user.theme)]) setPrefId(user.theme)
     }
   }, [user?.theme]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // 监听系统主题变化（偏好为 "system" 时）
   useEffect(() => {
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
-    const handler = () => {
-      setPrefId((current) => {
-        if (current === 'system') {
-          const newActual = getSystemThemeId()
-          applyTheme(newActual, 'system')
-        }
-        return current
-      })
-    }
+    const handler = () => setSystemTheme(getSystemThemeId())
     mq.addEventListener('change', handler)
     return () => mq.removeEventListener('change', handler)
-  }, [applyTheme])
+  }, [])
 
-  const themeList = creativeThemeIds.map(id => themes[id]).filter(Boolean)
+  const setMotionEnabled = useCallback((enabled: boolean) => {
+    setPreferences((prev) => ({ ...prev, motion: enabled }))
+  }, [])
+  const setThemePalette = useCallback((themeId: string, paletteId: string | null) => {
+    setPreferences((prev) => {
+      const palettes = { ...prev.palettes }
+      if (paletteId && getThemePalette(paletteId)) palettes[themeId] = paletteId
+      else delete palettes[themeId]
+      return { ...prev, palettes }
+    })
+  }, [])
+  const clearThemePalette = useCallback(() => {
+    setThemePalette(actualId, null)
+  }, [setThemePalette, actualId])
+
+  const themeList = useMemo(() => creativeThemeIds.map(id => themes[id]).filter(Boolean), [])
+
+  const value = useMemo<ThemeContextValue>(() => ({
+    theme,
+    themeId: prefId,
+    setTheme,
+    themeList,
+    preferences,
+    activePaletteId,
+    setMotionEnabled,
+    setThemePalette,
+    clearThemePalette,
+  }), [theme, prefId, setTheme, themeList, preferences, activePaletteId, setMotionEnabled, setThemePalette, clearThemePalette])
 
   return (
-    <ThemeContext.Provider value={{ theme, themeId: prefId, setTheme, themeList }}>
+    <ThemeContext.Provider value={value}>
       {children}
     </ThemeContext.Provider>
   )
