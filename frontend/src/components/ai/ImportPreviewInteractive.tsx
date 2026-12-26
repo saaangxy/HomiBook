@@ -7,7 +7,7 @@ import {
   RECORD_TYPE_LABELS, TYPE_TO_GROUP as coreTypeToGroup, type AccountResolution,
   initCategoryResolutionEntries,
   toAccountResolutionPayload, toCategoryResolutionPayload, toUnrecognizedResolutionPayload,
-  applyUnrecognizedAccountDefaults, collectPendingAccountNames,
+  applyUnrecognizedAccountDefaults, collectPendingAccountNames, matchImportOwnerMember,
   type CategoryResolutionEntry, type UnrecognizedResolutionDraft,
 } from '@homibook/core'
 
@@ -43,6 +43,8 @@ interface ParsedRow {
   payer?: string | null
   remark?: string
   tags?: string[]
+  ownerName?: string | null
+  ownerId?: string | null
 }
 
 interface UnmatchedAccount {
@@ -79,6 +81,12 @@ export interface ImportPreviewData {
   unrecognizedRecords?: ParsedRow[]
   /** 缺转入账户的转账行(通用表格/缺目标账户列时出现):由「需处理」逐行指定或新建转入账户 */
   missingToTransfers?: ParsedRow[]
+  /** 账本成员(归属人映射候选) */
+  members?: { id: string; name: string; email?: string | null }[]
+  /** 归属人列自动/规则匹配结果:来源归属人名 → 成员 id */
+  ownerMatched?: Record<string, string>
+  /** 归属人列里未匹配到成员的名称 */
+  unmatchedOwners?: { sourceOwnerName: string; rowCount: number }[]
   unmatchedAccounts?: UnmatchedAccount[]
   unmatchedCategories?: UnmatchedCategory[]
   allDictItems?: DictEntry[]
@@ -210,6 +218,32 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
   const [batchNewName, setBatchNewName] = useState('')
   const [batchNewType, setBatchNewType] = useState('OTHER')
 
+  // 归属人列映射:来源归属人名 → 成员 id 或 '__default__'(不按列分配)
+  const [ownerResolutions, setOwnerResolutions] = useState<Record<string, string>>({})
+  const ownerMembers = data.members || []
+  const ownerMatched = data.ownerMatched || {}
+  const ownerNames = [...new Set(
+    [...records, ...unrecognizedRecords].map(r => (r.ownerName || '').trim()).filter(Boolean),
+  )]
+  const ownerSelectValue = (name: string) => {
+    const chosen = ownerResolutions[name]
+    if (chosen) return chosen
+    const matched = ownerMatched[name]
+    if (matched !== undefined) return matched === '' ? '__default__' : matched
+    return matchImportOwnerMember(name, ownerMembers) ?? ''
+  }
+  const unresolvedOwnerCount = ownerNames.filter(name => !ownerSelectValue(name)).length
+  // 覆盖数据里需要提交全部归属人决议(含 AI 已解析的),否则用户只改一项时会丢掉 AI 的其余决议
+  const buildOwnerResolutions = () => {
+    const out: { sourceOwnerName: string; targetOwnerId?: string; useDefault?: boolean }[] = []
+    for (const name of ownerNames) {
+      const v = ownerSelectValue(name)
+      if (v === '__default__') out.push({ sourceOwnerName: name, useDefault: true })
+      else if (v) out.push({ sourceOwnerName: name, targetOwnerId: v })
+    }
+    return out
+  }
+
   // 分类弹出框
   const [comboOpen, setComboOpen] = useState<string | null>(null)
   const [categorySearch, setCategorySearch] = useState('')
@@ -338,7 +372,7 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
     { key: 'records' as const, label: `记录 (${records.length})` },
     { key: 'unmatchedAccounts' as const, label: `未匹配账户 (${(data.unmatchedAccounts || []).length})` },
     { key: 'unmatchedCategories' as const, label: `未匹配分类 (${categoryResolutions.length})` },
-    { key: 'unrecognized' as const, label: `需处理 (${unrecognizedRecords.length + missingToTransfers.length})` },
+    { key: 'unrecognized' as const, label: `需处理 (${unrecognizedRecords.length + missingToTransfers.length + unresolvedOwnerCount})` },
   ]
 
   // ---- 分类弹出框过滤 ----
@@ -680,6 +714,42 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
       {/* 未识别记录 / 缺转入账户的转账 */}
       {tab === 'unrecognized' && (
         <div className="space-y-1.5 max-h-64 overflow-y-auto">
+          {ownerNames.length > 0 && (
+            <div className="space-y-1">
+              <div className="flex items-center gap-1.5 text-[10px]">
+                <span className={`font-medium ${unresolvedOwnerCount > 0 ? 'text-orange-500' : 'text-[#22c55e]'}`}>
+                  归属人映射 ({ownerNames.length})
+                </span>
+                <span className="text-muted-foreground">账单归属人名称 → 账本成员(按行写入记录归属人)</span>
+              </div>
+              {ownerNames.map(name => {
+                const value = ownerSelectValue(name)
+                return (
+                  <div key={name} className="flex items-center gap-1.5 p-1.5 rounded border border-border text-[10px]">
+                    <span className="min-w-[70px] truncate font-medium">{name}</span>
+                    <Select value={value} onValueChange={(v) => setOwnerResolutions(prev => ({ ...prev, [name]: v }))}>
+                      <SelectTrigger className="h-7 text-[10px] flex-1">
+                        <SelectValue placeholder="选择归属人" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {ownerMembers.map(m => (
+                          <SelectItem key={m.id} value={m.id} className="text-xs">{m.name}</SelectItem>
+                        ))}
+                        <SelectItem value="__default__" className="text-xs">默认归属人（不按列分配）</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {value === '__default__' ? (
+                      <span className="text-[10px] text-muted-foreground shrink-0">默认</span>
+                    ) : value ? (
+                      <CheckCircle2 size={12} className="text-[#22c55e] shrink-0" />
+                    ) : (
+                      <span className="text-[10px] text-orange-500 shrink-0">未设置</span>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
           {missingToTransfers.length > 0 && (
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
@@ -933,6 +1003,10 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
                   if (userTransferResolutions.length > 0) overrides.transferResolutions = userTransferResolutions
                   const unresolvedTransfers = missingToTransfers.filter(r => !isTransferTargetResolved(transferResolutions[r.rowIndex])).length
 
+                  // 归属人映射:用户显式选择的归属人(成员 id 或默认归属人)
+                  const userOwnerResolutions = buildOwnerResolutions()
+                  if (userOwnerResolutions.length > 0) overrides.ownerResolutions = userOwnerResolutions
+
                   // 服务端裁决(与手动向导「下一步」同一道校验):未通过就停在卡片上,不执行导入
                   const check = await importExportApi.checkImport({
                     accountBookId,
@@ -942,6 +1016,7 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
                     categoryResolutions: userCategoryResolutions,
                     unrecognizedResolutions: userUnrecognizedResolutions,
                     transferResolutions: userTransferResolutions,
+                    ownerResolutions: userOwnerResolutions,
                     // 通用 CSV/Excel/PDF:带上助手的字段映射,服务端重新解析账单需要它
                     ...(aiArgs?.columnMapping ? { columnMapping: aiArgs.columnMapping } : {}),
                     ...(aiArgs?.typeMapping ? { typeMapping: aiArgs.typeMapping } : {}),
@@ -950,7 +1025,7 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
                   if (!check.canProceed) {
                     setConfirmError(check.blockReasons.join('；') || '服务端校验未通过')
                     // 未识别行/缺转入账户的转账未处理时,把用户带到能处置的 tab
-                    if (unresolvedTransfers > 0 || (check.skippedUnrecognized > 0 && !agreeSkipUnrecognized)) setTab('unrecognized')
+                    if (unresolvedTransfers > 0 || unresolvedOwnerCount > 0 || (check.skippedUnrecognized > 0 && !agreeSkipUnrecognized)) setTab('unrecognized')
                     return
                   }
 

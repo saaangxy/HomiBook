@@ -13,7 +13,7 @@ import {
   initAccountResolutions, type AccountResolution, type ToolCallEntry, accountLabel, isMultiOwnerAccounts,
   initCategoryResolutionEntries,
   toAccountResolutionPayload, toCategoryResolutionPayload, toUnrecognizedResolutionPayload,
-  applyUnrecognizedAccountDefaults, collectPendingAccountNames,
+  applyUnrecognizedAccountDefaults, collectPendingAccountNames, matchImportOwnerMember,
   type CategoryResolutionEntry, type UnrecognizedResolutionDraft,
 } from '@homibook/core';
 
@@ -69,7 +69,7 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
   const [submitted, setSubmitted] = useState(false);
   const [confirmError, setConfirmError] = useState('');
   // 底部选择弹窗(FormSheet)
-  const [picker, setPicker] = useState<null | { kind: 'acct-existing' | 'acct-type' | 'cat-target' | 'unrec-type' | 'unrec-acct' | 'unrec-toacct' | 'unrec-cat' | 'transfer-toacct' | 'transfer-toacct-type'; key: string; type?: string }>(null);
+  const [picker, setPicker] = useState<null | { kind: 'acct-existing' | 'acct-type' | 'cat-target' | 'unrec-type' | 'unrec-acct' | 'unrec-toacct' | 'unrec-cat' | 'transfer-toacct' | 'transfer-toacct-type' | 'owner-map'; key: string; type?: string }>(null);
   const [catSearch, setCatSearch] = useState('');
 
   const data = (toolCall.result as any)?.data ?? toolCall.result ?? {};
@@ -124,6 +124,32 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
   // 缺转入账户的转账行:逐行/批量指定已有账户或新建目标账户
   type TransferDraft = { kind: 'existing'; accountId: string } | { kind: 'new'; name: string; type: string };
   const [transferRes, setTransferRes] = useState<Record<number, TransferDraft>>({});
+
+  // 归属人列映射:来源归属人名 → 成员 id 或 '__default__'(不按列分配)
+  const [ownerRes, setOwnerRes] = useState<Record<string, string>>({});
+  const ownerMembers: { id: string; name: string; email?: string | null }[] = (data as any).members ?? [];
+  const ownerMatched: Record<string, string> = (data as any).ownerMatched ?? {};
+  const ownerNames = Array.from(new Set(
+    [...records, ...unrec].map((r: any) => String(r.ownerName ?? '').trim()).filter(Boolean),
+  )) as string[];
+  const ownerSelectValue = (name: string) => {
+    const chosen = ownerRes[name];
+    if (chosen) return chosen;
+    const matched = ownerMatched[name];
+    if (matched !== undefined) return matched === '' ? '__default__' : matched;
+    return matchImportOwnerMember(name, ownerMembers) ?? '';
+  };
+  const unresolvedOwnerCount = ownerNames.filter((name) => !ownerSelectValue(name)).length;
+  // 覆盖数据里需要提交全部归属人决议(含 AI 已解析的),否则用户只改一项时会丢掉 AI 的其余决议
+  const buildOwnerResolutions = (): { sourceOwnerName: string; targetOwnerId?: string; useDefault?: boolean }[] => {
+    const out: { sourceOwnerName: string; targetOwnerId?: string; useDefault?: boolean }[] = [];
+    for (const name of ownerNames) {
+      const v = ownerSelectValue(name);
+      if (v === '__default__') out.push({ sourceOwnerName: name, useDefault: true });
+      else if (v) out.push({ sourceOwnerName: name, targetOwnerId: v });
+    }
+    return out;
+  };
 
   // 后端确认成功后按钮切换为「已确认」;服务端裁决拒绝(工具结果带 error)时视为未提交可重试
   // 均为派生而非 effect 复位(避免在 effect 里 setState)
@@ -196,7 +222,7 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
     { key: 'records' as const, label: `记录 (${records.length})` },
     { key: 'accounts' as const, label: `未匹配账户 (${unmatchedAccounts.length})` },
     { key: 'categories' as const, label: `未匹配分类 (${categoryRes.length})` },
-    { key: 'unrec' as const, label: `需处理 (${unrec.length + missingToTransfers.length})` },
+    { key: 'unrec' as const, label: `需处理 (${unrec.length + missingToTransfers.length + unresolvedOwnerCount})` },
   ];
 
   // 上方账户映射里将新建的账户类型(新建转入目标账户时带上类型)
@@ -247,6 +273,7 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
     : picker?.kind === 'unrec-toacct' ? '选择转入账户'
     : picker?.kind === 'transfer-toacct' ? (picker.key === '__all__' ? '批量设置转入账户' : '选择转入账户')
     : picker?.kind === 'transfer-toacct-type' ? '账户类型'
+    : picker?.kind === 'owner-map' ? `选择「${picker.key}」的归属人`
     : '选择分类';
   const pickerOptions: { value: string; label: string }[] = (() => {
     if (!picker) return [];
@@ -285,6 +312,12 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
     if (picker.kind === 'transfer-toacct-type') {
       return Object.entries(ACCOUNT_TYPE_LABELS).map(([k, v]) => ({ value: k, label: v as string }));
     }
+    if (picker.kind === 'owner-map') {
+      return [
+        ...ownerMembers.map((m) => ({ value: m.id, label: m.name })),
+        { value: '__default__', label: '默认归属人（不按列分配）' },
+      ];
+    }
     return [];
   })();
   const pickerValue = (() => {
@@ -301,6 +334,7 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
       if (!t) return undefined;
       return t.kind === 'existing' ? t.accountId : t.name ? `pending:${t.name}` : '__new__';
     }
+    if (picker.kind === 'owner-map') return ownerSelectValue(picker.key) || undefined;
     if (picker.kind === 'transfer-toacct-type') {
       const t = transferRes[Number(picker.key)];
       return t?.kind === 'new' ? t.type : undefined;
@@ -339,6 +373,8 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
         if (!cur || cur.kind !== 'new') return p;
         return { ...p, [Number(picker.key)]: { ...cur, type: v } };
       });
+    } else if (picker.kind === 'owner-map') {
+      setOwnerRes((p) => ({ ...p, [picker.key]: v }));
     }
     setPicker(null);
   };
@@ -384,6 +420,9 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
     const userTransfers = buildTransferResolutions();
     if (userTransfers.length > 0) overrides.transferResolutions = userTransfers;
     const unresolvedTransfers = missingToTransfers.filter((r) => !isTransferDraftResolved(transferRes[r.rowIndex])).length;
+    // 归属人列映射:用户显式选择的归属人(成员 id 或默认归属人)
+    const userOwners = buildOwnerResolutions();
+    if (userOwners.length > 0) overrides.ownerResolutions = userOwners;
 
     try {
       // 服务端裁决(与手动向导「下一步」同一道校验):未通过就停在卡片上,不执行导入
@@ -395,6 +434,7 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
         categoryResolutions: userCats,
         unrecognizedResolutions: userUnrec,
         transferResolutions: userTransfers,
+        ownerResolutions: userOwners,
         // 通用 CSV/Excel/PDF:带上助手的字段映射,服务端重新解析账单需要它
         ...(aiArgs.columnMapping ? { columnMapping: aiArgs.columnMapping } : {}),
         ...(aiArgs.typeMapping ? { typeMapping: aiArgs.typeMapping } : {}),
@@ -403,7 +443,7 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
       if (!check.canProceed) {
         setConfirmError(check.blockReasons.join('；') || '服务端校验未通过');
         // 未识别行/缺转入账户转账未处理时,把用户带到能处置的 tab
-        if (unresolvedTransfers > 0 || (check.skippedUnrecognized > 0 && !agreeSkipUnrecognized)) setTab('unrec');
+        if (unresolvedTransfers > 0 || unresolvedOwnerCount > 0 || (check.skippedUnrecognized > 0 && !agreeSkipUnrecognized)) setTab('unrec');
         setSubmitted(false);
         return;
       }
@@ -597,6 +637,39 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
       {/* 未识别记录 / 缺转入账户的转账 */}
       {tab === 'unrec' && (
         <View style={{ gap: 8 }}>
+          {ownerNames.length > 0 && (
+            <View style={{ gap: 6 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: unresolvedOwnerCount > 0 ? colors.warning : colors.income }}>
+                  归属人映射 ({ownerNames.length})
+                </Text>
+                <Text style={{ fontSize: 10, color: colors.mutedForeground, flex: 1 }}>账单归属人名称 → 账本成员</Text>
+              </View>
+              {ownerNames.map((name) => {
+                const value = ownerSelectValue(name);
+                const memberName = ownerMembers.find((m) => m.id === value)?.name
+                  ?? (value === '__default__' ? '默认归属人' : null);
+                return (
+                  <View key={name} style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '600', minWidth: 64 }} numberOfLines={1}>{name}</Text>
+                    <Pressable onPress={() => setPicker({ kind: 'owner-map', key: name })} style={{ ...selectBtnStyle, flex: 1 }}>
+                      <Text style={{ fontSize: 10.5, color: value ? colors.foreground : colors.mutedForeground }} numberOfLines={1}>
+                        {memberName ?? '选择归属人'}
+                      </Text>
+                      <ChevronDown size={10} color={colors.mutedForeground} />
+                    </Pressable>
+                    {value === '__default__' ? (
+                      <Text style={{ fontSize: 9.5, color: colors.mutedForeground }}>默认</Text>
+                    ) : value ? (
+                      <CheckCircle2 size={12} color={colors.income} />
+                    ) : (
+                      <Text style={{ fontSize: 9.5, color: colors.warning }}>未设置</Text>
+                    )}
+                  </View>
+                );
+              })}
+            </View>
+          )}
           {missingToTransfers.length > 0 && (
             <View style={{ gap: 6 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>

@@ -71,7 +71,7 @@ export const IMPORT_SOURCE_LABELS: Record<string, string> = {
 
 // ── 列映射字段定义 ──
 
-export type ImportColumnField = 'date' | 'amount' | 'type' | 'account' | 'toAccount' | 'payer' | 'category' | 'remark';
+export type ImportColumnField = 'date' | 'amount' | 'type' | 'account' | 'toAccount' | 'payer' | 'category' | 'owner' | 'remark';
 
 export interface ImportColumnFieldDef {
   key: ImportColumnField;
@@ -88,6 +88,7 @@ export const IMPORT_COLUMN_FIELDS: ImportColumnFieldDef[] = [
   { key: 'toAccount', label: '转账目标', required: false },
   { key: 'payer', label: '交易方', required: false },
   { key: 'category', label: '分类', required: false },
+  { key: 'owner', label: '归属人', required: false },
   { key: 'remark', label: '备注', required: false },
 ];
 
@@ -109,6 +110,7 @@ export function autoDetectColumns(headers: string[]): Partial<Record<ImportColum
     toAccount: [/转账目标/, /目标账户/, /对方账户/, /收款账户/, /toAccount/i, /to_account/i],
     payer: [/对方/, /交易方/, /商户/, /商家/, /payer/i, /merchant/i],
     category: [/分类/, /category/i],
+    owner: [/归属人/, /归属/, /记账人/, /使用人/, /owner/i],
     remark: [/备注/, /remark/i, /note/i, /附言/],
   };
   for (const [field, patterns] of Object.entries(rules) as [ImportColumnField, RegExp[]][]) {
@@ -144,6 +146,29 @@ export function autoDetectTypeMapping(values: string[]): Partial<Record<string, 
     else if (/^支出|^出账|^付款|^expense/i.test(v)) mapping[v] = 'EXPENSE';
   }
   return mapping;
+}
+
+// ── 归属人列匹配(账单里的归属人名称 → 账本成员) ──
+
+/** 归属人候选成员(账本成员;name 为展示名,email/username 用于自动匹配) */
+export interface ImportOwnerMember {
+  id: string;
+  name: string;
+  email?: string | null;
+  username?: string | null;
+}
+
+/**
+ * 按账本成员匹配归属人列的值:昵称/邮箱/用户名精确匹配(去空格、忽略大小写)。
+ * 只有唯一命中才返回成员 id —— 多个成员同名时宁可不猜,交给用户在归属人映射里指定。
+ */
+export function matchImportOwnerMember(value: string, members: ImportOwnerMember[]): string | null {
+  const needle = value.trim().toLowerCase();
+  if (!needle) return null;
+  const hits = members.filter((m) =>
+    [m.name, m.email, m.username].some((v) => !!v && v.trim().toLowerCase() === needle),
+  );
+  return hits.length === 1 ? hits[0].id : null;
 }
 
 // ── 账户池内匹配(对齐 backend matchAccountByName 多用户修复版语义) ──

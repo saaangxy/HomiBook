@@ -30,6 +30,10 @@ export interface ParsedRow {
   remark: string
   tags: string[]
   rowIndex: number
+  /** 账单「归属人」列的原始值(仅通用表格含该列时有值) */
+  ownerName?: string | null
+  /** 解析后的归属人(User.id):由 owners.applyOwnerMappings 写入;空表示使用整批默认归属人 */
+  ownerId?: string | null
 }
 
 /**
@@ -50,6 +54,12 @@ export interface UnmatchedCategory {
   /** AI 提供的目标分类编码（preview 模式带回，供前端展示预填充状态） */
   aiTargetCode?: string
   aiRecordType?: string
+  /**
+   * 同名跨组标记:源分类名本身就是系统字典 code,但不属于当前记录类型的分组
+   * (如源分类「退款」(收入组 code)出现在支出行上)。
+   * 不能直接采用同名 code(会写成「支出记录挂收入分类」),必须映射到当前类型分组内的分类或交给用户处理。
+   */
+  sameNameWrongGroup?: boolean
 }
 
 // ======================== 账户名推断 ========================
@@ -391,7 +401,15 @@ export async function applyCategoryMappings(
       }
       if (matched) break
     }
-    unmatched.push({ sourceCategory: cat, suggestedCode: matched, types: [...types] })
+    // 同名跨组:源分类名是字典 code,但不能用于当前未匹配行的收支类型(直接采用会跨组写脏)
+    const sameNameWrongGroup = dictCodeSet.has(cat)
+      && [...types].some(t => t !== 'UNKNOWN' && !isCategoryCodeValidForType(cat, t))
+    unmatched.push({
+      sourceCategory: cat,
+      suggestedCode: matched,
+      types: [...types],
+      ...(sameNameWrongGroup ? { sameNameWrongGroup: true } : {}),
+    })
   }
 
 

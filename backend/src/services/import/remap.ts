@@ -18,6 +18,7 @@ import { applyAccountMappings, applyCategoryMappings, type ParsedRow } from './s
 import { resolveImportAccounts } from './pipeline.js'
 import { applyUnrecognizedResolutions, type UnrecognizedResolutionInput } from './apply-decisions.js'
 import { collectPreviewBlocking } from './blocking.js'
+import { applyOwnerMappings, type OwnerResolutionInput } from './owners.js'
 
 export interface RemapAccountResolutionInput {
   sourceAccountName: string
@@ -94,6 +95,8 @@ export interface RemapOptions {
   unrecognizedResolutions?: UnrecognizedResolutionInput[]
   /** 「需处理」里对缺转入账户转账的逐行指定(已有账户 id 或新建目标账户) */
   transferResolutions?: TransferResolutionInput[]
+  /** 归属人列映射:每个来源归属人名指定账本成员,或显式按默认归属人 */
+  ownerResolutions?: OwnerResolutionInput[]
   /** 用户已显式同意跳过未处置的未识别行(与 /import 的 confirmSkipUnrecognized 同义) */
   confirmSkipUnrecognized?: boolean
 }
@@ -108,6 +111,7 @@ export async function remapImportRows(opts: RemapOptions) {
     categoryResolutions,
     unrecognizedResolutions,
     transferResolutions,
+    ownerResolutions,
     confirmSkipUnrecognized,
   } = opts
 
@@ -142,6 +146,9 @@ export async function remapImportRows(opts: RemapOptions) {
   const unrecognizedRecords = rows.filter(r => r.type === 'UNKNOWN')
   // finalRows = 实际会写入的流水(UNKNOWN 已处置的也在内)
   const finalRows = resolved.filter(r => r.type !== 'UNKNOWN')
+
+  // 归属人列:账单里的归属人名称 → 账本成员(按行写入 ownerId)
+  const { members, ownerMatched, unmatchedOwners } = await applyOwnerMappings(source, rows, accountBookId, ownerResolutions)
 
   // 「需处理」里对缺转入账户转账的逐行指定:已有账户 id 或新建目标账户名
   const rawExtraCreations: ExtraAccountCreation[] = []
@@ -186,6 +193,11 @@ export async function remapImportRows(opts: RemapOptions) {
     blockReasons.push(`有 ${transfersMissingTo.length} 条转账缺少转入账户，请先指定`)
   }
 
+  // 归属人列里的名称必须能对应到账本成员(或在「归属人映射」里显式选默认归属人)
+  if (unmatchedOwners.length > 0) {
+    blockReasons.push(`有 ${unmatchedOwners.length} 个归属人未映射：${unmatchedOwners.slice(0, 5).map(o => o.sourceOwnerName).join('、')}`)
+  }
+
   // 最终流水里的分类必须落在字典中:否则 /import 的严格校验会 400(这里用同一句文案,
   // 让用户在被拦下时看到的原因与实际报错一致)。
   // 必须比对「最终写入的值」= mappedCategoryCode ?? categoryCode(与前端提交的字段同口径):
@@ -215,6 +227,10 @@ export async function remapImportRows(opts: RemapOptions) {
     extraCreations,
     /** 仍缺转入账户的转账行(供预览卡「需处理」逐行指定/新建转入账户) */
     missingToTransfers: transfersMissingTo,
+    /** 归属人列解析结果:账本成员清单 / 已匹配(来源名 → 成员 id) / 未映射清单 */
+    members,
+    ownerMatched,
+    unmatchedOwners,
     unmatchedCategories,
     allDictItems,
     /** 源账户名 → 目标账户名(名称包含匹配 + 规则命中 + 本次将新建的账户) */

@@ -18,6 +18,7 @@ import {
   createAccountsInTx,
   saveCategoryMappingsInTx,
   saveAccountMappingsInTx,
+  saveOwnerMappingsInTx,
   AccountResolver,
   batchCreateRecordsInTx,
   refreshBalances,
@@ -54,9 +55,11 @@ function parseRemapFields(fields: Record<string, { value: string } | undefined>)
     accountResolutions?: any[]
     categoryResolutions?: any[]
     unrecognizedResolutions?: any[]
+    transferResolutions?: any[]
+    ownerResolutions?: any[]
   } = {}
 
-  for (const key of ['accountResolutions', 'categoryResolutions', 'unrecognizedResolutions'] as const) {
+  for (const key of ['accountResolutions', 'categoryResolutions', 'unrecognizedResolutions', 'transferResolutions', 'ownerResolutions'] as const) {
     const raw = fields[key]?.value
     if (!raw) continue
     try {
@@ -118,6 +121,11 @@ const importConfirmSchema = z.object({
     targetAccountName: z.string(),
     payerContains: z.string().optional(),
     descriptionContains: z.string().optional(),
+  })).optional(),
+  /** 归属人映射规则:账单归属人名称 → 账本成员(随导入保存,下次自动复用) */
+  newOwnerMappings: z.array(z.object({
+    sourceOwnerName: z.string(),
+    targetOwnerId: z.string().min(1),
   })).optional(),
 })
 
@@ -284,6 +292,8 @@ export async function importExportRoutes(app: FastifyInstance) {
       accountResolutions: remapFields.data.accountResolutions,
       categoryResolutions: remapFields.data.categoryResolutions,
       unrecognizedResolutions: remapFields.data.unrecognizedResolutions,
+      transferResolutions: remapFields.data.transferResolutions,
+      ownerResolutions: remapFields.data.ownerResolutions,
     })
 
     // 分离正常记录和无法自动识别的记录
@@ -301,6 +311,14 @@ export async function importExportRoutes(app: FastifyInstance) {
       accountMappings: remapped.nameMatched,
       // 将新建的账户:create 决议覆盖的源账户已从 unmatchedAccounts 剔除,这里单独回报
       toCreate: remapped.toCreate,
+      // 「需处理」里新建的转入目标账户(不成对写账户映射规则)
+      extraCreations: remapped.extraCreations,
+      // 仍缺转入账户的转账行:供「需处理」逐行指定/新建转入账户
+      missingToTransfers: remapped.missingToTransfers.map(mapRow),
+      // 归属人列解析结果:账本成员清单 / 已匹配(来源名 → 成员 id) / 未映射清单
+      members: remapped.members,
+      ownerMatched: remapped.ownerMatched,
+      unmatchedOwners: remapped.unmatchedOwners,
       // 阻断项与「会被跳过」计数:让"必然失败/写脏"在预览阶段就显性化(客户端据此禁用确认)
       blocking: remapped.blocking,
       skipped: { unrecognized: remapped.unresolved.unrecognized.length },
@@ -337,6 +355,8 @@ export async function importExportRoutes(app: FastifyInstance) {
     unrecognizedResolutions: z.array(z.any()).optional(),
     // 缺转入账户的转账行的逐行指定(已有账户 id 或新建目标账户名+类型)
     transferResolutions: z.array(z.any()).optional(),
+    // 归属人列映射(来源归属人名 → 成员 id,或显式按默认归属人)
+    ownerResolutions: z.array(z.any()).optional(),
     // 通用 CSV/Excel/PDF 的字段映射(与 preview_import / confirm_import 同一组,否则重新解析账单时会识别不出来源)
     columnMapping: z.record(z.string(), z.string()).optional(),
     typeMapping: z.record(z.string(), z.string()).optional(),
@@ -379,6 +399,7 @@ export async function importExportRoutes(app: FastifyInstance) {
       categoryResolutions: body.categoryResolutions,
       unrecognizedResolutions: body.unrecognizedResolutions,
       transferResolutions: body.transferResolutions,
+      ownerResolutions: body.ownerResolutions,
     })
 
     return {
@@ -411,6 +432,7 @@ export async function importExportRoutes(app: FastifyInstance) {
       accountCreations = [],
       newMappings = [],
       newAccountMappings = [],
+      newOwnerMappings = [],
       skippedUnrecognized = 0,
       confirmSkipUnrecognized,
     } = parsed.data
@@ -454,10 +476,25 @@ export async function importExportRoutes(app: FastifyInstance) {
       return reply.status(400).send({ message: blocking[0].reason, blocking })
     }
 
+    // 按行归属人:记录上的 ownerId 必须是本账本成员(防越权指定/外键报错)
+    const recordOwnerIds = [...new Set(records.map(r => r.ownerId).filter((x): x is string => !!x))]
+    if (recordOwnerIds.length > 0) {
+      const book = await prisma.accountBook.findUnique({
+        where: { id: accountBookId },
+        select: { ownerId: true, members: { select: { userId: true } } },
+      })
+      const validOwners = new Set([payload.id, ...(book?.ownerId ? [book.ownerId] : []), ...(book?.members.map(m => m.userId) ?? [])])
+      const invalidOwner = recordOwnerIds.find(id => !validOwners.has(id))
+      if (invalidOwner) {
+        return reply.status(400).send({ message: '归属人不是账本成员' })
+      }
+    }
+
     const { accountMap, accountsCreated, affectedAccounts, createdIds } = await prisma.$transaction(async (tx) => {
       const { accountMap, accountsCreated } = await createAccountsInTx(tx, accountBookId, payload.id, accountCreations)
       await saveCategoryMappingsInTx(tx, source, newMappings)
       await saveAccountMappingsInTx(tx, source, newAccountMappings)
+      await saveOwnerMappingsInTx(tx, source, newOwnerMappings)
       const resolver = new AccountResolver(tx, accountMap, accountBookId)
       const { affectedAccounts, createdIds } = await batchCreateRecordsInTx(tx, accountBookId, payload.id, records, idOrName => resolver.resolve(idOrName))
       return { accountMap, accountsCreated, affectedAccounts, createdIds }
@@ -808,6 +845,30 @@ export async function importExportRoutes(app: FastifyInstance) {
   }, async (req) => {
     const { id } = req.params as { id: string }
     await prisma.importAccountMapping.delete({ where: { id } })
+    return { success: true }
+  })
+
+  // ===== 归属人映射(账单归属人名称 → 账本成员) =====
+  app.post('/import/owner-mappings', {
+    schema: {
+      description: '批量保存导入归属人映射',
+      tags: ['导入导出'],
+    },
+  }, async (req, reply) => {
+    const body = req.body as { mappings: { source: string; sourceOwnerName: string; targetOwnerId: string }[] }
+    if (!body.mappings || !Array.isArray(body.mappings)) {
+      return reply.status(400).send({ message: '参数无效' })
+    }
+    for (const raw of body.mappings) {
+      const sourceOwnerName = (raw.sourceOwnerName || '').trim()
+      const targetOwnerId = (raw.targetOwnerId || '').trim()
+      if (!raw.source || !sourceOwnerName || !targetOwnerId) continue
+      await prisma.importOwnerMapping.upsert({
+        where: { source_sourceOwnerName: { source: raw.source, sourceOwnerName } },
+        create: { source: raw.source, sourceOwnerName, targetOwnerId },
+        update: { targetOwnerId },
+      })
+    }
     return { success: true }
   })
 

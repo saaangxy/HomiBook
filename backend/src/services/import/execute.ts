@@ -153,6 +153,30 @@ export async function saveAccountMappingsInTx(
   }
 }
 
+// ---- 交易内：保存归属人映射 ----
+
+export interface OwnerMappingInput {
+  sourceOwnerName: string
+  targetOwnerId: string
+}
+
+export async function saveOwnerMappingsInTx(
+  tx: any,
+  source: string,
+  mappings: OwnerMappingInput[],
+): Promise<void> {
+  for (const m of mappings) {
+    const sourceOwnerName = (m.sourceOwnerName || '').trim()
+    const targetOwnerId = (m.targetOwnerId || '').trim()
+    if (!sourceOwnerName || !targetOwnerId) continue
+    await tx.importOwnerMapping.upsert({
+      where: { source_sourceOwnerName: { source, sourceOwnerName } },
+      create: { source, sourceOwnerName, targetOwnerId },
+      update: { targetOwnerId },
+    })
+  }
+}
+
 // ---- 交易内：解析账户 ID ----
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i

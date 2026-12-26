@@ -618,6 +618,24 @@ describe('parseCsvWithMapping', () => {
     expect(row.tags).toEqual(['导入', 'CSV']);
   });
 
+  it('支持归属人列(columnMapping.owner → ownerName)', () => {
+    const header = `${CSV_HEADER},归属人`;
+    const r = parseCsvWithMapping(
+      Buffer.from(csv(['2024-01-15 10:30:00,25.50,支出,现金,,美团,餐饮,午餐,张三'], { header })),
+      { ...mapping, owner: '归属人' },
+      {},
+    );
+    expect(r.errors).toHaveLength(0);
+    expect(r.rows[0].ownerName).toBe('张三');
+    // 未映射归属人列时为空
+    const r2 = parseCsvWithMapping(
+      Buffer.from(csv(['2024-01-15 10:30:00,25.50,支出,现金,,美团,餐饮,午餐'])),
+      mapping,
+      {},
+    );
+    expect(r2.rows[0].ownerName).toBeNull();
+  });
+
   it('找不到表头 → 报错', () => {
     const r = parseCsvWithMapping(Buffer.from('no,header,here'), mapping, {});
     expect(r.rows).toHaveLength(0);

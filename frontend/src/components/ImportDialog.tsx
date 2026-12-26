@@ -13,7 +13,7 @@ import { Badge } from '@/components/ui/badge'
 import { Spinner } from '@/components/ui/spinner'
 import { StepTrack } from '@/components/ui/step-track'
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip'
-import { importExportApi, type UnmatchedAccount, type UnmatchedCategory, type ParsedImportRow, type DictEntry } from '@/api/import-export'
+import { importExportApi, type UnmatchedAccount, type UnmatchedCategory, type ParsedImportRow, type DictEntry, type ImportPreviewResult } from '@/api/import-export'
 import { ACCOUNT_TYPE_LABELS, type AccountItem, type AccountType } from '@/api/account'
 import { RECORD_TYPE_LABELS as TYPE_LABELS, RECORD_TYPE_TEXT_CLASS as TYPE_COLORS, RECORD_TYPE_CONTAINER_CLASS } from '@/lib/record-type';
 import {
@@ -23,6 +23,7 @@ import {
   buildCategoryResolutionKey, findBestCategoryResolution, initCategoryResolutionDrafts, initUnrecognizedResolutionDrafts,
   toAccountResolutionPayload, toCategoryResolutionEntries, toCategoryResolutionPayload,
   toUnrecognizedResolutionPayload, applyUnrecognizedAccountDefaults, collectPendingAccountNames,
+  matchImportOwnerMember,
   type CategoryResolutionDraft, type UnrecognizedResolutionDraft,
 } from '@homibook/core';
 
@@ -103,6 +104,12 @@ interface ConfirmRow {
   _toAccountName?: string | null
 }
 
+/** 缺转入账户转账的目标账户草稿(与 AI 预览卡同形) */
+type TransferTargetState =
+  | { kind: 'existing'; accountId: string }
+  | { kind: 'pendingNew'; name: string; type: string }
+  | { kind: 'customNew'; name: string; type: string }
+
 /** 未映射分类行:后端返回的 UnmatchedCategory 与「手动添加」项(带 id)的公共形状 */
 interface UnmatchedCategoryRow {
   id?: number
@@ -170,6 +177,20 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
   const [unrecognizedResolutions, setUnrecognizedResolutions] = useState<Record<number, UnrecognizedResolutionDraft>>({})
   // 未识别行「同意跳过」需用户显式勾选(门禁见 core canProceedImport)
   const [agreeSkipUnrecognized, setAgreeSkipUnrecognized] = useState(false)
+
+  // 缺转入账户的转账行(需在「需处理」逐行指定或新建转入目标账户)
+  const [missingToTransfers, setMissingToTransfers] = useState<ParsedImportRow[]>([])
+  const [transferResolutions, setTransferResolutions] = useState<Record<number, TransferTargetState>>({})
+  const [batchTransferValue, setBatchTransferValue] = useState('__none__')
+  const [batchNewName, setBatchNewName] = useState('')
+  const [batchNewType, setBatchNewType] = useState('OTHER')
+
+  // 归属人列映射:来源归属人名 → 成员 id 或 '__default__'(不按列分配)
+  const [ownerResolutions, setOwnerResolutions] = useState<Record<string, string>>({})
+  // 服务端按「规则/自动匹配」解析出的归属人结果(来源名 → 成员 id)
+  const [ownerMatched, setOwnerMatched] = useState<Record<string, string>>({})
+  // 服务端下发的账本成员(与本地拉取的 bookMembers 合并使用)
+  const [previewMembers, setPreviewMembers] = useState<{ id: string; name: string; email?: string | null }[]>([])
 
   // 结果
   const [importResult, setImportResult] = useState<{ imported: number; accountsCreated: number } | null>(null)
@@ -252,6 +273,14 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
     setUnrecognizedRecords([])
     setUnrecognizedResolutions({})
     setAgreeSkipUnrecognized(false)
+    setMissingToTransfers([])
+    setTransferResolutions({})
+    setBatchTransferValue('__none__')
+    setBatchNewName('')
+    setBatchNewType('OTHER')
+    setOwnerResolutions({})
+    setOwnerMatched({})
+    setPreviewMembers([])
     setImportResult(null)
     setCsvHeaders([])
     setCsvSampleData([])
@@ -318,6 +347,18 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
     }
   }
 
+  // 解析结果初始化:「需处理」里的缺转入账户转账行
+  const initTransferTargets = (result: ImportPreviewResult) => {
+    setMissingToTransfers(result.missingToTransfers || [])
+    setTransferResolutions({})
+    setBatchTransferValue('__none__')
+    setBatchNewName('')
+    setBatchNewType('OTHER')
+    setOwnerResolutions({})
+    setOwnerMatched(result.ownerMatched || {})
+    setPreviewMembers(result.members || [])
+  }
+
   // CSV 带映射解析（第二步）
   const handleParseWithMapping = async () => {
     if (!file || !bookId) return
@@ -332,6 +373,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
       setStats(result.stats)
       setUnrecognizedRecords(result.unrecognizedRecords)
       setAccountMappings(result.accountMappings || {})
+      initTransferTargets(result)
 
       // 初始化账户选择(统一策略见 core initAccountResolutions)
       setAccountResolutions(initAccountResolutions(result.unmatchedAccounts))
@@ -375,6 +417,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
       setAllDictItems(result.allDictItems)
       setStats(result.stats)
       setAccountMappings(result.accountMappings || {})
+      initTransferTargets(result)
 
       // 初始化账户选择(统一策略见 core initAccountResolutions)
       setAccountResolutions(initAccountResolutions(result.unmatchedAccounts))
@@ -426,6 +469,111 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
     unrecognizedResolutions, unrecognizedRecords, accountResolutions,
   )
 
+  // ---- 缺转入账户的转账:逐行/批量指定转入目标账户(与 AI 预览卡同口径) ----
+  const pendingNewAccountTypes: Record<string, string> = {}
+  for (const res of Object.values(accountResolutions)) {
+    if (res.action === 'create' && res.name && !(res.name in pendingNewAccountTypes)) pendingNewAccountTypes[res.name] = res.type
+  }
+  const transferSelectValue = (t?: TransferTargetState) =>
+    !t ? '__none__' : t.kind === 'existing' ? `id:${t.accountId}` : t.kind === 'pendingNew' ? `pending:${t.name}` : '__new__'
+  const targetFromSelectValue = (value: string): TransferTargetState | null => {
+    if (value.startsWith('id:')) return { kind: 'existing', accountId: value.slice(3) }
+    if (value.startsWith('pending:')) {
+      const name = value.slice(8)
+      return { kind: 'pendingNew', name, type: pendingNewAccountTypes[name] || 'OTHER' }
+    }
+    if (value === '__new__') return { kind: 'customNew', name: '', type: 'OTHER' }
+    return null
+  }
+  const updateTransferTarget = (rowIndex: number, value: string) => {
+    const target = targetFromSelectValue(value)
+    setTransferResolutions(prev => {
+      const next = { ...prev }
+      if (target) next[rowIndex] = target
+      else delete next[rowIndex]
+      return next
+    })
+  }
+  const applyTransferTargetToAll = (target: TransferTargetState) => {
+    setTransferResolutions(prev => {
+      const next = { ...prev }
+      for (const r of missingToTransfers) next[r.rowIndex] = target
+      return next
+    })
+  }
+  const handleBatchTransferSelect = (value: string) => {
+    setBatchTransferValue(value)
+    if (value === '__new__' || value === '__none__') return
+    const target = targetFromSelectValue(value)
+    if (target) applyTransferTargetToAll(target)
+  }
+  const isTransferTargetResolved = (t?: TransferTargetState) =>
+    !!t && (t.kind === 'existing' ? !!t.accountId : !!t.name.trim())
+  // 行是否已有转入目标:本次指定 / 上方账户映射已处理 / 归属人账户池有同名账户
+  const isTransferRowResolved = (r: ParsedImportRow) => {
+    if (isTransferTargetResolved(transferResolutions[r.rowIndex])) return true
+    const name = r.toAccountName
+    if (!name) return false
+    const ar = accountResolutions[name]
+    if (ar?.action === 'existing') return !!ar.accountId
+    if (ar?.action === 'create') return !!ar.name.trim()
+    return ownerPool.some(a => a.name === name) || pendingAccountNames.includes(name)
+  }
+  const buildTransferResolutions = () => Object.entries(transferResolutions).flatMap(([rowIndex, t]) => {
+    // 只提交仍缺转入账户的行(账户映射改动后行可能已解决)
+    const idx = Number(rowIndex)
+    if (!missingToTransfers.some(r => r.rowIndex === idx)) return []
+    if (t.kind === 'existing') return t.accountId ? [{ rowIndex: idx, toAccountId: t.accountId }] : []
+    const name = t.name.trim()
+    return name ? [{ rowIndex: idx, toAccountName: name, toAccountType: t.type || 'OTHER' }] : []
+  })
+  const unresolvedTransferCount = missingToTransfers.filter(r => !isTransferRowResolved(r)).length
+
+  // ---- 归属人列映射(账单归属人名称 → 账本成员) ----
+  const ownerMemberOptions = (() => {
+    const map = new Map<string, { id: string; name: string; email?: string | null }>()
+    for (const m of previewMembers) map.set(m.id, m)
+    for (const m of bookMembers) {
+      if (!map.has(m.userId)) map.set(m.userId, { id: m.userId, name: m.user.nickname || m.user.email || '', email: m.user.email })
+    }
+    return [...map.values()]
+  })()
+  const ownerNames = [...new Set(
+    [...previewRecords, ...unrecognizedRecords].map(r => (r.ownerName || '').trim()).filter(Boolean),
+  )]
+  const ownerRowCounts = new Map<string, number>()
+  for (const r of [...previewRecords, ...unrecognizedRecords]) {
+    const name = (r.ownerName || '').trim()
+    if (name) ownerRowCounts.set(name, (ownerRowCounts.get(name) || 0) + 1)
+  }
+  const ownerSelectValue = (sourceOwnerName: string) => {
+    const chosen = ownerResolutions[sourceOwnerName]
+    if (chosen) return chosen
+    const matched = ownerMatched[sourceOwnerName]
+    if (matched !== undefined) return matched === '' ? '__default__' : matched
+    return matchImportOwnerMember(sourceOwnerName, ownerMemberOptions) || ''
+  }
+  const unresolvedOwnerCount = ownerNames.filter(name => !ownerSelectValue(name)).length
+  const buildOwnerResolutions = () => Object.entries(ownerResolutions).flatMap(([sourceOwnerName, v]) => {
+    if (v === '__default__') return [{ sourceOwnerName, useDefault: true }]
+    return v ? [{ sourceOwnerName, targetOwnerId: v }] : []
+  })
+  const resolveRecordOwnerId = (ownerName?: string | null): string | undefined => {
+    const name = (ownerName || '').trim()
+    if (!name) return undefined
+    const chosen = ownerResolutions[name]
+    if (chosen === '__default__') return undefined // 回退整批归属人
+    if (chosen) return chosen
+    if (ownerMatched[name] !== undefined) return ownerMatched[name] || undefined
+    return matchImportOwnerMember(name, ownerMemberOptions) || undefined
+  }
+  const defaultOwnerName = selectedOwnerId === '__self__'
+    ? '本人'
+    : (bookMembers.find(m => m.userId === selectedOwnerId)?.user.nickname
+      || bookMembers.find(m => m.userId === selectedOwnerId)?.user.email
+      || ownerMemberOptions.find(m => m.id === selectedOwnerId)?.name
+      || selectedOwnerId)
+
   // 导入进度(待处理/已映射/将跳过;口径统一在 core computeImportProgress)
   const progress = computeImportProgress({
     unmatchedAccounts,
@@ -470,6 +618,8 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
         accountResolutions: accountRes,
         categoryResolutions: catRes,
         unrecognizedResolutions: unrecRes,
+        transferResolutions: buildTransferResolutions(),
+        ownerResolutions: buildOwnerResolutions(),
         confirmSkipUnrecognized: agreeSkipUnrecognized,
       })
       // 服务端裁决是唯一标准:它放行才进入第二步,否则留在当前步并把原因逐条展示
@@ -531,14 +681,31 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
         mergedByName.set(c.name, { ...c, csvNames: [...c.csvNames] })
       }
     }
-    const accountCreations = Array.from(mergedByName.values()).map(c => ({
-      csvName: c.csvNames.join(', '),
-      name: c.name,
-      type: c.type,
-      bankName: c.bankName,
-      accountNo: c.accountNo,
-      ownerId: effectiveOwnerId || undefined,
-    }))
+    // 「需处理」里新建的转入目标账户(不成对写账户映射规则,csvName 置空)
+    const transferNewCreations = new Map<string, { name: string; type: string }>()
+    for (const [rowIndex, t] of Object.entries(transferResolutions)) {
+      if (t.kind === 'existing') continue
+      if (!missingToTransfers.some(r => r.rowIndex === Number(rowIndex))) continue
+      const name = t.name.trim()
+      if (!name || mergedByName.has(name) || transferNewCreations.has(name)) continue
+      transferNewCreations.set(name, { name, type: t.type || 'OTHER' })
+    }
+    const accountCreations = [
+      ...Array.from(mergedByName.values()).map(c => ({
+        csvName: c.csvNames.join(', '),
+        name: c.name,
+        type: c.type,
+        bankName: c.bankName,
+        accountNo: c.accountNo,
+        ownerId: effectiveOwnerId || undefined,
+      })),
+      ...Array.from(transferNewCreations.values()).map(c => ({
+        csvName: '',
+        name: c.name,
+        type: c.type,
+        ownerId: effectiveOwnerId || undefined,
+      })),
+    ]
 
     // 分类决议条目(复合键已解析):保存规则与记录分类共用同一份
     const categoryEntries = toCategoryResolutionEntries(categoryResolutions)
@@ -578,7 +745,16 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
 
       // 同上:决议优先,再回退后端预解析的 toAccountId
       let toAccountId: string | undefined
-      if (r.toAccountName) {
+      // 「需处理」里对缺转入账户转账的逐行指定优先
+      const transferTarget = r.type === 'TRANSFER' && missingToTransfers.some(m => m.rowIndex === r.rowIndex)
+        ? transferResolutions[r.rowIndex]
+        : undefined
+      if (transferTarget?.kind === 'existing' && transferTarget.accountId) {
+        toAccountId = transferTarget.accountId
+      } else if (transferTarget && transferTarget.kind !== 'existing' && transferTarget.name.trim()) {
+        toAccountId = transferTarget.name.trim()
+      }
+      if (!toAccountId && r.toAccountName) {
         const res = accountResolutions[r.toAccountName]
         if (res?.action === 'existing') toAccountId = res.accountId
         else if (res?.action === 'create') toAccountId = res.name
@@ -608,7 +784,8 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
         payer: r.payer,
         remark: r.remark,
         tags: r.tags,
-        ownerId: selectedOwnerId === '__self__' ? undefined : (selectedOwnerId || undefined),
+        // 归属人列按行分配优先;未指定/显式默认则回退整批归属人
+        ownerId: resolveRecordOwnerId(r.ownerName) || (selectedOwnerId === '__self__' ? undefined : (selectedOwnerId || undefined)),
         // 保留原始信息供确认页展示
         _accountName: r.accountName,
         _toAccountName: r.toAccountName,
@@ -640,7 +817,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
           payer: r.payer,
           remark: r.remark,
           tags: r.tags,
-          ownerId: selectedOwnerId === '__self__' ? undefined : (selectedOwnerId || undefined),
+          ownerId: resolveRecordOwnerId(r.ownerName) || (selectedOwnerId === '__self__' ? undefined : (selectedOwnerId || undefined)),
           // 确认页的记录列表按 _accountName / _toAccountName 展示账户列;
           // 不在这里解析成名称,转账行的「账户 / 目标账户」会显示成「-」(提交前会被剥掉)
           _accountName: unrecognizedAccountName(res.accountId),
@@ -666,14 +843,19 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
     }
     const newAccountMappings = Array.from(accountMappingSet.values())
 
-    return { accountCreations, newMappings, newAccountMappings, records, resolvedUnrecognized }
+    // 归属人映射规则:只保存用户显式指定的成员映射(「默认归属人」不落规则)
+    const newOwnerMappings = Object.entries(ownerResolutions).flatMap(([sourceOwnerName, v]) =>
+      v && v !== '__default__' ? [{ sourceOwnerName, targetOwnerId: v }] : [],
+    )
+
+    return { accountCreations, newMappings, newAccountMappings, newOwnerMappings, records, resolvedUnrecognized }
   }
 
-  // F 项:「仅保存规则(本次不导入)」—— 复用设置页的两个保存接口(已做归一化)
+  // F 项:「仅保存规则(本次不导入)」—— 复用设置页的保存接口(已做归一化)
   const [rulesSaved, setRulesSaved] = useState(false)
   const handleSaveRulesOnly = async () => {
-    const { newMappings, newAccountMappings } = buildImportData()
-    if (newMappings.length === 0 && newAccountMappings.length === 0) {
+    const { newMappings, newAccountMappings, newOwnerMappings } = buildImportData()
+    if (newMappings.length === 0 && newAccountMappings.length === 0 && newOwnerMappings.length === 0) {
       setError('当前没有需要保存的新规则')
       return
     }
@@ -685,6 +867,9 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
       }
       if (newAccountMappings.length > 0) {
         await importExportApi.saveAccountMappings(newAccountMappings.map(m => ({ ...m, source })))
+      }
+      if (newOwnerMappings.length > 0) {
+        await importExportApi.saveOwnerMappings(newOwnerMappings.map(m => ({ ...m, source })))
       }
       setRulesSaved(true)
     } catch (e) {
@@ -698,7 +883,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
     setLoading(true)
     setError('')
     try {
-      const { accountCreations, newMappings, newAccountMappings, records, resolvedUnrecognized } = buildImportData()
+      const { accountCreations, newMappings, newAccountMappings, newOwnerMappings, records, resolvedUnrecognized } = buildImportData()
       const allRecords = [...records, ...resolvedUnrecognized].map(toPayloadRecord)
 
       const result = await importExportApi.import({
@@ -708,6 +893,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
         accountCreations,
         newMappings,
         newAccountMappings,
+        newOwnerMappings,
         // 跳过的未识别行数 + 显式确认(服务端前置校验要求)
         skippedUnrecognized: progress.willSkip,
         confirmSkipUnrecognized: agreeSkipUnrecognized,
@@ -1084,7 +1270,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
               {stats && (
                 <div className="grid grid-cols-3 gap-3">
                   <div className="rounded-lg bg-muted p-3 text-center">
-                    <p className="text-2xl font-semibold text-[#ef4444]">{progress.pending}</p>
+                    <p className="text-2xl font-semibold text-[#ef4444]">{progress.pending + unresolvedTransferCount + unresolvedOwnerCount}</p>
                     <p className="text-xs text-muted-foreground mt-1">待处理</p>
                   </div>
                   <div className="rounded-lg bg-muted p-3 text-center">
@@ -1403,6 +1589,171 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                 </div>
               )})()}
 
+              {/* 归属人列映射:账单里的归属人名称 → 账本成员 */}
+              {ownerNames.length > 0 && (
+                <div>
+                  <p className="text-sm font-medium mb-1">
+                    <AlertCircle size={14} className={`inline mr-1 ${unresolvedOwnerCount > 0 ? 'text-yellow-500' : 'text-green-500'}`} />
+                    归属人映射 ({ownerNames.length})
+                  </p>
+                  <p className="text-xs text-muted-foreground mb-2">
+                    为账单「归属人」列的名称指定账本成员(按行写入记录归属人);名称与成员昵称/邮箱一致时会自动匹配
+                  </p>
+                  <div className="space-y-2">
+                    {ownerNames.map(name => {
+                      const value = ownerSelectValue(name)
+                      return (
+                        <div key={name} className="flex items-center gap-3 p-3 rounded-lg bg-muted/50">
+                          <span className="text-sm font-medium min-w-[100px]">{name}</span>
+                          <span className="text-xs text-muted-foreground shrink-0">{ownerRowCounts.get(name) || 0} 行</span>
+                          <Select
+                            value={value}
+                            onValueChange={(v) => setOwnerResolutions({ ...ownerResolutions, [name]: v })}
+                          >
+                            <SelectTrigger className="h-8 text-xs flex-1 bg-background">
+                              <SelectValue placeholder="选择归属人..." />
+                            </SelectTrigger>
+                            <SelectContent className="bg-card border-border max-h-48">
+                              {ownerMemberOptions.map(m => (
+                                <SelectItem key={m.id} value={m.id} className="text-xs">{m.name}</SelectItem>
+                              ))}
+                              <SelectItem value="__default__" className="text-xs">默认归属人（不按列分配）</SelectItem>
+                            </SelectContent>
+                          </Select>
+                          {value === '__default__' ? (
+                            <Badge variant="secondary" className="text-[10px] shrink-0">默认</Badge>
+                          ) : value ? (
+                            <Badge variant="secondary" className="text-[10px] shrink-0">{ownerResolutions[name] ? '已指定' : '已匹配'}</Badge>
+                          ) : (
+                            <Badge variant="destructive" className="text-[10px] shrink-0">待指定</Badge>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* 转账缺少转入账户:逐行指定或批量设置转入目标账户 */}
+              {missingToTransfers.length > 0 && (
+                <div>
+                  <p className="text-sm font-medium mb-1">
+                    <AlertCircle size={14} className="inline text-orange-500 mr-1" />
+                    转账缺少转入账户 ({missingToTransfers.length})
+                  </p>
+                  <div className="flex flex-wrap items-center gap-2 mb-2 text-xs">
+                    <span className="text-muted-foreground">逐行指定，或批量设置：</span>
+                    <Select value={batchTransferValue} onValueChange={handleBatchTransferSelect}>
+                      <SelectTrigger className="h-8 text-xs w-44 bg-background">
+                        <SelectValue placeholder="批量设置转入账户" />
+                      </SelectTrigger>
+                      <SelectContent className="bg-card border-border max-h-48">
+                        <SelectItem value="__none__" className="text-xs">-</SelectItem>
+                        {ownerPool.map(a => (
+                          <SelectItem key={a.id} value={`id:${a.id}`} className="text-xs">{accountLabel(a, multiOwnerAccounts)}</SelectItem>
+                        ))}
+                        {pendingAccountNames.map(name => (
+                          <SelectItem key={`pending:${name}`} value={`pending:${name}`} className="text-xs">新建：{name}</SelectItem>
+                        ))}
+                        <SelectItem value="__new__" className="text-xs">＋ 新建账户…</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {batchTransferValue === '__new__' && (
+                      <>
+                        <Input
+                          className="h-8 text-xs w-32 bg-background"
+                          placeholder="新账户名称"
+                          value={batchNewName}
+                          onChange={(e) => setBatchNewName(e.target.value)}
+                        />
+                        <Select value={batchNewType} onValueChange={setBatchNewType}>
+                          <SelectTrigger className="h-8 text-xs w-28 bg-background">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent className="bg-card border-border">
+                            {(Object.entries(ACCOUNT_TYPE_LABELS) as [AccountType, string][]).map(([k, v]) => (
+                              <SelectItem key={k} value={k} className="text-xs">{v}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 text-xs"
+                          disabled={!batchNewName.trim()}
+                          onClick={() => {
+                            const name = batchNewName.trim()
+                            if (name) applyTransferTargetToAll({ kind: 'customNew', name, type: batchNewType })
+                          }}
+                        >
+                          应用到全部
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                  <div className="space-y-2 max-h-64 overflow-y-auto">
+                    {missingToTransfers.map(r => {
+                      const t = transferResolutions[r.rowIndex]
+                      const resolved = isTransferRowResolved(r)
+                      return (
+                        <div key={r.rowIndex} className={`flex flex-wrap items-center gap-2 p-3 rounded-lg border text-xs ${resolved ? 'border-[#22c55e]/30 bg-[#22c55e]/5' : 'border-orange-400/40 bg-orange-500/10'}`}>
+                          <span className="font-mono whitespace-nowrap text-muted-foreground">{new Date(r.date).toLocaleDateString('zh-CN')}</span>
+                          <span className="font-mono whitespace-nowrap">{r.amount.toFixed(2)}</span>
+                          <TrucCell text={r.accountName} maxW="max-w-[80px]" />
+                          <span className="text-muted-foreground">→</span>
+                          <TrucCell text={r.toAccountName} maxW="max-w-[80px]" className="text-muted-foreground" />
+                          <TrucCell text={r.payer} maxW="max-w-[70px]" className="text-muted-foreground" />
+                          <TrucCell text={r.remark} maxW="max-w-[120px]" className="text-muted-foreground" />
+                          <Select value={transferSelectValue(t)} onValueChange={(v) => updateTransferTarget(r.rowIndex, v)}>
+                            <SelectTrigger className="h-8 text-xs w-40 shrink-0 bg-background">
+                              <SelectValue placeholder="选择转入账户" />
+                            </SelectTrigger>
+                            <SelectContent className="bg-card border-border max-h-48">
+                              <SelectItem value="__none__" className="text-xs">-</SelectItem>
+                              {ownerPool.map(a => (
+                                <SelectItem key={a.id} value={`id:${a.id}`} className="text-xs">{accountLabel(a, multiOwnerAccounts)}</SelectItem>
+                              ))}
+                              {pendingAccountNames.map(name => (
+                                <SelectItem key={`pending:${name}`} value={`pending:${name}`} className="text-xs">新建：{name}</SelectItem>
+                              ))}
+                              <SelectItem value="__new__" className="text-xs">＋ 新建账户…</SelectItem>
+                            </SelectContent>
+                          </Select>
+                          {t?.kind === 'customNew' && (
+                            <>
+                              <Input
+                                className="h-8 text-xs w-28 bg-background"
+                                placeholder="新账户名称"
+                                value={t.name}
+                                onChange={(e) => setTransferResolutions(prev => ({ ...prev, [r.rowIndex]: { ...t, name: e.target.value } }))}
+                              />
+                              <Select
+                                value={t.type}
+                                onValueChange={(v) => setTransferResolutions(prev => ({ ...prev, [r.rowIndex]: { ...t, type: v } }))}
+                              >
+                                <SelectTrigger className="h-8 text-xs w-28 bg-background">
+                                  <SelectValue />
+                                </SelectTrigger>
+                                <SelectContent className="bg-card border-border">
+                                  {(Object.entries(ACCOUNT_TYPE_LABELS) as [AccountType, string][]).map(([k, v]) => (
+                                    <SelectItem key={k} value={k} className="text-xs">{v}</SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            </>
+                          )}
+                          {resolved ? (
+                            <CheckCircle size={14} className="text-[#22c55e] shrink-0" />
+                          ) : (
+                            <span className="text-[10px] text-orange-500 shrink-0">未设置</span>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+
               {/* 无法自动识别的记录 */}
               {unrecognizedRecords.length > 0 && (
                 <div>
@@ -1715,7 +2066,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                             <TableRow key={i}>
                               <TableCell className="text-sm py-2">{ac.name}</TableCell>
                               <TableCell className="text-xs py-2">{ACCOUNT_TYPE_LABELS[ac.type as AccountType] || ac.type}</TableCell>
-                              <TableCell className="text-xs text-muted-foreground py-2">{ac.csvName}</TableCell>
+                              <TableCell className="text-xs text-muted-foreground py-2">{ac.csvName || '-'}</TableCell>
                             </TableRow>
                           ))}
                         </TableBody>
@@ -1769,6 +2120,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                     // 「将新建」的账户还没有 id,行里带的是目标名/原始 CSV 名,故再查一层 sourceAccountName → 目标名。
                     // 展示名带归属人:多成员账本下同名账户(如各人的「微信」)在确认表与筛选项里要靠它区分
                     const accountNameById = new Map([...accounts, ...ownerPool].map(a => [a.id, accountLabel(a, multiOwnerAccounts)]))
+                    const ownerNameById = new Map(ownerMemberOptions.map(m => [m.id, m.name]))
                     const createdNameByCsvName = new Map<string, string>()
                     for (const ac of accountCreations) {
                       for (const sn of ac.csvName.split(', ')) createdNameByCsvName.set(sn, ac.name)
@@ -1870,6 +2222,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                                 <TableHead className="text-xs whitespace-nowrap py-2">金额</TableHead>
                                 <TableHead className="text-xs whitespace-nowrap py-2 min-w-[160px]">账户</TableHead>
                                 <TableHead className="text-xs whitespace-nowrap py-2 min-w-[100px]">目标账户</TableHead>
+                                <TableHead className="text-xs whitespace-nowrap py-2">归属人</TableHead>
                                 <TableHead className="text-xs whitespace-nowrap py-2">交易方</TableHead>
                                 <TableHead className="text-xs whitespace-nowrap py-2">分类</TableHead>
                                 <TableHead className="text-xs whitespace-nowrap py-2">备注</TableHead>
@@ -1899,6 +2252,12 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                                       text={labelOf(r.toAccountId, r._toAccountName)}
                                       title={r._toAccountName}
                                       maxW="max-w-[140px]"
+                                    />
+                                  </TableCell>
+                                  <TableCell className="text-xs py-2">
+                                    <TrucCell
+                                      text={r.ownerId ? (ownerNameById.get(r.ownerId) || r.ownerId) : defaultOwnerName}
+                                      maxW="max-w-[80px]"
                                     />
                                   </TableCell>
                                   <TableCell className="text-xs py-2 text-muted-foreground">

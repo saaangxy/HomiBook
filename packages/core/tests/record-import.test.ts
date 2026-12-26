@@ -11,6 +11,7 @@ import {
   isUnrecognizedResolutionComplete,
   matchAccountInPool,
   matchAccountInPoolDetailed,
+  matchImportOwnerMember,
   mergeAccountCreations,
   normalizeAccountName,
   pickAccountMappingCandidates,
@@ -175,8 +176,35 @@ describe('autoDetectColumns', () => {
     expect(mapping.toAccount).toBe('转账目标');
   });
 
+  it('归属人列', () => {
+    expect(autoDetectColumns(['日期', '金额', '类型', '归属人']).owner).toBe('归属人');
+    expect(autoDetectColumns(['Date', 'Amount', 'Type', 'Owner']).owner).toBe('Owner');
+  });
+
   it('无匹配表头返回空映射', () => {
     expect(autoDetectColumns(['foo', 'bar'])).toEqual({});
+  });
+});
+
+describe('matchImportOwnerMember', () => {
+  const members = [
+    { id: 'u1', name: '张三', email: 'zhangsan@example.com', username: 'zs' },
+    { id: 'u2', name: '李四', email: 'lisi@example.com', username: 'ls' },
+  ];
+
+  it('按昵称/邮箱/用户名精确匹配(去空格、忽略大小写)', () => {
+    expect(matchImportOwnerMember(' 张三 ', members)).toBe('u1');
+    expect(matchImportOwnerMember('ZHANGSAN@example.com', members)).toBe('u1');
+    expect(matchImportOwnerMember('ls', members)).toBe('u2');
+  });
+
+  it('匹配不到/重名歧义时返回 null', () => {
+    expect(matchImportOwnerMember('王五', members)).toBeNull();
+    expect(matchImportOwnerMember('', members)).toBeNull();
+    expect(matchImportOwnerMember('王五', [
+      { id: 'a', name: '王五' },
+      { id: 'b', name: '王五' },
+    ])).toBeNull();
   });
 });
 

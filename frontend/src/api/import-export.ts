@@ -20,6 +20,10 @@ export interface ParsedImportRow {
   remark: string
   tags: string[]
   rowIndex: number
+  /** 账单「归属人」列原始值(通用表格含该列时有值) */
+  ownerName?: string | null
+  /** 解析后的归属人(User.id):空表示使用整批默认归属人 */
+  ownerId?: string | null
 }
 
 // 未匹配的账户
@@ -37,6 +41,8 @@ export interface UnmatchedCategory {
   sourceCategory: string
   suggestedCode: string | null
   types: string[]  // 该分类在数据中出现的记录类型：INCOME | EXPENSE | TRANSFER
+  /** 同名跨组:源分类名是字典 code 但不属于当前记录类型的分组(不能直接采用同名 code) */
+  sameNameWrongGroup?: boolean
 }
 
 export interface DictEntry {
@@ -57,6 +63,14 @@ export interface PreviewBlockingItem {
 export interface ImportPreviewResult {
   records: ParsedImportRow[]
   unrecognizedRecords: ParsedImportRow[]
+  /** 缺转入账户的转账行(需在「需处理」逐行指定或新建转入账户) */
+  missingToTransfers?: ParsedImportRow[]
+  /** 账本成员(归属人映射候选) */
+  members?: { id: string; name: string }[]
+  /** 归属人列自动/规则匹配结果:来源归属人名 → 成员 id(空字符串表示显式按默认归属人) */
+  ownerMatched?: Record<string, string>
+  /** 归属人列里未匹配到成员的名称(需在「归属人映射」指定) */
+  unmatchedOwners?: { sourceOwnerName: string; rowCount: number }[]
   unmatchedAccounts: UnmatchedAccount[]
   unmatchedCategories: UnmatchedCategory[]
   allDictItems: DictEntry[]
@@ -155,6 +169,10 @@ export const importExportApi = {
       accountResolutions?: unknown[]
       categoryResolutions?: unknown[]
       unrecognizedResolutions?: unknown[]
+      /** 缺转入账户的转账行逐行指定(已有账户 id 或新建目标账户名+类型) */
+      transferResolutions?: unknown[]
+      /** 归属人列映射(来源归属人名 → 成员 id,或显式按默认归属人) */
+      ownerResolutions?: unknown[]
       /** 是否已同意跳过未处置的未识别行(服务端裁决需要) */
       confirmSkipUnrecognized?: boolean
     },
@@ -174,6 +192,8 @@ export const importExportApi = {
       if (resolutions.accountResolutions?.length) extraFields.accountResolutions = JSON.stringify(resolutions.accountResolutions)
       if (resolutions.categoryResolutions?.length) extraFields.categoryResolutions = JSON.stringify(resolutions.categoryResolutions)
       if (resolutions.unrecognizedResolutions?.length) extraFields.unrecognizedResolutions = JSON.stringify(resolutions.unrecognizedResolutions)
+      if (resolutions.transferResolutions?.length) extraFields.transferResolutions = JSON.stringify(resolutions.transferResolutions)
+      if (resolutions.ownerResolutions?.length) extraFields.ownerResolutions = JSON.stringify(resolutions.ownerResolutions)
       if (resolutions.confirmSkipUnrecognized) extraFields.confirmSkipUnrecognized = 'true'
     }
     return api.uploadForm('/api/records/import/preview', file, extraFields)
@@ -205,6 +225,8 @@ export const importExportApi = {
     accountCreations?: { csvName: string; name: string; type: string; bankName?: string; accountNo?: string; ownerId?: string }[]
     newMappings?: { sourceCategory: string; payerContains?: string; descriptionContains?: string; recordType?: string; targetCategoryCode: string }[]
     newAccountMappings?: { sourceAccountName: string; targetAccountName: string; payerContains?: string; descriptionContains?: string }[]
+    /** 归属人映射:账单归属人名称 → 成员 id(随导入保存) */
+    newOwnerMappings?: { sourceOwnerName: string; targetOwnerId: string }[]
     /** 跳过的未识别行数 + 显式确认(服务端校验:>0 且未确认则 400) */
     skippedUnrecognized?: number
     confirmSkipUnrecognized?: boolean
@@ -225,6 +247,8 @@ export const importExportApi = {
     unrecognizedResolutions?: unknown[]
     /** 缺转入账户的转账行指定(已有账户 id 或新建目标账户名+类型) */
     transferResolutions?: unknown[]
+    /** 归属人列映射(来源归属人名 → 成员 id,或显式按默认归属人) */
+    ownerResolutions?: unknown[]
     /** 通用 CSV/Excel/PDF 字段映射(与 preview_import 一致,否则服务端重新解析账单识别不出来源) */
     columnMapping?: Record<string, string>
     typeMapping?: Record<string, string>
@@ -265,6 +289,10 @@ export const importExportApi = {
 
   deleteAccountMapping: (id: string): Promise<{ success: boolean }> =>
     api.delete(`/api/records/import/account-mappings/${id}`),
+
+  /** 保存归属人映射规则(账单归属人名称 → 成员 id) */
+  saveOwnerMappings: (mappings: { source: string; sourceOwnerName: string; targetOwnerId: string }[]): Promise<{ success: boolean }> =>
+    api.post('/api/records/import/owner-mappings', { mappings }),
 
   exportCsv: async (params: Record<string, string | number>) => {
     const queryParts: string[] = []

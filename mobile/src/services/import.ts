@@ -25,6 +25,10 @@ export interface ParsedImportRow {
   remark?: string | null;
   tags?: string[];
   rowIndex?: number;
+  /** 账单「归属人」列原始值(通用表格含该列时有值) */
+  ownerName?: string | null;
+  /** 解析后的归属人(User.id):空表示使用整批默认归属人 */
+  ownerId?: string | null;
   /** 服务端弱校验命中(同账户+同日+同金额+同方向已存在):提示用,不硬拦 */
   possibleDuplicate?: boolean;
 }
@@ -43,6 +47,8 @@ export interface UnmatchedCategory {
   sourceCategory: string;
   suggestedCode: string | null;
   types: string[];
+  /** 同名跨组:源分类名是字典 code 但不属于当前记录类型的分组(不能直接采用同名 code) */
+  sameNameWrongGroup?: boolean;
 }
 
 export interface DictEntry {
@@ -62,6 +68,14 @@ export interface PreviewBlockingItem {
 export interface ImportPreviewResult {
   records: ParsedImportRow[];
   unrecognizedRecords: ParsedImportRow[];
+  /** 缺转入账户的转账行(需在「需处理」逐行指定或新建转入账户) */
+  missingToTransfers?: ParsedImportRow[];
+  /** 账本成员(归属人映射候选) */
+  members?: { id: string; name: string; email?: string | null }[];
+  /** 归属人列自动/规则匹配结果:来源归属人名 → 成员 id(空字符串表示显式按默认归属人) */
+  ownerMatched?: Record<string, string>;
+  /** 归属人列里未匹配到成员的名称 */
+  unmatchedOwners?: { sourceOwnerName: string; rowCount: number }[];
   unmatchedAccounts: UnmatchedAccount[];
   unmatchedCategories: UnmatchedCategory[];
   allDictItems: DictEntry[];
@@ -129,6 +143,8 @@ export interface ImportConfirmPayload {
   skippedUnrecognized?: number;
   confirmSkipUnrecognized?: boolean;
   newAccountMappings?: { sourceAccountName: string; targetAccountName: string; payerContains?: string; descriptionContains?: string }[];
+  /** 归属人映射:账单归属人名称 → 成员 id(随导入保存) */
+  newOwnerMappings?: { sourceOwnerName: string; targetOwnerId: string }[];
 }
 
 // ── 文件上传 ──
@@ -189,6 +205,10 @@ export function previewImport(
       accountResolutions?: unknown[];
       categoryResolutions?: unknown[];
       unrecognizedResolutions?: unknown[];
+      /** 缺转入账户的转账行逐行指定(已有账户 id 或新建目标账户名+类型) */
+      transferResolutions?: unknown[];
+      /** 归属人列映射(来源归属人名 → 成员 id,或显式按默认归属人) */
+      ownerResolutions?: { sourceOwnerName: string; targetOwnerId?: string; useDefault?: boolean }[];
       /** 是否已同意跳过未处置的未识别行(服务端裁决需要) */
       confirmSkipUnrecognized?: boolean;
     };
@@ -207,6 +227,7 @@ export function previewImport(
     if (r.accountResolutions?.length) fields.accountResolutions = JSON.stringify(r.accountResolutions);
     if (r.categoryResolutions?.length) fields.categoryResolutions = JSON.stringify(r.categoryResolutions);
     if (r.unrecognizedResolutions?.length) fields.unrecognizedResolutions = JSON.stringify(r.unrecognizedResolutions);
+    if (r.transferResolutions?.length) fields.transferResolutions = JSON.stringify(r.transferResolutions);
     if (r.confirmSkipUnrecognized) fields.confirmSkipUnrecognized = 'true';
   }
   return uploadFileNative<ImportPreviewResult>(
@@ -231,6 +252,8 @@ export async function checkImport(data: {
   unrecognizedResolutions?: unknown[];
   /** 缺转入账户的转账行指定(已有账户 id 或新建目标账户名+类型) */
   transferResolutions?: unknown[];
+  /** 归属人列映射(来源归属人名 → 成员 id,或显式按默认归属人) */
+  ownerResolutions?: unknown[];
   /** 通用 CSV/Excel/PDF 字段映射(与 preview_import 一致,否则服务端重新解析账单识别不出来源) */
   columnMapping?: Record<string, string>;
   typeMapping?: Record<string, string>;

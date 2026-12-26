@@ -39,6 +39,7 @@ export const previewImportTool: ToolDef = {
           toAccount: { type: 'string', description: '转账目标账户列名(可选)' },
           payer: { type: 'string', description: '交易方/商户列名(可选)' },
           category: { type: 'string', description: '分类列名(可选)' },
+          owner: { type: 'string', description: '归属人列名(可选),如"归属人"/"成员";按行写入记录归属人' },
           remark: { type: 'string', description: '备注列名(可选)' },
         },
       },
@@ -61,6 +62,19 @@ export const previewImportTool: ToolDef = {
             accountType: { type: 'string', enum: [...ACCOUNT_TYPES], description: 'action=create 时必填：新建账户的类型' },
           },
           required: ['sourceAccountName', 'action'],
+        },
+      },
+      ownerResolutions: {
+        type: 'array',
+        description: 'AI 提供的归属人映射(账单归属人名称 → 账本成员 id)。当通用表格含归属人列且存在 unmatchedOwners 时填写',
+        items: {
+          type: 'object',
+          properties: {
+            sourceOwnerName: { type: 'string', description: '账单归属人列中的名称' },
+            targetOwnerId: { type: 'string', description: '成员 id(取自 members/owners 列表);不传则按 useDefault 处理' },
+            useDefault: { type: 'boolean', description: 'true=该归属人名不按列分配,使用整批默认归属人' },
+          },
+          required: ['sourceOwnerName'],
         },
       },
       categoryResolutions: {
@@ -94,7 +108,7 @@ export const previewImportTool: ToolDef = {
       ?? checkEnumList('categoryResolutions[].recordType', (args.categoryResolutions ?? []).map((r: any) => r.recordType), RECORD_TYPES)
     if (badEnum) throw new ToolError(badEnum.error ?? '参数非法', badEnum.retryable)
 
-    const { attachmentId, source: sourceArg, mode, accountResolutions, categoryResolutions } = args as {
+    const { attachmentId, source: sourceArg, mode, accountResolutions, categoryResolutions, ownerResolutions } = args as {
       attachmentId: string
       source?: (typeof IMPORT_AI_SOURCES)[number]
       mode?: 'analyze' | 'preview'
@@ -103,6 +117,7 @@ export const previewImportTool: ToolDef = {
       headerRow?: number
       accountResolutions?: { sourceAccountName: string; action: 'existing' | 'create'; targetAccountId?: string; targetAccountName?: string; accountType?: string }[]
       categoryResolutions?: { sourceCategory: string; targetCategoryCode: string; recordType?: string; payerContains?: string; descriptionContains?: string }[]
+      ownerResolutions?: { sourceOwnerName: string; targetOwnerId?: string; useDefault?: boolean }[]
     }
 
     // 通用 CSV/Excel 字段对应参数(任一传入即视为走通用表格解析);形状错误直接回报模型重填
@@ -174,6 +189,7 @@ export const previewImportTool: ToolDef = {
       ownerId: ctx.userId,
       accountResolutions,
       categoryResolutions,
+      ownerResolutions,
     })
 
     // 未匹配账户(含建议新建名/候选)与未匹配分类(含类型与建议编码)
@@ -230,7 +246,7 @@ export const previewImportTool: ToolDef = {
       )
 
       // 该来源下已存在的规则:AI 据此避免重复造规则(与 H 项的归一化口径一致)
-      const [existingRules, existingAccountRules] = await Promise.all([
+      const [existingRules, existingAccountRules, existingOwnerRules] = await Promise.all([
         prisma.importCategoryMapping.findMany({
           where: { source },
           select: { sourceCategory: true, targetCategoryCode: true, recordType: true, payerContains: true, descriptionContains: true },
@@ -238,6 +254,10 @@ export const previewImportTool: ToolDef = {
         prisma.importAccountMapping.findMany({
           where: { source },
           select: { sourceAccountName: true, targetAccountName: true, payerContains: true, descriptionContains: true },
+        }),
+        prisma.importOwnerMapping.findMany({
+          where: { source },
+          select: { sourceOwnerName: true, targetOwnerId: true },
         }),
       ])
 
@@ -257,8 +277,11 @@ export const previewImportTool: ToolDef = {
         categorySamples,
         existingRules,
         existingAccountRules,
+        existingOwnerRules,
         counts,
         unmatchedAccounts,
+        unmatchedOwners: remapped.unmatchedOwners,
+        members: remapped.members,
         unmatchedCategories: dbUnmatchedCategories,
         allDictItems,
         accounts,
@@ -325,6 +348,8 @@ export const previewImportTool: ToolDef = {
       payer: r.payer,
       remark: r.remark,
       tags: r.tags,
+      ownerName: r.ownerName ?? null,
+      ownerId: r.ownerId ?? null,
     })
 
     // 构建映射摘要
@@ -353,6 +378,10 @@ export const previewImportTool: ToolDef = {
       unrecognizedRecords: allUnrecognizedRecords.map(mapRow),
       // 缺转入账户的转账行:由卡片「需处理」逐行指定已有账户或新建目标账户(transferResolutions)
       missingToTransfers: remapped.missingToTransfers.map(mapRow),
+      // 归属人列解析:成员清单 / 已匹配(来源名 → 成员 id) / 未映射清单(ownerResolutions)
+      members: remapped.members,
+      ownerMatched: remapped.ownerMatched,
+      unmatchedOwners: remapped.unmatchedOwners,
       unmatchedAccounts,
       unmatchedCategories: displayUnmatchedCategories,
       allDictItems,

@@ -176,6 +176,8 @@ interface UserImportOverrides {
   unrecognizedResolutions?: { rowIndex: number; type: string; accountId: string; categoryCode: string; toAccountId?: string }[]
   /** 缺转入账户的转账行的逐行指定:已有账户 id,或新建目标账户(名称 + 类型) */
   transferResolutions?: { rowIndex: number; toAccountId?: string; toAccountName?: string; toAccountType?: string }[]
+  /** 归属人列映射:账单归属人名称 → 账本成员 id,或显式按默认归属人 */
+  ownerResolutions?: { sourceOwnerName: string; targetOwnerId?: string; useDefault?: boolean }[]
   ownerId?: string
 }
 

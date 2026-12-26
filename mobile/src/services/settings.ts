@@ -97,6 +97,8 @@ export const importExportApi = {
   saveAccountMappings: (mappings: { source: string; sourceAccountName: string; payerContains?: string; descriptionContains?: string; targetAccountName: string }[]) =>
     http.post<{ success: boolean }>('/api/records/import/account-mappings', { mappings }),
   deleteAccountMapping: (id: string) => http.delete<{ success: boolean }>(`/api/records/import/account-mappings/${id}`),
+  saveOwnerMappings: (mappings: { source: string; sourceOwnerName: string; targetOwnerId: string }[]) =>
+    http.post<{ success: boolean }>('/api/records/import/owner-mappings', { mappings }),
 };
 
 // ── AI 配置(对齐 web /api/chat 端点) ──

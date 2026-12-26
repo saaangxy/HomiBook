@@ -357,6 +357,17 @@ model ImportCategoryMapping {
   @@unique([source, sourceCategory, payerContains, descriptionContains, recordType])
 }
 
+// 导入归属人映射 — 将账单里的归属人名称映射到账本成员(User.id)
+model ImportOwnerMapping {
+  id              String   @id @default(uuid())
+  source          String   // "alipay" | "wechat" | "csv" | "jd" | "sms"
+  sourceOwnerName String   // 账单中的归属人名称，如"张三"
+  targetOwnerId   String   // 目标成员 User.id
+  createdAt       DateTime @default(now())
+
+  @@unique([source, sourceOwnerName])
+}
+
 // API Key
 model ApiKey {
   id         String    @id @default(uuid())

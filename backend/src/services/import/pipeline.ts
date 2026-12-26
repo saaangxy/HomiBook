@@ -143,6 +143,8 @@ export function toImportPreviewRow(r: ParsedRow) {
     remark: r.remark,
     tags: r.tags,
     rowIndex: r.rowIndex,
+    ownerName: r.ownerName ?? null,
+    ownerId: r.ownerId ?? null,
   }
 }
 

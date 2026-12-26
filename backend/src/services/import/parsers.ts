@@ -623,6 +623,7 @@ function buildRowsFromMapping(
       const toAccount = getField('toAccount')
       const payer = getField('payer')
       const category = getField('category')
+      const owner = getField('owner')
       const remark = getField('remark')
 
       const date = parseDateStr(dateStr)
@@ -654,6 +655,7 @@ function buildRowsFromMapping(
         payer: payer || null,
         remark: remark || '',
         tags, rowIndex,
+        ownerName: owner || null,
       })
     } catch (e: any) {
       errors.push(`第${rowIndex}行: ${e.message}`)
@@ -775,7 +777,7 @@ export function parseCsvWithMapping(
 // ---- 通用表格(其他 CSV/Excel):表结构分析 + 助手字段映射校验/解析 ----
 
 /** 可映射的系统字段(顺序与 IMPORT_COLUMN_FIELDS 一致,date/amount/type 必填) */
-export const IMPORT_MAPPING_FIELDS: ImportColumnField[] = ['date', 'amount', 'type', 'account', 'toAccount', 'payer', 'category', 'remark']
+export const IMPORT_MAPPING_FIELDS: ImportColumnField[] = ['date', 'amount', 'type', 'account', 'toAccount', 'payer', 'category', 'owner', 'remark']
 const REQUIRED_MAPPING_FIELDS: ImportColumnField[] = ['date', 'amount', 'type']
 const VALID_RECORD_TYPES = ['INCOME', 'EXPENSE', 'TRANSFER']
 

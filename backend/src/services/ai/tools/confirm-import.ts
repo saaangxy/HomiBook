@@ -1,7 +1,7 @@
 import type { ToolDef, ToolContext } from './types.js'
 import { prisma } from '../../../app.js'
 import { checkEnumList, checkEnums, ToolError } from '../security.js'
-import { createAccountsInTx, saveCategoryMappingsInTx, saveAccountMappingsInTx, AccountResolver, batchCreateRecordsInTx, refreshBalances } from '../../import/execute.js'
+import { createAccountsInTx, saveCategoryMappingsInTx, saveAccountMappingsInTx, saveOwnerMappingsInTx, AccountResolver, batchCreateRecordsInTx, refreshBalances } from '../../import/execute.js'
 import { CATEGORY_DICT_GROUPS, findUnknownCategoryCodes, formatDictOptions, validateCategoryResolutions } from '../../import/blocking.js'
 import { remapImportRows } from '../../import/remap.js'
 import { consumeImportOverrides, peekImportOverrides } from './index.js'
@@ -34,6 +34,7 @@ export const confirmImportTool: ToolDef = {
           toAccount: { type: 'string', description: '转账目标账户列名(可选)' },
           payer: { type: 'string', description: '交易方/商户列名(可选)' },
           category: { type: 'string', description: '分类列名(可选)' },
+          owner: { type: 'string', description: '归属人列名(可选),与 preview_import 一致' },
           remark: { type: 'string', description: '备注列名(可选)' },
         },
       },
@@ -74,6 +75,19 @@ export const confirmImportTool: ToolDef = {
           required: ['sourceCategory', 'targetCategoryCode'],
         },
       },
+      ownerResolutions: {
+        type: 'array',
+        description: 'AI 提供的归属人映射(账单归属人名称 → 账本成员 id),与 preview_import 一致',
+        items: {
+          type: 'object',
+          properties: {
+            sourceOwnerName: { type: 'string' },
+            targetOwnerId: { type: 'string' },
+            useDefault: { type: 'boolean', description: 'true=该归属人名使用整批默认归属人' },
+          },
+          required: ['sourceOwnerName'],
+        },
+      },
     },
     required: ['attachmentId'],
   },
@@ -87,7 +101,7 @@ export const confirmImportTool: ToolDef = {
       ?? checkEnumList('categoryResolutions[].recordType', (args.categoryResolutions ?? []).map((r: any) => r.recordType), RECORD_TYPES)
     if (badEnum) throw new ToolError(badEnum.error ?? '参数非法', badEnum.retryable)
 
-    const { attachmentId, source: sourceArg, ownerId, accountResolutions, categoryResolutions } = args as {
+    const { attachmentId, source: sourceArg, ownerId, accountResolutions, categoryResolutions, ownerResolutions } = args as {
       attachmentId: string
       source?: (typeof IMPORT_AI_SOURCES)[number]
       ownerId?: string
@@ -96,6 +110,7 @@ export const confirmImportTool: ToolDef = {
       headerRow?: number
       accountResolutions?: { sourceAccountName: string; action: 'existing' | 'create'; targetAccountId?: string; targetAccountName?: string; accountType?: string }[]
       categoryResolutions?: { sourceCategory: string; targetCategoryCode: string; recordType?: string; payerContains?: string; descriptionContains?: string }[]
+      ownerResolutions?: { sourceOwnerName: string; targetOwnerId?: string; useDefault?: boolean }[]
     }
 
     // 通用 CSV/Excel 字段对应参数(与 preview_import 同一组,形状错误回报模型重填)
@@ -154,6 +169,7 @@ export const confirmImportTool: ToolDef = {
     const userOverrides = isExecutePhase ? consumeImportOverrides(attachmentId) : peekImportOverrides(attachmentId)
     const effectiveAccountResolutions = userOverrides?.accountResolutions ?? accountResolutions
     const effectiveCategoryResolutions = userOverrides?.categoryResolutions ?? categoryResolutions
+    const effectiveOwnerResolutions = userOverrides?.ownerResolutions ?? ownerResolutions
 
     // ---- 统一走 remapImportRows(与手动向导 /preview、/import/check 同一份实现) ----
     // 这里不再自己拼「账户匹配 / 分类映射 / 未决判定」:此前那套手写逻辑与手动向导口径漂移,
@@ -168,6 +184,7 @@ export const confirmImportTool: ToolDef = {
       categoryResolutions: effectiveCategoryResolutions,
       unrecognizedResolutions: userOverrides?.unrecognizedResolutions,
       transferResolutions: userOverrides?.transferResolutions,
+      ownerResolutions: effectiveOwnerResolutions,
       confirmSkipUnrecognized: true,
     })
 
@@ -187,6 +204,12 @@ export const confirmImportTool: ToolDef = {
     const newAccountMappings = remapped.toCreate.flatMap(c =>
       c.sourceAccountNames.map(sn => ({ sourceAccountName: sn, targetAccountName: c.name })),
     )
+    // 归属人映射规则:把显式指定的「账单归属人名 → 成员」随导入保存,下次自动复用
+    const newOwnerMappings = (effectiveOwnerResolutions ?? []).flatMap(or => {
+      const name = (or.sourceOwnerName || '').trim()
+      const targetOwnerId = (or.targetOwnerId || '').trim()
+      return name && !or.useDefault && targetOwnerId ? [{ sourceOwnerName: name, targetOwnerId }] : []
+    })
 
     // ---- 服务端唯一裁决(remapImportRows 下发,与手动向导 /preview 同口径) ----
     // 账户未解析 / 分类未映射 / 无可导入流水 → 不执行,原因回传用户与模型。
@@ -276,6 +299,8 @@ export const confirmImportTool: ToolDef = {
           payer: r.payer,
           remark: r.remark,
           tags: r.tags,
+          ownerName: r.ownerName ?? null,
+          ownerId: r.ownerId ?? null,
         })),
         stats: {
           totalRecords: normalRecords.length,
@@ -320,12 +345,15 @@ export const confirmImportTool: ToolDef = {
       payer: r.payer,
       remark: r.remark,
       tags: r.tags,
+      // 归属人列按行分配的归属人(remap 已解析成成员 id);空则执行期回退整批 effectiveOwnerId
+      ownerId: r.ownerId || undefined,
     }))
 
     const { accountsCreated, affectedAccounts } = await prisma.$transaction(async (tx) => {
       const { accountMap, accountsCreated } = await createAccountsInTx(tx, ctx.accountBookId, effectiveOwnerId, accountCreations)
       await saveCategoryMappingsInTx(tx, source, newMappings)
       await saveAccountMappingsInTx(tx, source, newAccountMappings)
+      await saveOwnerMappingsInTx(tx, source, newOwnerMappings)
       const resolver = new AccountResolver(tx, accountMap, ctx.accountBookId)
       const { affectedAccounts } = await batchCreateRecordsInTx(tx, ctx.accountBookId, effectiveOwnerId, records, idOrName => resolver.resolve(idOrName))
       return { accountMap, accountsCreated, affectedAccounts }

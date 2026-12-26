@@ -79,6 +79,7 @@ export async function runConfirmationTurn(opts: {
         categoryResolutions: (decData.categoryResolutions ?? existing.categoryResolutions) as any,
         unrecognizedResolutions: (decData.unrecognizedResolutions ?? existing.unrecognizedResolutions) as any,
         transferResolutions: (decData.transferResolutions ?? existing.transferResolutions) as any,
+        ownerResolutions: (decData.ownerResolutions ?? existing.ownerResolutions) as any,
         ownerId: (decData.ownerId ?? existing.ownerId) as any,
       })
     }
