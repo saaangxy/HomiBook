@@ -5065,6 +5065,11 @@ html:root :is(input, textarea)[data-embedded-input] {
 .chat-reasoning-content[data-expanded="true"] {
   grid-template-rows: 1fr;
 }
+/* 思考中标题行的最新内容预览：左侧渐隐，提示前面还有被裁切的内容 */
+.chat-reasoning-preview {
+  mask-image: linear-gradient(to right, transparent, #000 16px);
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 16px);
+}
 .chat-reasoning-shimmer {
   background-image: linear-gradient(
     90deg,

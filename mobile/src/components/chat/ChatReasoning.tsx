@@ -37,8 +37,8 @@ function ThinkingIcon({ color }: { color: string }) {
 
 /**
  * 模型思考内容块（移动端对齐 web ChatReasoning）：
- * 默认折叠为单行「图标 + 标题 + 耗时 + 省略预览」，点击后高度过渡展开全文；
- * 流式期间标题呼吸扫光，结束后显示耗时。
+ * 默认折叠为单行「图标 + 标题 + 耗时」，仅点击后高度过渡展开全文；
+ * 输出思考内容期间标题行实时展示最新内容（尾部对齐），输出结束后不再展示该行文本。
  */
 export function ChatReasoning({
   children,
@@ -109,10 +109,11 @@ export function ChatReasoning({
               <Text numberOfLines={1} style={{ fontSize: 12, color: mutedDim }}>{duration}</Text>
             </>
           ) : null}
-          {!expanded && preview && !isStreaming ? (
+          {!expanded && preview && isStreaming ? (
             <>
               <Text style={{ fontSize: 12, color: mutedDim }}>—</Text>
-              <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 12, color: mutedDim }}>
+              {/* ellipsizeMode="head"：超长时从头部省略，始终露出最新（末尾）内容 */}
+              <Text numberOfLines={1} ellipsizeMode="head" style={{ flexShrink: 1, fontSize: 12, color: mutedDim }}>
                 {preview}
               </Text>
             </>
