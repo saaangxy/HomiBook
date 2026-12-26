@@ -933,7 +933,7 @@ export function ChatWindow({
             ref={fileInputRef}
             type="file"
             className="hidden"
-            accept=".csv,.xls,.xlsx"
+            accept=".csv,.xls,.xlsx,.pdf"
             onChange={handleFileChange}
           />
           {/* 任意文件(不限制类型):一律作为普通附件发送,不做账单识别 */}

@@ -3,7 +3,7 @@ import { prisma } from '../../../app.js'
 import { checkEnumList, checkEnums, ToolError } from '../security.js'
 import { type ParsedRow } from '../../import/shared.js'
 import { IMPORT_FILE_MISSING, loadImportFile, parseImportFile } from '../../import/attachment-file.js'
-import { analyzeGenericTable, isExcelFile, validateMappingParams, type ImportTableMapping } from '../../import/parsers.js'
+import { analyzeGenericTable, isExcelFile, isPdfFile, validateMappingParams, type ImportTableMapping } from '../../import/parsers.js'
 import { CATEGORY_DICT_GROUPS, findUnknownCategoryCodes, formatDictOptions, validateCategoryResolutions } from '../../import/blocking.js'
 import { remapImportRows } from '../../import/remap.js'
 import { ACCOUNT_TYPES, IMPORT_AI_SOURCES, RECORD_TYPES } from '@homibook/core'
@@ -139,13 +139,15 @@ export const previewImportTool: ToolDef = {
     if (!file) throw new ToolError(IMPORT_FILE_MISSING, false)
 
     // 解析:传了 mapping 走通用表格;否则 source 缺省/猜错时回退到按文件内容识别(见 parseImportFile)
-    const parsed = parseImportFile(file, sourceArg, mapping)
+    const parsed = await parseImportFile(file, sourceArg, mapping)
     if (!parsed.ok) {
       // analyze 且未提供映射、内建来源也识别不出:返回通用表格结构(needsMapping),由助手产出字段对应后再调用
-      const looksTabular = isExcelFile(file.buffer, file.originalFilename) || /\.(csv|tsv|txt)$/i.test(file.originalFilename)
+      const looksTabular = isExcelFile(file.buffer, file.originalFilename)
+        || isPdfFile(file.buffer, file.originalFilename)
+        || /\.(csv|tsv|txt)$/i.test(file.originalFilename)
       if (isAnalyzeMode && !mapping && looksTabular) {
         try {
-          const analysis = analyzeGenericTable(file.buffer, file.originalFilename)
+          const analysis = await analyzeGenericTable(file.buffer, file.originalFilename)
           return {
             source: 'csv',
             mode: 'analyze',

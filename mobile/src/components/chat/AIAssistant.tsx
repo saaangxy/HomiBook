@@ -576,7 +576,7 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
       const asset = result.assets[0];
       const fileName = asset.name || '账单.csv';
       if (!isBillFile(fileName)) {
-        showToast('请选择 CSV / XLS / XLSX 格式的账单文件');
+        showToast('请选择 CSV / XLS / XLSX / PDF 格式的账单文件');
         return;
       }
       const up = await uploadImportFile(asset.uri, fileName);
@@ -1514,7 +1514,7 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 14, fontWeight: '600', color: colors.foreground }}>{IMPORT_SOURCE_LABELS[src]}账单</Text>
-                  <Text style={{ fontSize: 11, color: colors.mutedForeground, marginTop: 1 }}>{src === 'csv' ? '任意 CSV / Excel 表格，由助手自动识别字段对应' : '导入对应平台导出的账单明细'}</Text>
+                  <Text style={{ fontSize: 11, color: colors.mutedForeground, marginTop: 1 }}>{src === 'csv' ? '任意 CSV / Excel / 文字层 PDF 表格，由助手自动识别字段对应' : '导入对应平台导出的账单明细'}</Text>
                 </View>
                 <ChevronDown size={15} color={colors.mutedForeground} style={{ transform: [{ rotate: '-90deg' }] }} />
               </Pressable>

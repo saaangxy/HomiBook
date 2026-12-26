@@ -810,8 +810,147 @@ export interface ImportTableMapping {
   headerRow?: number
 }
 
-/** 读取表格为二维字符串数组:Excel 取第一个工作表,CSV 按编码检测解码后解析 */
-function readTableRows(buffer: Buffer, filename = ''): string[][] {
+/** PDF 单次导入页数上限(防止超大 PDF 长时间解析/撑爆上下文) */
+const MAX_PDF_PAGES = 50
+
+/** 文件是否为 PDF:扩展名 .pdf,或文件头为 %PDF-(拖入的文件可能没扩展名) */
+export function isPdfFile(buffer: Buffer, filename = ''): boolean {
+  if (/\.pdf$/i.test(filename)) return true
+  return buffer.length >= 5 && buffer.subarray(0, 5).toString('latin1') === '%PDF-'
+}
+
+interface PdfTextItem {
+  str: string
+  x: number
+  y: number
+  w: number
+  h: number
+  /** 纯空白项(用于还原同一单元格内词间空格,不参与列切分) */
+  space: boolean
+}
+
+/**
+ * 把一页 PDF 的文字项按坐标聚成二维表:
+ * ① 按 y 从大到小聚类成行(y 容差半行高内视为同一行);
+ * ② 行内按 x 排序,相邻「非空白」文字项水平间隙超过阈值即切分为新单元格
+ *    (PDF 常用大宽度空白项填充列间距,所以间隙按非空白项之间算,空白项只还原词间空格)。
+ */
+function pdfItemsToRows(items: PdfTextItem[]): string[][] {
+  const nonSpace = items.filter(i => !i.space)
+  if (nonSpace.length === 0) return []
+  const heights = nonSpace.map(i => i.h).sort((a, b) => a - b)
+  const medianH = heights[Math.floor(heights.length / 2)] || 10
+  const gapThreshold = Math.max(6, medianH * 0.8)
+
+  const sorted = [...items].sort((a, b) => b.y - a.y || a.x - b.x)
+  const buckets: { y: number; items: PdfTextItem[] }[] = []
+  for (const it of sorted) {
+    const tol = Math.max(2, it.h * 0.45 || medianH * 0.45)
+    const last = buckets[buckets.length - 1]
+    if (last && Math.abs(last.y - it.y) <= tol) last.items.push(it)
+    else buckets.push({ y: it.y, items: [it] })
+  }
+
+  const rows: string[][] = []
+  for (const bucket of buckets) {
+    bucket.items.sort((a, b) => a.x - b.x)
+    const cells: string[] = []
+    let cell = ''
+    let prevEnd: number | null = null
+    let pendingSpace = false
+    for (const it of bucket.items) {
+      if (it.space) { pendingSpace = true; continue }
+      if (prevEnd !== null) {
+        if (it.x - prevEnd > gapThreshold) {
+          if (cell.trim()) cells.push(cell.trim())
+          cell = ''
+        } else if (pendingSpace) {
+          cell += ' '
+        }
+      }
+      cell += it.str
+      prevEnd = it.x + it.w
+      pendingSpace = false
+    }
+    if (cell.trim()) cells.push(cell.trim())
+    if (cells.length > 0) rows.push(cells)
+  }
+  return rows
+}
+
+/**
+ * 抽取 PDF 文字层还原成二维表(仅支持电子版/文字层 PDF;扫描件无文字层会报错)。
+ * 按页顺序拼接所有页的行;跨页重复的表头行在 analyzeGenericTable / parseGenericTable 里过滤。
+ */
+async function readPdfRows(buffer: Buffer): Promise<string[][]> {
+  // 动态加载:仅 PDF 路径才引入 pdfjs-dist,避免 CSV/Excel 导入与单测为其付出加载成本
+  let pdfjs: any
+  try {
+    pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  } catch (e: any) {
+    throw new Error(`PDF解析组件加载失败: ${e?.message || e}`)
+  }
+  let doc: any
+  try {
+    doc = await pdfjs.getDocument({
+      data: new Uint8Array(buffer),
+      useSystemFonts: true,
+      isEvalSupported: false,
+      disableFontFace: true,
+      verbosity: 0,
+    }).promise
+  } catch (e: any) {
+    if (e?.name === 'PasswordException') throw new Error('PDF 已加密(需要密码)，暂不支持导入加密 PDF')
+    throw new Error(`PDF解析失败: ${e?.message || '文件损坏或格式不受支持'}`)
+  }
+  try {
+    if (doc.numPages > MAX_PDF_PAGES) {
+      throw new Error(`PDF 共 ${doc.numPages} 页，超过单次导入上限 ${MAX_PDF_PAGES} 页，请拆分后重试`)
+    }
+    const allRows: string[][] = []
+    let extractedText = false
+    for (let p = 1; p <= doc.numPages; p++) {
+      const page = await doc.getPage(p)
+      const tc = await page.getTextContent()
+      const items: PdfTextItem[] = []
+      for (const raw of tc.items as any[]) {
+        if (typeof raw?.str !== 'string') continue
+        const t: number[] = Array.isArray(raw.transform) ? raw.transform : [1, 0, 0, 1, 0, 0]
+        const h = Math.abs(t[3] ?? raw.height ?? 10) || 10
+        const space = raw.str.trim() === ''
+        items.push({
+          str: space ? ' ' : raw.str.replace(/\s+/g, ' ').trim(),
+          x: Number(t[4]) || 0,
+          y: Number(t[5]) || 0,
+          w: Number(raw.width) || 0,
+          h,
+          space,
+        })
+      }
+      if (items.some(i => !i.space)) extractedText = true
+      allRows.push(...pdfItemsToRows(items))
+    }
+    if (!extractedText) {
+      throw new Error('未从 PDF 中提取到文字内容(可能是扫描件/图片型 PDF)，暂不支持导入这类 PDF')
+    }
+    return allRows
+  } finally {
+    await Promise.resolve(doc.destroy?.()).catch(() => {})
+  }
+}
+
+/** 判断两行内容是否相同(用于过滤 PDF 跨页重复表头) */
+function sameRow(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if ((a[i] || '').trim() !== (b[i] || '').trim()) return false
+  }
+  return true
+}
+
+/** 读取表格为二维字符串数组:PDF 抽取文字层,Excel 取第一个工作表,CSV 按编码检测解码后解析 */
+async function readTableRows(buffer: Buffer, filename = ''): Promise<string[][]> {
+  if (isPdfFile(buffer, filename)) return readPdfRows(buffer)
   if (isExcelFile(buffer, filename)) return readExcelRows(buffer)
   const encoding = detectEncoding(buffer)
   const text = (encoding === 'utf8' ? buffer.toString('utf8') : iconv.decode(buffer, 'gbk')).replace(/^\uFEFF/, '')
@@ -824,12 +963,12 @@ function readTableRows(buffer: Buffer, filename = ''): string[][] {
 }
 
 /**
- * 通用表格分析(非支付宝/微信/京东的任意 CSV/Excel):返回表头、样例行、各列去重取值与建议映射。
+ * 通用表格分析(非支付宝/微信/京东的任意 CSV/Excel/文字层 PDF):返回表头、样例行、各列去重取值与建议映射。
  * 供 AI analyze 分支产出字段映射;手动向导的 /import/csv/analyze 路由复用同一份实现。
- * TODO(未来): 支持多工作表选择(sheetName),目前固定读取第一个工作表。
+ * TODO(未来): 支持多工作表选择(sheetName),目前固定读取第一个工作表;扫描件 PDF 暂不支持。
  */
-export function analyzeGenericTable(buffer: Buffer, filename = '', headerRowOverride?: number): GenericTableAnalysis {
-  const rows = readTableRows(buffer, filename)
+export async function analyzeGenericTable(buffer: Buffer, filename = '', headerRowOverride?: number): Promise<GenericTableAnalysis> {
+  const rows = await readTableRows(buffer, filename)
   if (rows.length === 0) throw new Error('文件无数据')
 
   let headerIndex: number
@@ -845,7 +984,8 @@ export function analyzeGenericTable(buffer: Buffer, filename = '', headerRowOver
   const cols = headerCells.map((name, idx) => ({ name, idx })).filter(c => c.name !== '')
   if (cols.length === 0) throw new Error('表头行为空，无法识别列名')
 
-  const dataRows = rows.slice(headerIndex + 1).filter(r => r.some(c => (c || '').trim() !== ''))
+  // 过滤空行与跨页重复的表头行(PDF 多页导出常在每页顶部重复表头)
+  const dataRows = rows.slice(headerIndex + 1).filter(r => r.some(c => (c || '').trim() !== '') && !sameRow(r, headerCells))
   if (dataRows.length === 0) throw new Error('文件无数据')
 
   const headers = cols.map(c => c.name)
@@ -927,13 +1067,13 @@ export type GenericTableParseResult =
   | { ok: false; error: string }
 
 /**
- * 按助手产出的字段映射解析通用 CSV/Excel。
+ * 按助手产出的字段映射解析通用 CSV/Excel/文字层 PDF。
  * 错误信息附真实表头(便于助手自纠后重试);类型列未映射到的值沿用 buildRowsFromMapping 的正则兜底,兜不住落 UNKNOWN。
  */
-export function parseGenericTable(buffer: Buffer, filename: string, mapping: ImportTableMapping): GenericTableParseResult {
+export async function parseGenericTable(buffer: Buffer, filename: string, mapping: ImportTableMapping): Promise<GenericTableParseResult> {
   let rows: string[][]
   try {
-    rows = readTableRows(buffer, filename)
+    rows = await readTableRows(buffer, filename)
   } catch (e: any) {
     return { ok: false, error: e?.message || '表格读取失败' }
   }
@@ -966,14 +1106,15 @@ export function parseGenericTable(buffer: Buffer, filename: string, mapping: Imp
     }
   }
 
-  const dataRows = rows.slice(headerIndex + 1)
-  if (!dataRows.some(cells => cells.some(c => (c || '').trim() !== ''))) {
+  const rawDataRows = rows.slice(headerIndex + 1)
+  if (!rawDataRows.some(cells => cells.some(c => (c || '').trim() !== '') && !sameRow(cells, headerCells))) {
     return { ok: false, error: `表头行(第 ${headerIndex + 1} 行)之后没有数据行，请检查 headerRow 是否指向了表头行` }
   }
 
-  const items: MappedSourceRow[] = dataRows.map((cells, i) => ({
+  const items: MappedSourceRow[] = rawDataRows.map((cells, i) => ({
     rowIndex: headerIndex + i + 2,
-    empty: !cells.some(c => (c || '').trim() !== ''),
+    // 空行与跨页重复的表头行都跳过
+    empty: !cells.some(c => (c || '').trim() !== '') || sameRow(cells, headerCells),
     getField: (field: string): string => {
       const col = mapping.columnMapping[field]
       if (!col) return ''
@@ -983,7 +1124,7 @@ export function parseGenericTable(buffer: Buffer, filename: string, mapping: Imp
     },
   }))
 
-  const tags = isExcelFile(buffer, filename) ? ['导入', 'Excel'] : ['导入', 'CSV']
+  const tags = isPdfFile(buffer, filename) ? ['导入', 'PDF'] : isExcelFile(buffer, filename) ? ['导入', 'Excel'] : ['导入', 'CSV']
   const result = buildRowsFromMapping(items, mapping.typeMapping, tags)
   if (result.rows.length === 0 && result.errors.length === 0) {
     return { ok: false, error: '没有解析到任何有效流水(金额为空或为 0 的行会被跳过)，请检查 amount 列是否映射正确' }

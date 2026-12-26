@@ -15,6 +15,7 @@ import {
   analyzeGenericTable,
   validateMappingParams,
   parseGenericTable,
+  isPdfFile,
 } from '../src/services/import/parsers.js';
 
 // ============ 通用工具 ============
@@ -814,7 +815,7 @@ describe('detectBillSource', () => {
 // ============ 通用表格(其他 CSV/Excel):表结构分析 + 助手字段映射 ============
 
 describe('analyzeGenericTable', () => {
-  it('CSV:定位表头行并返回列头/样本行/各列去重取值/自动建议映射', () => {
+  it('CSV:定位表头行并返回列头/样本行/各列去重取值/自动建议映射', async () => {
     const csv = [
       '某银行交易明细',
       '交易日期,交易金额,收支,对方户名,摘要',
@@ -825,7 +826,7 @@ describe('analyzeGenericTable', () => {
       '2024-01-09,6,支出,便利店,饮料',
       '2024-01-10,5,支出,便利店,水',
     ].join('\n');
-    const a = analyzeGenericTable(Buffer.from(csv, 'utf8'), 'bank.csv');
+    const a = await analyzeGenericTable(Buffer.from(csv, 'utf8'), 'bank.csv');
     expect(a.headerRow).toBe(2);
     expect(a.headers).toEqual(['交易日期', '交易金额', '收支', '对方户名', '摘要']);
     expect(a.totalRows).toBe(6);
@@ -839,7 +840,7 @@ describe('analyzeGenericTable', () => {
     expect(a.firstRows[0]).toEqual(['某银行交易明细']);
   });
 
-  it('Excel(仅第一个工作表):同样识别表头并支持 xls/xlsx', () => {
+  it('Excel(仅第一个工作表):同样识别表头并支持 xls/xlsx', async () => {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
       ['日期', '金额', '类型', '账户'],
@@ -847,25 +848,25 @@ describe('analyzeGenericTable', () => {
       ['2024-02-02', 30, '收入', '微信'],
     ]), 'Sheet1');
     const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
-    const a = analyzeGenericTable(buf, 'bill.xlsx');
+    const a = await analyzeGenericTable(buf, 'bill.xlsx');
     expect(a.headerRow).toBe(1);
     expect(a.headers).toEqual(['日期', '金额', '类型', '账户']);
     expect(a.totalRows).toBe(2);
   });
 
-  it('去重值超过 10 个时截断并标记 truncated', () => {
+  it('去重值超过 10 个时截断并标记 truncated', async () => {
     const rows = ['日期,金额,类型,备注'];
     for (let i = 1; i <= 12; i++) rows.push(`2024-03-${String(i).padStart(2, '0')},${i},支出,备注${i}`);
-    const a = analyzeGenericTable(Buffer.from(rows.join('\n'), 'utf8'), 'x.csv');
+    const a = await analyzeGenericTable(Buffer.from(rows.join('\n'), 'utf8'), 'x.csv');
     const remarkCol = a.columns.find(c => c.header === '备注')!;
     expect(remarkCol.distinctCount).toBe(12);
     expect(remarkCol.samples).toHaveLength(10);
     expect(remarkCol.truncated).toBe(true);
   });
 
-  it('空文件或无数据行抛出可读错误', () => {
-    expect(() => analyzeGenericTable(Buffer.alloc(0), 'empty.csv')).toThrow('文件无数据');
-    expect(() => analyzeGenericTable(Buffer.from('日期,金额,类型\n', 'utf8'), 'header-only.csv')).toThrow('文件无数据');
+  it('空文件或无数据行抛出可读错误', async () => {
+    await expect(analyzeGenericTable(Buffer.alloc(0), 'empty.csv')).rejects.toThrow('文件无数据');
+    await expect(analyzeGenericTable(Buffer.from('日期,金额,类型\n', 'utf8'), 'header-only.csv')).rejects.toThrow('文件无数据');
   });
 });
 
@@ -914,8 +915,8 @@ describe('parseGenericTable', () => {
     headerRow: 1,
   };
 
-  it('按映射解析:金额清洗、类型值映射、交易方/备注落位', () => {
-    const r = parseGenericTable(Buffer.from(csv, 'utf8'), 'bank.csv', mapping);
+  it('按映射解析:金额清洗、类型值映射、交易方/备注落位', async () => {
+    const r = await parseGenericTable(Buffer.from(csv, 'utf8'), 'bank.csv', mapping);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.rows).toHaveLength(3);
@@ -925,8 +926,8 @@ describe('parseGenericTable', () => {
     expect(r.rows[2].type).toBe('UNKNOWN');
   });
 
-  it('列名在表头行不存在时返回含真实表头的错误(供助手自纠)', () => {
-    const r = parseGenericTable(Buffer.from(csv, 'utf8'), 'bank.csv', {
+  it('列名在表头行不存在时返回含真实表头的错误(供助手自纠)', async () => {
+    const r = await parseGenericTable(Buffer.from(csv, 'utf8'), 'bank.csv', {
       ...mapping,
       columnMapping: { ...mapping.columnMapping, amount: '金额' },
     });
@@ -937,28 +938,28 @@ describe('parseGenericTable', () => {
     }
   });
 
-  it('headerRow 越界报错并提示总行数', () => {
-    const r = parseGenericTable(Buffer.from(csv, 'utf8'), 'bank.csv', { ...mapping, headerRow: 99 });
+  it('headerRow 越界报错并提示总行数', async () => {
+    const r = await parseGenericTable(Buffer.from(csv, 'utf8'), 'bank.csv', { ...mapping, headerRow: 99 });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toContain('超出文件总行数 4');
   });
 
-  it('headerRow 指向说明行 → 报列不存在并附该行真实内容;正确指定表头行可解析', () => {
+  it('headerRow 指向说明行 → 报列不存在并附该行真实内容;正确指定表头行可解析', async () => {
     const withPreamble = '说明行\n' + csv;
-    const wrong = parseGenericTable(Buffer.from(withPreamble, 'utf8'), 'bank.csv', { ...mapping, headerRow: 1 });
+    const wrong = await parseGenericTable(Buffer.from(withPreamble, 'utf8'), 'bank.csv', { ...mapping, headerRow: 1 });
     expect(wrong.ok).toBe(false);
     if (!wrong.ok) {
       expect(wrong.error).toContain('不存在的列');
       expect(wrong.error).toContain('说明行');
     }
-    const right = parseGenericTable(Buffer.from(withPreamble, 'utf8'), 'bank.csv', { ...mapping, headerRow: 2 });
+    const right = await parseGenericTable(Buffer.from(withPreamble, 'utf8'), 'bank.csv', { ...mapping, headerRow: 2 });
     expect(right.ok).toBe(true);
     if (right.ok) expect(right.rows).toHaveLength(3);
   });
 
-  it('表头行之后没有数据行时报错(headerRow 指错位置)', () => {
+  it('表头行之后没有数据行时报错(headerRow 指错位置)', async () => {
     const headerOnly = '交易日期,交易金额,收支';
-    const r = parseGenericTable(Buffer.from(headerOnly, 'utf8'), 'bank.csv', {
+    const r = await parseGenericTable(Buffer.from(headerOnly, 'utf8'), 'bank.csv', {
       columnMapping: { date: '交易日期', amount: '交易金额', type: '收支' },
       typeMapping: mapping.typeMapping,
       headerRow: 1,
@@ -967,19 +968,125 @@ describe('parseGenericTable', () => {
     if (!r.ok) expect(r.error).toContain('没有数据行');
   });
 
-  it('Excel 文件同样支持映射解析', () => {
+  it('Excel 文件同样支持映射解析', async () => {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
       ['交易日期', '交易金额', '收支'],
       ['2024-01-05', 20, '支出'],
     ]), 'Sheet1');
     const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
-    const r = parseGenericTable(buf, 'bill.xlsx', {
+    const r = await parseGenericTable(buf, 'bill.xlsx', {
       columnMapping: { date: '交易日期', amount: '交易金额', type: '收支' },
       typeMapping: { 支出: 'EXPENSE' },
       headerRow: 1,
     });
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.rows[0]).toMatchObject({ type: 'EXPENSE', amount: 20, tags: ['导入', 'Excel'] });
+  });
+});
+
+// ============ PDF 表格导入(文字层 PDF) ============
+
+describe('PDF 表格:文字层抽取 + 映射解析', () => {
+  /**
+   * 构造带文字层的极简 PDF(Helvetica,仅 ASCII):每个单元格用独立 BT/Td/Tj 定位,
+   * 用于验证「按坐标聚行、按列间隙切单元格」的抽取逻辑。
+   */
+  const makePdf = (pages: string[][][]): Buffer => {
+    const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+    const objects: string[] = [];
+    const fontObjNum = 3 + pages.length * 2;
+    objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+    const kids = pages.map((_, i) => `${3 + i * 2} 0 R`).join(' ');
+    objects[2] = `<< /Type /Pages /Kids [${kids}] /Count ${pages.length} >>`;
+    pages.forEach((rows, pi) => {
+      const pageNum = 3 + pi * 2;
+      const contentNum = pageNum + 1;
+      let content = '';
+      rows.forEach((cells, r) => {
+        const y = 760 - r * 20;
+        cells.forEach((cell, c) => {
+          const x = 40 + c * 110;
+          if (cell) content += `BT /F1 10 Tf ${x} ${y} Td (${esc(cell)}) Tj ET\n`;
+        });
+      });
+      objects[pageNum] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Resources << /Font << /F1 ${fontObjNum} 0 R >> >> /Contents ${contentNum} 0 R >>`;
+      objects[contentNum] = `<< /Length ${Buffer.byteLength(content)} >>\nstream\n${content}\nendstream`;
+    });
+    objects[fontObjNum] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
+    let pdf = '%PDF-1.4\n';
+    const offsets: number[] = [];
+    for (let i = 1; i < objects.length; i++) {
+      offsets[i] = Buffer.byteLength(pdf);
+      pdf += `${i} 0 obj\n${objects[i]}\nendobj\n`;
+    }
+    const xrefPos = Buffer.byteLength(pdf);
+    pdf += `xref\n0 ${objects.length}\n0000000000 65535 f \n`;
+    for (let i = 1; i < objects.length; i++) pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+    pdf += `trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`;
+    return Buffer.from(pdf, 'latin1');
+  };
+
+  const pdfMapping = {
+    columnMapping: { date: 'Date', amount: 'Amount', type: 'Type', remark: 'Remark' },
+    typeMapping: { EXPENSE: 'EXPENSE', INCOME: 'INCOME' },
+    headerRow: 1,
+  };
+
+  it('按扩展名或文件头识别 PDF', () => {
+    expect(isPdfFile(Buffer.alloc(0), 'bill.pdf')).toBe(true);
+    expect(isPdfFile(Buffer.from('%PDF-1.4\n...', 'latin1'), 'noext')).toBe(true);
+    expect(isPdfFile(Buffer.from('日期,金额,类型', 'utf8'), 'bill.csv')).toBe(false);
+  });
+
+  it('analyzeGenericTable:从 PDF 文字坐标还原表头/样例行/列取值', async () => {
+    const pdf = makePdf([[
+      ['Date', 'Amount', 'Type', 'Remark'],
+      ['2024-01-05', '99.00', 'EXPENSE', 'lunch'],
+      ['2024-01-06', '12.50', 'EXPENSE', 'metro'],
+    ]]);
+    const a = await analyzeGenericTable(pdf, 'bill.pdf');
+    expect(a.headerRow).toBe(1);
+    expect(a.headers).toEqual(['Date', 'Amount', 'Type', 'Remark']);
+    expect(a.totalRows).toBe(2);
+    expect(a.sampleRows[0]).toEqual({ Date: '2024-01-05', Amount: '99.00', Type: 'EXPENSE', Remark: 'lunch' });
+    expect(a.columns.find(c => c.header === 'Type')).toMatchObject({ distinctCount: 1, samples: ['EXPENSE'] });
+    expect(a.autoSuggestedMapping.columnMapping).toMatchObject({ date: 'Date', amount: 'Amount', type: 'Type' });
+  });
+
+  it('parseGenericTable:按映射解析 PDF 流水,tag 标记为 PDF', async () => {
+    const pdf = makePdf([[
+      ['Date', 'Amount', 'Type', 'Remark'],
+      ['2024-01-05', '99.00', 'EXPENSE', 'lunch'],
+      ['2024-01-06', '12.50', 'INCOME', 'refund'],
+    ]]);
+    const r = await parseGenericTable(pdf, 'bill.pdf', pdfMapping);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.rows).toHaveLength(2);
+    expect(r.rows[0]).toMatchObject({ type: 'EXPENSE', amount: 99, remark: 'lunch', tags: ['导入', 'PDF'] });
+    expect(r.rows[1]).toMatchObject({ type: 'INCOME', amount: 12.5 });
+    expect(r.errors).toHaveLength(0);
+  });
+
+  it('多页 PDF:跨页重复的表头行被过滤,不产生解析错误', async () => {
+    const header = ['Date', 'Amount', 'Type', 'Remark'];
+    const pdf = makePdf([
+      [header, ['2024-01-05', '99.00', 'EXPENSE', 'page1-a'], ['2024-01-06', '12.50', 'EXPENSE', 'page1-b']],
+      [header, ['2024-01-07', '30.00', 'INCOME', 'page2-a']],
+    ]);
+    const a = await analyzeGenericTable(pdf, 'bill.pdf');
+    expect(a.totalRows).toBe(3);
+    const r = await parseGenericTable(pdf, 'bill.pdf', pdfMapping);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.rows).toHaveLength(3);
+    expect(r.errors).toHaveLength(0);
+    expect(r.rows[2]).toMatchObject({ type: 'INCOME', amount: 30, remark: 'page2-a' });
+  });
+
+  it('无文字层(扫描件)PDF → 明确报错提示暂不支持', async () => {
+    const scanned = makePdf([[]]);
+    await expect(analyzeGenericTable(scanned, 'scan.pdf')).rejects.toThrow('未从 PDF 中提取到文字内容');
   });
 });

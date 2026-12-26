@@ -5,7 +5,7 @@ import type { SkillDef } from './types.js'
  * 附件清单里的一行账单表格(`文件名: xxx.csv`)。
  * 与 context-inject 的 buildAttachmentSection 格式成对维护 —— 它决定「用户拖进来的账单文件」也能进入本技能。
  */
-const BILL_ATTACHMENT_RE = /文件名:.*\.(csv|xlsx?)\s*$/im
+const BILL_ATTACHMENT_RE = /文件名:.*\.(csv|xlsx?|pdf)\s*$/im
 
 const PROMPT = `## 账单文件与导入流水数据
 
@@ -20,7 +20,8 @@ const PROMPT = `## 账单文件与导入流水数据
 1. 调用 preview_import({ attachmentId, mode: "analyze" }) 解析账单**附件**，获取未匹配数据
    - attachmentId 取自本轮**附件清单**里那个账单文件对应的「attachmentId: xxx」，不要填文件名，也不要臆造
    - **不要传 source**：服务端会按文件内容自动识别来源（支付宝/微信/京东）；只有自动识别失败时，才按用户说法显式指定
-   - 若返回 needsMapping=true（不是支付宝/微信/京东账单的通用 CSV/Excel 表格）→ 先按下方「通用表格字段对应」产出列映射，再回到本流程继续
+   - 若返回 needsMapping=true（不是支付宝/微信/京东账单的通用 CSV/Excel/PDF 表格）→ 先按下方「通用表格字段对应」产出列映射，再回到本流程继续
+   - 若 analyze 报错「未从 PDF 中提取到文字内容(可能是扫描件/图片型 PDF)」→ 这是扫描件/图片型 PDF，当前不支持，直接告知用户改用电子版 PDF（有文字层的导出件）或 CSV/Excel，不要反复重试
 2. 分析 analyze 返回的数据（字段用途见下），**必须**按下列顺序产出决议：
    - 账户：unmatchedAccounts=账户待定清单；accountUnmatchedRecords=这些账户涉及的原始行(最多 200 行,含转账转入账户待定的行,务必结合两者一起判断)。为每个未匹配账户生成一条 accountResolutions：已有候选(candidates) → action="existing" + targetAccountId；无候选 → action="create" + 推断的 targetAccountName + accountType；判断是同一账户但名称有差异时合并它
    - 分类：unmatchedCategories=未映射的源分类；categorySamples=每个源分类的 Top 5 样本(payer/remark/type/amount)，**必须基于样本判断,不得凭空命名**；existingRules/existingAccountRules=本来源已有规则，**能覆盖就不要新建**
@@ -42,8 +43,8 @@ const PROMPT = `## 账单文件与导入流水数据
    - 通用表格同样带上与 preview_import 完全一致的 columnMapping / typeMapping / headerRow
 5. 导入完成后用简短文字总结导入记录数和创建账户数
 
-### 通用表格字段对应（其他 CSV/Excel 账单）
-当 analyze 返回 needsMapping=true 时,说明这是非支付宝/微信/京东的任意表格,需要你根据返回的 headers(列头)、sampleRows(前 5 行样本)、columns(每列去重取值,最多 10 个)、autoSuggestedMapping(服务端预填建议,仅供参考)、firstRows(前 10 行原始行)产出字段映射:
+### 通用表格字段对应（其他 CSV/Excel/PDF 账单）
+当 analyze 返回 needsMapping=true 时,说明这是非支付宝/微信/京东的任意表格(CSV、Excel 或文字层 PDF),需要你根据返回的 headers(列头)、sampleRows(前 5 行样本)、columns(每列去重取值,最多 10 个)、autoSuggestedMapping(服务端预填建议,仅供参考)、firstRows(前 10 行原始行)产出字段映射:
 - columnMapping:表头列名 → 系统字段。date(日期)、amount(金额)、type(收支类型)必填,可选 account(账户/支付方式)、toAccount(转账目标账户)、payer(交易方/商户)、category(分类)、remark(备注);列名必须与 headers 里的原文完全一致
 - typeMapping:类型列每个取值 → INCOME / EXPENSE / TRANSFER。必须覆盖 columns 里该类型列出现的**全部**取值(如 支出/收入/退款/转账);漏掉的值会走兜底正则,仍识别不出会落「需处理」;取值为空/「/」这类无方向含义的行可不映射
 - headerRow:一般直接沿用返回的 headerRow;若从 sampleRows / firstRows 看表头识别不对,可改传正确的行号(从 1 开始)
@@ -63,7 +64,7 @@ const PROMPT = `## 账单文件与导入流水数据
 
 export const importTransactionsSkill: SkillDef = {
   name: 'import-transactions',
-  description: '账单文件(csv/Excel)的处理与导入流水数据',
+  description: '账单文件(CSV/Excel/文字层 PDF)的处理与导入流水数据',
   /**
    * 两种情况激活:
    * 1. 导入入口发出的那句请求(见 core buildImportMessage 的 IMPORT_MESSAGE_PREFIX)= 用户明确要求导入;

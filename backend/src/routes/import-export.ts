@@ -33,6 +33,7 @@ import {
   detectEncoding,
   detectBillSource,
   isExcelFile,
+  isPdfFile,
 } from '../services/import/parsers.js'
 
 // ======================== 路由 ========================
@@ -183,11 +184,12 @@ export async function importExportRoutes(app: FastifyInstance) {
       headerRow = hr
     }
 
-    // 「其他文件」来源:CSV 与 Excel 都支持;与 AI 通用表格分析共用 analyzeGenericTable
+    // 「其他文件」来源:CSV / Excel / 文字层 PDF 都支持;与 AI 通用表格分析共用 analyzeGenericTable
     const isExcel = isExcelFile(buffer, data.filename)
+    const isPdf = isPdfFile(buffer, data.filename)
     try {
-      const analysis = analyzeGenericTable(buffer, data.filename, headerRow)
-      const encoding = isExcel ? 'utf-8' : detectEncoding(buffer)
+      const analysis = await analyzeGenericTable(buffer, data.filename, headerRow)
+      const encoding = isExcel || isPdf ? 'utf-8' : detectEncoding(buffer)
       return { encoding, headers: analysis.headers, sampleRows: analysis.sampleRows, totalRows: analysis.totalRows }
     } catch (e: any) {
       const msg = e?.message || '解析失败'
@@ -362,7 +364,7 @@ export async function importExportRoutes(app: FastifyInstance) {
       if (!checked.ok) return reply.status(400).send({ message: checked.error })
       mapping = checked.mapping
     }
-    const fileParsed = parseImportFile(file, undefined, mapping)
+    const fileParsed = await parseImportFile(file, undefined, mapping)
     if (!fileParsed.ok) return reply.status(400).send({ message: fileParsed.error })
 
     const remapped = await remapImportRows({

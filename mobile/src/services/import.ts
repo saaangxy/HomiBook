@@ -140,17 +140,18 @@ export interface ImportConfirmPayload {
  * (text/plain、application/octet-stream、text/comma-separated-values…),只声明 `text/csv`
  * 会让 CSV 在文件管理器里直接不可见/不可选。改为放开选择 + 选完用这个白名单校验。
  */
-const BILL_FILE_EXTENSIONS = ['.csv', '.xls', '.xlsx'];
+const BILL_FILE_EXTENSIONS = ['.csv', '.xls', '.xlsx', '.pdf'];
 export function isBillFile(fileName: string): boolean {
   const lower = fileName.toLowerCase();
   return BILL_FILE_EXTENSIONS.some((ext) => lower.endsWith(ext));
 }
 
-/** 按来源推断上传文件的 MIME(wechat 为 xlsx,其余 csv) */
+/** 按来源推断上传文件的 MIME(wechat 为 xlsx,其他文件按扩展名,默认 csv) */
 export function guessImportMime(fileName: string): string {
   const lower = fileName.toLowerCase();
   if (lower.endsWith('.xlsx')) return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   if (lower.endsWith('.xls')) return 'application/vnd.ms-excel';
+  if (lower.endsWith('.pdf')) return 'application/pdf';
   return 'text/csv';
 }
 

@@ -32,7 +32,7 @@ export const IMPORT_FILE_MISSING =
 export const IMPORT_SOURCE_UNKNOWN =
   '无法识别该账单文件的来源。支持 支付宝(alipay) / 微信(wechat) / 京东(jd) 三种导出账单;'
   + '若确认是其中一种但自动识别失败,可在 source 参数里显式指定后重试。'
-  + '其他 CSV/Excel 表格会返回 needsMapping 的表结构分析,由助手生成 columnMapping/typeMapping 后通过 mapping 参数导入。'
+  + '其他 CSV/Excel/PDF(文字层) 表格会返回 needsMapping 的表结构分析,由助手生成 columnMapping/typeMapping 后通过 mapping 参数导入。'
 
 /**
  * 按 attachmentId 取出可解析的账单文件。
@@ -78,9 +78,9 @@ function parseWith(source: BillSource, buffer: Buffer): { rows: ParsedRow[]; err
  * 显式 source 优先,但解析不出记录时会回退到内容识别出的来源 —— 模型偶尔按文件名猜错来源
  * (例如把微信账单说成 jd),回退能直接救回来,不必让用户重来一遍。
  */
-export function parseImportFile(file: ImportFile, source?: unknown, mapping?: ImportTableMapping): ImportParseResult {
+export async function parseImportFile(file: ImportFile, source?: unknown, mapping?: ImportTableMapping): Promise<ImportParseResult> {
   if (mapping) {
-    const parsed = parseGenericTable(file.buffer, file.originalFilename, mapping)
+    const parsed = await parseGenericTable(file.buffer, file.originalFilename, mapping)
     if (!parsed.ok) return { ok: false, error: parsed.error, retryable: true }
     return { ok: true, source: 'csv', rows: parsed.rows, errors: parsed.errors }
   }

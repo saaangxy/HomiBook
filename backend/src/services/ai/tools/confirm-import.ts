@@ -144,7 +144,7 @@ export const confirmImportTool: ToolDef = {
     if (!file) throw new ToolError(IMPORT_FILE_MISSING, false)
 
     // 解析:与 preview_import 同一份逻辑(mapping 优先走通用表格;否则 source 缺省/猜错时按文件内容识别)
-    const parsed = parseImportFile(file, sourceArg, mapping)
+    const parsed = await parseImportFile(file, sourceArg, mapping)
     if (!parsed.ok) throw new ToolError(parsed.error, parsed.retryable ?? false)
     const source = parsed.source
     const parseResult = { rows: parsed.rows, errors: parsed.errors }

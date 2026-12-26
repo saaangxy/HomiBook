@@ -48,6 +48,7 @@
     "fastify": "^4.29.1",
     "iconv-lite": "^0.7.2",
     "node-cron": "^4.2.1",
+    "pdfjs-dist": "^5.7.284",
     "prisma": "^7.9.1",
     "puppeteer": "^25.4.0",
     "sherpa-onnx-node": "^2.0.4",
