@@ -159,6 +159,16 @@ export async function runConfirmationTurn(opts: {
         const args = entry.args || {}
         const userOverrides = peekImportOverrides(args.attachmentId as string)
         const mergedArgs: any = { ...args }
+        // 通用 CSV/Excel:模型若在 confirm_import 漏传字段映射,回填同消息 preview_import 的映射参数,
+        // 否则 confirm_import 重新解析账单会因「识别不出来源」失败
+        const siblingPreview = toolCalls.find((tc: any) =>
+          tc.toolName === 'preview_import' && tc.args?.attachmentId === args.attachmentId,
+        )
+        if (mergedArgs.columnMapping == null && siblingPreview?.args?.columnMapping != null) {
+          mergedArgs.columnMapping = siblingPreview.args.columnMapping
+          if (mergedArgs.typeMapping == null && siblingPreview.args.typeMapping != null) mergedArgs.typeMapping = siblingPreview.args.typeMapping
+          if (mergedArgs.headerRow == null && siblingPreview.args.headerRow != null) mergedArgs.headerRow = siblingPreview.args.headerRow
+        }
         if (userOverrides?.ownerId) mergedArgs.ownerId = userOverrides.ownerId
         toolResult = { success: true, data: await tool.execute(mergedArgs, ctx), retryable: false }
       } else {

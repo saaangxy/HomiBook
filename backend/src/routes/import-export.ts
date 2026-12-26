@@ -28,6 +28,8 @@ import {
   parseJdCSV,
   parseCsvWithMapping,
   analyzeGenericTable,
+  validateMappingParams,
+  type ImportTableMapping,
   detectEncoding,
   detectBillSource,
   isExcelFile,
@@ -331,6 +333,10 @@ export async function importExportRoutes(app: FastifyInstance) {
     accountResolutions: z.array(z.any()).optional(),
     categoryResolutions: z.array(z.any()).optional(),
     unrecognizedResolutions: z.array(z.any()).optional(),
+    // 通用 CSV/Excel 的字段映射(与 preview_import / confirm_import 同一组,否则重新解析账单时会识别不出来源)
+    columnMapping: z.record(z.string(), z.string()).optional(),
+    typeMapping: z.record(z.string(), z.string()).optional(),
+    headerRow: z.number().int().optional(),
   })
 
   app.post('/import/check', {
@@ -349,7 +355,14 @@ export async function importExportRoutes(app: FastifyInstance) {
 
     const file = await loadImportFile(body.attachmentId)
     if (!file) return reply.status(404).send({ message: '账单文件不存在或已过期' })
-    const fileParsed = parseImportFile(file, undefined)
+    // 通用表格:用与预览一致的字段映射重新解析
+    let mapping: ImportTableMapping | undefined
+    if (body.columnMapping != null || body.typeMapping != null || body.headerRow != null) {
+      const checked = validateMappingParams({ columnMapping: body.columnMapping, typeMapping: body.typeMapping, headerRow: body.headerRow })
+      if (!checked.ok) return reply.status(400).send({ message: checked.error })
+      mapping = checked.mapping
+    }
+    const fileParsed = parseImportFile(file, undefined, mapping)
     if (!fileParsed.ok) return reply.status(400).send({ message: fileParsed.error })
 
     const remapped = await remapImportRows({

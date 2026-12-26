@@ -228,6 +228,10 @@ export async function checkImport(data: {
   accountResolutions?: unknown[];
   categoryResolutions?: unknown[];
   unrecognizedResolutions?: unknown[];
+  /** 通用 CSV/Excel 字段映射(与 preview_import 一致,否则服务端重新解析账单识别不出来源) */
+  columnMapping?: Record<string, string>;
+  typeMapping?: Record<string, string>;
+  headerRow?: number;
 }): Promise<{ canProceed: boolean; blockReasons: string[]; finalCount: number; skippedUnrecognized: number }> {
   return http.post('/api/records/import/check', data);
 }

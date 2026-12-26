@@ -134,6 +134,10 @@ interface Props {
     attachmentId?: string
     accountResolutions?: AIAccountResolution[]
     categoryResolutions?: AICategoryResolution[]
+    /** 通用 CSV/Excel 字段映射(由助手在 preview_import 里传入) */
+    columnMapping?: Record<string, string>
+    typeMapping?: Record<string, string>
+    headerRow?: number
   }
 }
 
@@ -756,6 +760,10 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
                     accountResolutions: userAccountResolutions,
                     categoryResolutions: userCategoryResolutions,
                     unrecognizedResolutions: userUnrecognizedResolutions,
+                    // 通用 CSV/Excel:带上助手的字段映射,服务端重新解析账单需要它
+                    ...(aiArgs?.columnMapping ? { columnMapping: aiArgs.columnMapping } : {}),
+                    ...(aiArgs?.typeMapping ? { typeMapping: aiArgs.typeMapping } : {}),
+                    ...(aiArgs?.headerRow != null ? { headerRow: aiArgs.headerRow } : {}),
                   })
                   if (!check.canProceed) {
                     setConfirmError(check.blockReasons.join('；') || '服务端校验未通过')
