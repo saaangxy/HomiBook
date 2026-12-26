@@ -1,0 +1,70 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { mockCategoryMappingFindMany, mockDictionaryFindMany } = vi.hoisted(() => ({
+  mockCategoryMappingFindMany: vi.fn(),
+  mockDictionaryFindMany: vi.fn(),
+}))
+
+vi.mock('../src/app.js', () => ({
+  prisma: {
+    importCategoryMapping: { findMany: (...args: any[]) => mockCategoryMappingFindMany(...args) },
+    dictionary: { findMany: (...args: any[]) => mockDictionaryFindMany(...args) },
+  },
+}))
+
+import { applyCategoryMappings } from '../src/services/import/shared.js';
+import type { ParsedRow } from '../src/services/import/shared.js';
+
+const row = (over: Partial<ParsedRow>): ParsedRow => ({
+  date: '2026-09-01 10:00:00',
+  type: 'EXPENSE',
+  amount: 10,
+  accountName: '招行',
+  accountId: null,
+  toAccountName: null,
+  toAccountId: null,
+  categoryCode: null,
+  mappedCategoryCode: null,
+  payer: null,
+  remark: '',
+  tags: [],
+  rowIndex: 1,
+  ...over,
+});
+
+describe('applyCategoryMappings 同名跨组标记', () => {
+  beforeEach(() => {
+    mockCategoryMappingFindMany.mockResolvedValue([])
+    mockDictionaryFindMany.mockResolvedValue([
+      { code: '餐饮', label: '餐饮', group: 'transaction_category_expense' },
+      { code: '退款', label: '退款', group: 'transaction_category_income' },
+      { code: '转账', label: '转账', group: 'transaction_category_transfer' },
+    ])
+  })
+
+  it('源分类同名且属于当前类型分组 → 自动采用,不入未匹配且无跨组标记', async () => {
+    const rows = [row({ categoryCode: '餐饮', type: 'EXPENSE' })]
+    const res = await applyCategoryMappings('alipay', rows)
+    expect(rows[0].mappedCategoryCode).toBe('餐饮')
+    expect(res.unmatched).toEqual([])
+  })
+
+  it('源分类同名但属于其他类型分组 → 判未匹配并打 sameNameWrongGroup 标记', async () => {
+    const rows = [row({ categoryCode: '退款', type: 'EXPENSE' })]
+    const res = await applyCategoryMappings('alipay', rows)
+    expect(rows[0].mappedCategoryCode).toBeNull()
+    expect(res.unmatched).toHaveLength(1)
+    expect(res.unmatched[0]).toMatchObject({
+      sourceCategory: '退款',
+      types: ['EXPENSE'],
+      sameNameWrongGroup: true,
+    })
+  })
+
+  it('普通非字典分类未匹配时不带同名跨组标记', async () => {
+    const rows = [row({ categoryCode: '餐饮美食', type: 'EXPENSE' })]
+    const res = await applyCategoryMappings('alipay', rows)
+    expect(res.unmatched).toHaveLength(1)
+    expect(res.unmatched[0].sameNameWrongGroup).toBeUndefined()
+  })
+})

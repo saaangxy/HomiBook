@@ -60,6 +60,16 @@ describe('mergeUnmatchedCategoryView(预览卡未匹配分类展示清单)', () 
     expect(expenseRow).toMatchObject({ aiTargetCode: 'transfer', aiRecordType: 'EXPENSE' });
   });
 
+  it('同名跨组标记从服务端未匹配分类透传到展示清单', () => {
+    const list = mergeUnmatchedCategoryView({
+      dbUnmatched: [{ sourceCategory: '退款', suggestedCode: null, types: ['EXPENSE'], sameNameWrongGroup: true }],
+      categoryResolutions: [],
+      rows: [{ categoryCode: '退款', type: 'EXPENSE' }],
+    });
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ sourceCategory: '退款', sameNameWrongGroup: true });
+  });
+
   it('AI 无条件决议覆盖服务端未匹配分类时,目标分类作为预填建议且多类型不被 aiRecordType 收窄', () => {
     const list = mergeUnmatchedCategoryView({
       dbUnmatched: [{ sourceCategory: '退款', suggestedCode: null, types: ['EXPENSE', 'TRANSFER'] }],

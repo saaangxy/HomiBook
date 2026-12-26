@@ -116,6 +116,8 @@ export interface UnmatchedCategoryView {
   aiRecordType?: string
   payerContains?: string
   descriptionContains?: string
+  /** 同名跨组:源分类名是字典 code 但不属于当前记录类型的分组(不能直接采用同名 code) */
+  sameNameWrongGroup?: boolean
 }
 
 /**
@@ -129,7 +131,7 @@ export interface UnmatchedCategoryView {
  *  ③ 同一分类 AI 决议只覆盖部分类型时,已覆盖类型保留 AI 条目,未覆盖类型由 ① 的服务端条目展示。
  */
 export function mergeUnmatchedCategoryView(input: {
-  dbUnmatched: { sourceCategory: string; suggestedCode: string | null; types: string[] }[]
+  dbUnmatched: { sourceCategory: string; suggestedCode: string | null; types: string[]; sameNameWrongGroup?: boolean }[]
   categoryResolutions?: {
     sourceCategory: string
     targetCategoryCode: string
@@ -159,6 +161,7 @@ export function mergeUnmatchedCategoryView(input: {
       sourceCategory: uc.sourceCategory,
       suggestedCode: ai?.cr.targetCategoryCode ?? uc.suggestedCode,
       types: uc.types,
+      ...(uc.sameNameWrongGroup ? { sameNameWrongGroup: true } : {}),
       ...(ai ? {
         aiTargetCode: ai.cr.targetCategoryCode,
         // 多类型未匹配时不传 aiRecordType(否则前端只按一种类型生成条目,又会隐藏其他类型)
