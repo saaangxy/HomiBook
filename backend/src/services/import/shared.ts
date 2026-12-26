@@ -429,9 +429,11 @@ export async function applyCategoryMappings(
       // 目标分类不属于该记录的收支类型(如支出行映射到「转账」分类)时跳过这条规则,
       // 继续尝试后面的规则;全部规则都不合法才落到未映射
       if (!isCategoryCodeValidForType(m.targetCategoryCode, row.type)) continue
+      // 优先级与 core findBestCategoryResolution 同口径:记录类型 +1、交易方 +2、说明 +1;
+      // 带条件的规则必然高于无条件兜底,同时命中买卖双方条件的规则高于单条件规则
       let score = 0
       if (m.recordType === row.type) score += 1
-      if (m.payerContains) score += 1
+      if (m.payerContains) score += 2
       if (m.descriptionContains) score += 1
       if (score > bestScore) {
         bestScore = score

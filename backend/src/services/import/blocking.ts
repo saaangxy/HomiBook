@@ -174,11 +174,15 @@ export function mergeUnmatchedCategoryView(input: {
   for (const e of aiEntries) {
     const uc = dbUnmatched.find(u => u.sourceCategory === e.cr.sourceCategory)
     const uncovered = uc ? e.types.filter(t => !uc.types.includes(t)) : e.types
-    if (uncovered.length === 0) continue
+    const hasCondition = !!(e.cr.payerContains || '').trim() || !!(e.cr.descriptionContains || '').trim()
+    // 带条件的 AI 规则即使所在类型仍有未匹配行也必须回显:否则前端初始化时拿不到它,
+    // 确认覆盖数据只带上兜底规则/空条件,会把条件化规则全部抹掉
+    if (uncovered.length === 0 && !hasCondition) continue
+    const types = uncovered.length > 0 ? uncovered : e.types
     result.push({
       sourceCategory: e.cr.sourceCategory,
       suggestedCode: e.cr.targetCategoryCode,
-      types: uncovered,
+      types,
       aiTargetCode: e.cr.targetCategoryCode,
       aiRecordType: e.cr.recordType,
       payerContains: e.cr.payerContains || '',

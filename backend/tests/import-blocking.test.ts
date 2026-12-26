@@ -60,6 +60,29 @@ describe('mergeUnmatchedCategoryView(预览卡未匹配分类展示清单)', () 
     expect(expenseRow).toMatchObject({ aiTargetCode: 'transfer', aiRecordType: 'EXPENSE' });
   });
 
+  it('同类型仍有未匹配行时,带条件的 AI 规则也必须回显(否则确认覆盖数据会丢掉条件规则)', () => {
+    const list = mergeUnmatchedCategoryView({
+      dbUnmatched: [{ sourceCategory: '商户消费', suggestedCode: null, types: ['EXPENSE'] }],
+      categoryResolutions: [
+        { sourceCategory: '商户消费', targetCategoryCode: '交通养车', recordType: 'EXPENSE', descriptionContains: '充电|惠迪' },
+        { sourceCategory: '商户消费', targetCategoryCode: '购物', recordType: 'EXPENSE' },
+      ],
+      rows: [{ categoryCode: '商户消费', type: 'EXPENSE' }],
+    });
+    const conditional = list.find(x => x.payerContains === '' && x.descriptionContains === '充电|惠迪');
+    expect(conditional).toMatchObject({
+      sourceCategory: '商户消费',
+      suggestedCode: '交通养车',
+      aiTargetCode: '交通养车',
+      descriptionContains: '充电|惠迪',
+      types: ['EXPENSE'],
+    });
+    // 无条件 AI 规则已作为服务端未匹配条目的建议值吸收,不重复作为独立回显项
+    expect(list).toHaveLength(2);
+    expect(list.some(x => x.descriptionContains === '充电|惠迪')).toBe(true);
+    expect(list.some(x => x.suggestedCode === '购物' && !x.descriptionContains && !x.payerContains)).toBe(true);
+  });
+
   it('同名跨组标记从服务端未匹配分类透传到展示清单', () => {
     const list = mergeUnmatchedCategoryView({
       dbUnmatched: [{ sourceCategory: '退款', suggestedCode: null, types: ['EXPENSE'], sameNameWrongGroup: true }],

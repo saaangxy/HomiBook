@@ -124,6 +124,52 @@ describe('initCategoryResolutionEntries（AI 预览卡）', () => {
     ], { saveByDefault: false, dictItems });
     expect(entry.save).toBe(false);
   });
+
+  it('同一源分类+类型的多条条件化 AI 规则逐条保留（不合并、条件不丢）', () => {
+    const groceryDict = [
+      { code: '购物', group: 'transaction_category_expense' },
+      { code: '交通养车', group: 'transaction_category_expense' },
+      { code: '餐饮', group: 'transaction_category_expense' },
+    ];
+    const entries = initCategoryResolutionEntries([
+      { sourceCategory: '商户消费', types: ['EXPENSE'], aiRecordType: 'EXPENSE', suggestedCode: '交通养车', descriptionContains: '充电|惠迪' },
+      { sourceCategory: '商户消费', types: ['EXPENSE'], aiRecordType: 'EXPENSE', suggestedCode: '餐饮', descriptionContains: '饿了么|周黑鸭' },
+      { sourceCategory: '商户消费', types: ['EXPENSE'], aiRecordType: 'EXPENSE', suggestedCode: '购物' },
+    ], { saveByDefault: true, dictItems: groceryDict });
+    expect(entries).toHaveLength(3);
+    expect(entries[0]).toMatchObject({ sourceCategory: '商户消费', recordType: 'EXPENSE', targetCode: '交通养车', descriptionContains: '充电|惠迪' });
+    expect(entries[1]).toMatchObject({ sourceCategory: '商户消费', recordType: 'EXPENSE', targetCode: '餐饮', descriptionContains: '饿了么|周黑鸭' });
+    expect(entries[2]).toMatchObject({ sourceCategory: '商户消费', recordType: 'EXPENSE', targetCode: '购物', descriptionContains: '' });
+  });
+});
+
+describe('findBestCategoryResolution', () => {
+  const entry = (over: Partial<CategoryResolutionEntry> & { sourceCategory: string; recordType: string; targetCode: string }): CategoryResolutionEntry => ({
+    save: true,
+    payerContains: '',
+    descriptionContains: '',
+    ...over,
+  });
+
+  it('条件化规则优先于无条件兜底,正则 a|b 生效', () => {
+    const entries = [
+      entry({ sourceCategory: '商户消费', recordType: 'EXPENSE', targetCode: '购物' }),
+      entry({ sourceCategory: '商户消费', recordType: 'EXPENSE', targetCode: '交通养车', descriptionContains: '充电|惠迪' }),
+      entry({ sourceCategory: '商户消费', recordType: 'EXPENSE', targetCode: '餐饮', descriptionContains: '饿了么|周黑鸭' }),
+    ];
+    expect(findBestCategoryResolution(entries, { sourceCategory: '商户消费', recordType: 'EXPENSE', payer: '某充电公司', remark: '惠迪充电' })).toBe('交通养车');
+    expect(findBestCategoryResolution(entries, { sourceCategory: '商户消费', recordType: 'EXPENSE', payer: '某商户', remark: '饿了么外卖订单' })).toBe('餐饮');
+    expect(findBestCategoryResolution(entries, { sourceCategory: '商户消费', recordType: 'EXPENSE', payer: '未知商户', remark: '普通消费' })).toBe('购物');
+  });
+
+  it('同时命中交易方与说明的规则优先于只命中一项的规则', () => {
+    const entries = [
+      entry({ sourceCategory: '商户消费', recordType: 'EXPENSE', targetCode: '餐饮', payerContains: '美团' }),
+      entry({ sourceCategory: '商户消费', recordType: 'EXPENSE', targetCode: '其他支出', descriptionContains: '小象' }),
+      entry({ sourceCategory: '商户消费', recordType: 'EXPENSE', targetCode: '购物', payerContains: '美团', descriptionContains: '小象' }),
+    ];
+    expect(findBestCategoryResolution(entries, { sourceCategory: '商户消费', recordType: 'EXPENSE', payer: '美团', remark: '小象超市' })).toBe('购物');
+  });
 });
 
 describe('isCategoryCodeValidForType', () => {

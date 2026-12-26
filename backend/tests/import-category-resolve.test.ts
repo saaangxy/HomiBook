@@ -67,4 +67,25 @@ describe('applyCategoryMappings 同名跨组标记', () => {
     expect(res.unmatched).toHaveLength(1)
     expect(res.unmatched[0].sameNameWrongGroup).toBeUndefined()
   })
+
+  it('条件化规则优先于无条件兜底,支持 a|b 正则', async () => {
+    mockDictionaryFindMany.mockResolvedValue([
+      { code: '购物', label: '购物', group: 'transaction_category_expense' },
+      { code: '交通养车', label: '交通养车', group: 'transaction_category_expense' },
+      { code: '餐饮', label: '餐饮', group: 'transaction_category_expense' },
+    ])
+    // 故意把无条件兜底放前面:评分必须让命中条件的规则胜出
+    mockCategoryMappingFindMany.mockResolvedValue([
+      { sourceCategory: '商户消费', recordType: 'EXPENSE', payerContains: '', descriptionContains: '', targetCategoryCode: '购物' },
+      { sourceCategory: '商户消费', recordType: 'EXPENSE', payerContains: '', descriptionContains: '充电|惠迪', targetCategoryCode: '交通养车' },
+      { sourceCategory: '商户消费', recordType: 'EXPENSE', payerContains: '', descriptionContains: '饿了么|周黑鸭', targetCategoryCode: '餐饮' },
+    ])
+    const rows = [
+      row({ categoryCode: '商户消费', type: 'EXPENSE', remark: '惠迪充电' }),
+      row({ categoryCode: '商户消费', type: 'EXPENSE', remark: '饿了么外卖' }),
+      row({ categoryCode: '商户消费', type: 'EXPENSE', remark: '普通消费' }),
+    ]
+    await applyCategoryMappings('alipay', rows)
+    expect(rows.map(r => r.mappedCategoryCode)).toEqual(['交通养车', '餐饮', '购物'])
+  })
 })

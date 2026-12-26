@@ -162,20 +162,34 @@ export function initCategoryResolutionEntries(
     types: string[]
     suggestedCode?: string | null
     aiRecordType?: string
+    /** AI 决议的条件正则(有的条目才有):同一源分类+类型可能有多条条件化规则,必须逐条保留 */
+    payerContains?: string
+    descriptionContains?: string
   }[],
   opts: { saveByDefault: boolean; dictItems?: { code: string; group: string }[] },
 ): CategoryResolutionEntry[] {
-  const drafts = initCategoryResolutionDrafts(
-    unmatchedCategories.map((uc) => ({
-      sourceCategory: uc.sourceCategory,
-      types: uc.aiRecordType && uc.aiRecordType !== 'UNKNOWN'
-        ? [uc.aiRecordType]
-        : uc.types.filter((t) => t !== 'UNKNOWN'),
-      suggestedCode: uc.suggestedCode,
-    })),
-    opts,
-  );
-  return toCategoryResolutionEntries(drafts);
+  const entries: CategoryResolutionEntry[] = [];
+  for (const uc of unmatchedCategories) {
+    // AI 给了明确类型时以它为准,否则展开该分类出现过的全部类型;UNKNOWN 不建条目(交给「需手动处理」)
+    const types = uc.aiRecordType && uc.aiRecordType !== 'UNKNOWN'
+      ? [uc.aiRecordType]
+      : uc.types.filter((t) => t !== 'UNKNOWN');
+    const suggested = uc.suggestedCode || '';
+    for (const type of types) {
+      const targetCode = opts.dictItems && !isCategoryCodeValidForType(suggested, type, opts.dictItems)
+        ? ''
+        : suggested;
+      entries.push({
+        sourceCategory: uc.sourceCategory,
+        recordType: type,
+        targetCode,
+        save: opts.saveByDefault,
+        payerContains: uc.payerContains || '',
+        descriptionContains: uc.descriptionContains || '',
+      });
+    }
+  }
+  return entries;
 }
 
 /** 未识别行处置草稿初始化：全部置空，等用户填 */
@@ -330,11 +344,21 @@ export function toUnrecognizedResolutionPayload(
 
 // ── 派生 ──
 
+/** 条件正则匹配(与后端 `testMatch` 同口径:支持 `a|b` 这类正则,无效正则回退字面包含) */
+function matchCondition(pattern: string, text: string): boolean {
+  try {
+    return new RegExp(pattern).test(text);
+  } catch {
+    return text.includes(pattern);
+  }
+}
+
 /**
- * 按 payer / remark 包含关系给分类决议打分，取最高分。
+ * 按 payer / remark 命中关系给分类决议打分，取最高分。
  *
- * 权重：交易方命中 +2，说明命中 +1；带条件但没命中的条目直接跳过。
- * 无条件条目得 0 分，因此「有条件的更具体」始终优先于无条件条目。
+ * 权重：记录类型匹配 +1，交易方命中 +2，说明命中 +1；带条件但没命中的条目直接跳过。
+ * 无条件条目得分最低，因此「有条件的更具体」始终优先于无条件条目；
+ * 同时命中 payer 与 description 的规则优先于只命中一个条件的规则。
  * 与后端 `findBestMapping` 的口径一致（web/mobile 原先各抄了一份）。
  */
 export function findBestCategoryResolution(
@@ -345,14 +369,17 @@ export function findBestCategoryResolution(
   let bestScore = -1;
   for (const e of entries) {
     if (!e.targetCode) continue;
-    if (e.sourceCategory !== target.sourceCategory || e.recordType !== target.recordType) continue;
+    if (e.sourceCategory !== target.sourceCategory) continue;
+    // recordType 为空的规则不限类型;填了类型则必须与记录类型一致
+    if (e.recordType && e.recordType !== target.recordType) continue;
     let score = 0;
+    if (e.recordType === target.recordType) score += 1;
     if (e.payerContains) {
-      if (target.payer && target.payer.includes(e.payerContains)) score += 2;
+      if (target.payer && matchCondition(e.payerContains, target.payer)) score += 2;
       else continue;
     }
     if (e.descriptionContains) {
-      if (target.remark && target.remark.includes(e.descriptionContains)) score += 1;
+      if (target.remark && matchCondition(e.descriptionContains, target.remark)) score += 1;
       else continue;
     }
     if (score > bestScore) {
