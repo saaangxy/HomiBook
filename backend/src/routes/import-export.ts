@@ -335,7 +335,9 @@ export async function importExportRoutes(app: FastifyInstance) {
     accountResolutions: z.array(z.any()).optional(),
     categoryResolutions: z.array(z.any()).optional(),
     unrecognizedResolutions: z.array(z.any()).optional(),
-    // 通用 CSV/Excel 的字段映射(与 preview_import / confirm_import 同一组,否则重新解析账单时会识别不出来源)
+    // 缺转入账户的转账行的逐行指定(已有账户 id 或新建目标账户名+类型)
+    transferResolutions: z.array(z.any()).optional(),
+    // 通用 CSV/Excel/PDF 的字段映射(与 preview_import / confirm_import 同一组,否则重新解析账单时会识别不出来源)
     columnMapping: z.record(z.string(), z.string()).optional(),
     typeMapping: z.record(z.string(), z.string()).optional(),
     headerRow: z.number().int().optional(),
@@ -376,6 +378,7 @@ export async function importExportRoutes(app: FastifyInstance) {
       accountResolutions: body.accountResolutions,
       categoryResolutions: body.categoryResolutions,
       unrecognizedResolutions: body.unrecognizedResolutions,
+      transferResolutions: body.transferResolutions,
     })
 
     return {

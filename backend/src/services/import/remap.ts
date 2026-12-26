@@ -35,6 +35,54 @@ export interface RemapCategoryResolutionInput {
   descriptionContains?: string
 }
 
+/** 「缺转入账户的转账」决议:按行指定已有账户 id,或新建目标账户(名称 + 类型) */
+export interface TransferResolutionInput {
+  rowIndex: number
+  /** 已有账户 id */
+  toAccountId?: string
+  /** 新建转入账户的名称(不存在时随导入一起创建) */
+  toAccountName?: string
+  /** 新建转入账户的类型,缺省 OTHER */
+  toAccountType?: string
+}
+
+export interface ExtraAccountCreation {
+  name: string
+  type: string
+}
+
+/**
+ * 把「缺转入账户转账」的决议应用到最终流水(纯函数,便于单测):
+ * - toAccountId → 指定已有账户;
+ * - toAccountName(+ toAccountType) → 以目标名引用,并登记 extraCreations 待建账。
+ */
+export function applyTransferResolutions(
+  rows: ParsedRow[],
+  resolutions: TransferResolutionInput[] | undefined,
+  extraCreations: ExtraAccountCreation[],
+): void {
+  if (!resolutions?.length) return
+  const byRow = new Map<number, TransferResolutionInput>()
+  for (const r of resolutions) byRow.set(r.rowIndex, r)
+  for (const row of rows) {
+    if (row.type !== 'TRANSFER') continue
+    const res = byRow.get(row.rowIndex)
+    if (!res) continue
+    const existingId = (res.toAccountId || '').trim()
+    const newName = (res.toAccountName || '').trim()
+    if (existingId) {
+      row.toAccountId = existingId
+    } else if (newName) {
+      // 以目标名引用:执行期 createAccountsInTx 建好后由 AccountResolver 按名解析
+      row.toAccountId = newName
+      row.toAccountName = newName
+      if (!extraCreations.some(c => c.name === newName)) {
+        extraCreations.push({ name: newName, type: res.toAccountType || 'OTHER' })
+      }
+    }
+  }
+}
+
 export interface RemapOptions {
   source: string
   rows: ParsedRow[]
@@ -44,6 +92,8 @@ export interface RemapOptions {
   accountResolutions?: RemapAccountResolutionInput[]
   categoryResolutions?: RemapCategoryResolutionInput[]
   unrecognizedResolutions?: UnrecognizedResolutionInput[]
+  /** 「需处理」里对缺转入账户转账的逐行指定(已有账户 id 或新建目标账户) */
+  transferResolutions?: TransferResolutionInput[]
   /** 用户已显式同意跳过未处置的未识别行(与 /import 的 confirmSkipUnrecognized 同义) */
   confirmSkipUnrecognized?: boolean
 }
@@ -57,6 +107,7 @@ export async function remapImportRows(opts: RemapOptions) {
     accountResolutions,
     categoryResolutions,
     unrecognizedResolutions,
+    transferResolutions,
     confirmSkipUnrecognized,
   } = opts
 
@@ -92,6 +143,18 @@ export async function remapImportRows(opts: RemapOptions) {
   // finalRows = 实际会写入的流水(UNKNOWN 已处置的也在内)
   const finalRows = resolved.filter(r => r.type !== 'UNKNOWN')
 
+  // 「需处理」里对缺转入账户转账的逐行指定:已有账户 id 或新建目标账户名
+  const rawExtraCreations: ExtraAccountCreation[] = []
+  applyTransferResolutions(finalRows, transferResolutions, rawExtraCreations)
+  const toCreateNames = new Set(toCreate.map(c => c.name))
+  // 已由上方账户映射新建的同名账户不重复登记(执行期 createAccountsInTx 也会按名称查重)
+  const extraCreations = rawExtraCreations.filter(c => !toCreateNames.has(c.name))
+  const willCreateForTransfer = new Set([
+    ...willCreateNames,
+    ...toCreateNames,
+    ...extraCreations.map(c => c.name),
+  ])
+
   // 阻断项只针对「仍未处置」的未识别行:已处置的行不该再报(D 项口径与 skipped.unrecognized 一致)
   const unresolvedSet = new Set(unresolvedRowIndexes)
   const blocking = collectPreviewBlocking({
@@ -118,7 +181,7 @@ export async function remapImportRows(opts: RemapOptions) {
 
   // 转账必须有转入账户:否则这笔钱在目标账户上永远不出现(只在源账户扣款),
   // 余额会对不上。转账的 accountId 已确认恒等于 fromAccountId,不能拿它兜底。
-  const transfersMissingTo = filterTransfersMissingTo(finalRows, { willCreateNames })
+  const transfersMissingTo = filterTransfersMissingTo(finalRows, { willCreateNames: willCreateForTransfer })
   if (transfersMissingTo.length > 0) {
     blockReasons.push(`有 ${transfersMissingTo.length} 条转账缺少转入账户，请先指定`)
   }
@@ -148,6 +211,10 @@ export async function remapImportRows(opts: RemapOptions) {
     unmatchedAccounts,
     /** 将新建的账户(按目标名合并同组源账户名) */
     toCreate,
+    /** 仅在「需处理」里新建的转入目标账户(不成对写账户映射规则) */
+    extraCreations,
+    /** 仍缺转入账户的转账行(供预览卡「需处理」逐行指定/新建转入账户) */
+    missingToTransfers: transfersMissingTo,
     unmatchedCategories,
     allDictItems,
     /** 源账户名 → 目标账户名(名称包含匹配 + 规则命中 + 本次将新建的账户) */
@@ -161,6 +228,8 @@ export async function remapImportRows(opts: RemapOptions) {
       categories: unmatchedCategories.map(uc => uc.sourceCategory),
       /** 未处置(含转账缺转入)的未识别行号 */
       unrecognized: unresolvedRowIndexes,
+      /** 仍缺转入账户的转账行号 */
+      transfers: transfersMissingTo.map(r => r.rowIndex),
     },
     blocking,
     counts,

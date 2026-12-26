@@ -77,6 +77,8 @@ export interface ImportPreviewData {
   confirmed?: boolean
   records?: ParsedRow[]
   unrecognizedRecords?: ParsedRow[]
+  /** 缺转入账户的转账行(通用表格/缺目标账户列时出现):由「需处理」逐行指定或新建转入账户 */
+  missingToTransfers?: ParsedRow[]
   unmatchedAccounts?: UnmatchedAccount[]
   unmatchedCategories?: UnmatchedCategory[]
   allDictItems?: DictEntry[]
@@ -141,10 +143,18 @@ interface Props {
   }
 }
 
+/** 缺转入账户转账的目标账户草稿 */
+type TransferTargetState =
+  | { kind: 'existing'; accountId: string }
+  | { kind: 'pendingNew'; name: string; type: string }
+  | { kind: 'customNew'; name: string; type: string }
+
 export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiArgs }: Props) {
   const stats = data.stats
   const records = data.records || []
   const unrecognizedRecords = data.unrecognizedRecords || []
+  /** 缺转入账户的转账行(逐行/批量指定已有账户或新建转入账户) */
+  const missingToTransfers = data.missingToTransfers || []
   const accounts = data.accounts || []
   const multiOwnerAccounts = isMultiOwnerAccounts(accounts)
   const allDictItems = data.allDictItems || []
@@ -194,6 +204,12 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
   // 未识别行「同意跳过」需用户显式勾选(门禁见 core canProceedImport)
   const [agreeSkipUnrecognized, setAgreeSkipUnrecognized] = useState(false)
 
+  // 缺转入账户的转账行:逐行指定/新建转入目标账户
+  const [transferResolutions, setTransferResolutions] = useState<Record<number, TransferTargetState>>({})
+  const [batchTransferValue, setBatchTransferValue] = useState('__none__')
+  const [batchNewName, setBatchNewName] = useState('')
+  const [batchNewType, setBatchNewType] = useState('OTHER')
+
   // 分类弹出框
   const [comboOpen, setComboOpen] = useState<string | null>(null)
   const [categorySearch, setCategorySearch] = useState('')
@@ -214,6 +230,54 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
     ...accounts.map(a => ({ value: a.id, label: a.name })),
     ...pendingAccountNames.map(name => ({ value: name, label: `新建：${name}` })),
   ]
+
+  // ---- 缺转入账户的转账:已新建目标账户的类型、选择值编解码与批量应用 ----
+  const pendingNewAccountTypes: Record<string, string> = {}
+  for (const res of Object.values(accountResolutions)) {
+    if (res.action === 'create' && res.name && !(res.name in pendingNewAccountTypes)) pendingNewAccountTypes[res.name] = res.type
+  }
+  const transferSelectValue = (t?: TransferTargetState) =>
+    !t ? '__none__' : t.kind === 'existing' ? `id:${t.accountId}` : t.kind === 'pendingNew' ? `pending:${t.name}` : '__new__'
+  const targetFromSelectValue = (value: string): TransferTargetState | null => {
+    if (value.startsWith('id:')) return { kind: 'existing', accountId: value.slice(3) }
+    if (value.startsWith('pending:')) {
+      const name = value.slice(8)
+      return { kind: 'pendingNew', name, type: pendingNewAccountTypes[name] || 'OTHER' }
+    }
+    if (value === '__new__') return { kind: 'customNew', name: '', type: 'OTHER' }
+    return null
+  }
+  const updateTransferTarget = (rowIndex: number, value: string) => {
+    const target = targetFromSelectValue(value)
+    setTransferResolutions(prev => {
+      const next = { ...prev }
+      if (target) next[rowIndex] = target
+      else delete next[rowIndex]
+      return next
+    })
+  }
+  const applyTransferTargetToAll = (target: TransferTargetState) => {
+    setTransferResolutions(prev => {
+      const next = { ...prev }
+      for (const r of missingToTransfers) next[r.rowIndex] = target
+      return next
+    })
+  }
+  const handleBatchTransferSelect = (value: string) => {
+    setBatchTransferValue(value)
+    if (value === '__new__' || value === '__none__') return
+    const target = targetFromSelectValue(value)
+    if (target) applyTransferTargetToAll(target)
+  }
+  const isTransferTargetResolved = (t?: TransferTargetState) =>
+    !!t && (t.kind === 'existing' ? !!t.accountId : !!t.name.trim())
+  const buildTransferResolutions = () => Object.entries(transferResolutions).flatMap(([rowIndex, t]) => {
+    const idx = Number(rowIndex)
+    if (t.kind === 'existing') return t.accountId ? [{ rowIndex: idx, toAccountId: t.accountId }] : []
+    const name = t.name.trim()
+    return name ? [{ rowIndex: idx, toAccountName: name, toAccountType: t.type || 'OTHER' }] : []
+  })
+
   // 未识别行的有效决议:未手选账户的行按「本行源账户在上方账户映射中的结果」带入默认账户
   const effectiveUnrecognizedResolutions = applyUnrecognizedAccountDefaults(
     unrecognizedResolutions, unrecognizedRecords, accountResolutions,
@@ -274,7 +338,7 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
     { key: 'records' as const, label: `记录 (${records.length})` },
     { key: 'unmatchedAccounts' as const, label: `未匹配账户 (${(data.unmatchedAccounts || []).length})` },
     { key: 'unmatchedCategories' as const, label: `未匹配分类 (${categoryResolutions.length})` },
-    { key: 'unrecognized' as const, label: `需处理 (${unrecognizedRecords.length})` },
+    { key: 'unrecognized' as const, label: `需处理 (${unrecognizedRecords.length + missingToTransfers.length})` },
   ]
 
   // ---- 分类弹出框过滤 ----
@@ -613,9 +677,121 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
         </div>
       )}
 
-      {/* 未识别记录 */}
+      {/* 未识别记录 / 缺转入账户的转账 */}
       {tab === 'unrecognized' && (
         <div className="space-y-1.5 max-h-64 overflow-y-auto">
+          {missingToTransfers.length > 0 && (
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+                <span className="font-medium text-orange-500">转账缺少转入账户 ({missingToTransfers.length})</span>
+                <span className="text-muted-foreground">逐行指定，或批量设置：</span>
+                <Select value={batchTransferValue} onValueChange={handleBatchTransferSelect}>
+                  <SelectTrigger className="h-7 text-[10px] w-40">
+                    <SelectValue placeholder="批量设置转入账户" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="__none__" className="text-xs">-</SelectItem>
+                    {accounts.map(a => (
+                      <SelectItem key={a.id} value={`id:${a.id}`} className="text-xs">{accountLabel(a, multiOwnerAccounts)}</SelectItem>
+                    ))}
+                    {pendingAccountNames.map(name => (
+                      <SelectItem key={`pending:${name}`} value={`pending:${name}`} className="text-xs">新建：{name}</SelectItem>
+                    ))}
+                    <SelectItem value="__new__" className="text-xs">＋ 新建账户…</SelectItem>
+                  </SelectContent>
+                </Select>
+                {batchTransferValue === '__new__' && (
+                  <>
+                    <Input
+                      aria-label="批量新建转入账户名称"
+                      className="h-7 text-[10px] w-28"
+                      placeholder="新账户名称"
+                      value={batchNewName}
+                      onChange={(e) => setBatchNewName(e.target.value)}
+                    />
+                    <Select value={batchNewType} onValueChange={setBatchNewType}>
+                      <SelectTrigger className="h-7 text-[10px] w-24">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(Object.entries(ACCOUNT_TYPE_LABELS) as [AccountType, string][]).map(([k, v]) => (
+                          <SelectItem key={k} value={k} className="text-xs">{v}</SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-7 text-[10px]"
+                      disabled={!batchNewName.trim()}
+                      onClick={() => {
+                        const name = batchNewName.trim()
+                        if (name) applyTransferTargetToAll({ kind: 'customNew', name, type: batchNewType })
+                      }}
+                    >
+                      应用到全部
+                    </Button>
+                  </>
+                )}
+              </div>
+              {missingToTransfers.map(r => {
+                const t = transferResolutions[r.rowIndex]
+                const resolved = isTransferTargetResolved(t)
+                return (
+                  <div key={r.rowIndex} className={cn(
+                    'flex flex-wrap items-center gap-1.5 p-1.5 rounded border text-[10px]',
+                    resolved ? 'border-[#22c55e]/30 bg-[#22c55e]/5' : 'border-orange-400/40 bg-orange-500/10',
+                  )}>
+                    <span className="min-w-[70px]">{formatLocalMinute(r.date)}</span>
+                    <span className="min-w-[60px] text-right font-mono">{r.amount.toFixed(2)}</span>
+                    <span className="min-w-[60px] truncate">{r.accountName}</span>
+                    <span className="min-w-[50px] truncate text-muted-foreground">{r.payer || '-'}</span>
+                    <span className="min-w-[60px] truncate text-muted-foreground">{r.remark || '-'}</span>
+                    <Select value={transferSelectValue(t)} onValueChange={(v) => updateTransferTarget(r.rowIndex, v)}>
+                      <SelectTrigger className="h-7 text-[10px] w-36">
+                        <SelectValue placeholder="转入账户" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__none__" className="text-xs">-</SelectItem>
+                        {accounts.map(a => (
+                          <SelectItem key={a.id} value={`id:${a.id}`} className="text-xs">{accountLabel(a, multiOwnerAccounts)}</SelectItem>
+                        ))}
+                        {pendingAccountNames.map(name => (
+                          <SelectItem key={`pending:${name}`} value={`pending:${name}`} className="text-xs">新建：{name}</SelectItem>
+                        ))}
+                        <SelectItem value="__new__" className="text-xs">＋ 新建账户…</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    {t?.kind === 'customNew' && (
+                      <>
+                        <Input
+                          aria-label="新转入账户名称"
+                          className="h-7 text-[10px] w-24"
+                          placeholder="新账户名称"
+                          value={t.name}
+                          onChange={(e) => setTransferResolutions(prev => ({ ...prev, [r.rowIndex]: { ...t, name: e.target.value } }))}
+                        />
+                        <Select
+                          value={t.type}
+                          onValueChange={(v) => setTransferResolutions(prev => ({ ...prev, [r.rowIndex]: { ...t, type: v } }))}
+                        >
+                          <SelectTrigger className="h-7 text-[10px] w-24">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {(Object.entries(ACCOUNT_TYPE_LABELS) as [AccountType, string][]).map(([k, v]) => (
+                              <SelectItem key={k} value={k} className="text-xs">{v}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </>
+                    )}
+                    {resolved ? <CheckCircle2 size={12} className="text-[#22c55e] shrink-0" /> : <span className="text-[10px] text-orange-500 shrink-0">未设置</span>}
+                  </div>
+                )
+              })}
+            </div>
+          )}
           {progress.willSkip > 0 && (
             <label className="flex items-center gap-1.5 text-[10px] cursor-pointer">
               <input
@@ -752,6 +928,11 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
                   const userUnrecognizedResolutions = toUnrecognizedResolutionPayload(effectiveUnrecognizedResolutions, { onlyComplete: true })
                   if (userUnrecognizedResolutions.length > 0) overrides.unrecognizedResolutions = userUnrecognizedResolutions
 
+                  // 缺转入账户的转账：逐行指定的已有账户/新建目标账户
+                  const userTransferResolutions = buildTransferResolutions()
+                  if (userTransferResolutions.length > 0) overrides.transferResolutions = userTransferResolutions
+                  const unresolvedTransfers = missingToTransfers.filter(r => !isTransferTargetResolved(transferResolutions[r.rowIndex])).length
+
                   // 服务端裁决(与手动向导「下一步」同一道校验):未通过就停在卡片上,不执行导入
                   const check = await importExportApi.checkImport({
                     accountBookId,
@@ -760,15 +941,16 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
                     accountResolutions: userAccountResolutions,
                     categoryResolutions: userCategoryResolutions,
                     unrecognizedResolutions: userUnrecognizedResolutions,
-                    // 通用 CSV/Excel:带上助手的字段映射,服务端重新解析账单需要它
+                    transferResolutions: userTransferResolutions,
+                    // 通用 CSV/Excel/PDF:带上助手的字段映射,服务端重新解析账单需要它
                     ...(aiArgs?.columnMapping ? { columnMapping: aiArgs.columnMapping } : {}),
                     ...(aiArgs?.typeMapping ? { typeMapping: aiArgs.typeMapping } : {}),
                     ...(aiArgs?.headerRow != null ? { headerRow: aiArgs.headerRow } : {}),
                   })
                   if (!check.canProceed) {
                     setConfirmError(check.blockReasons.join('；') || '服务端校验未通过')
-                    // 未识别行未处理时,把用户带到能勾选/处置的 tab
-                    if (check.skippedUnrecognized > 0 && !agreeSkipUnrecognized) setTab('unrecognized')
+                    // 未识别行/缺转入账户的转账未处理时,把用户带到能处置的 tab
+                    if (unresolvedTransfers > 0 || (check.skippedUnrecognized > 0 && !agreeSkipUnrecognized)) setTab('unrecognized')
                     return
                   }
 

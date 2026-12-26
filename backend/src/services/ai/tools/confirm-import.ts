@@ -167,18 +167,22 @@ export const confirmImportTool: ToolDef = {
       accountResolutions: effectiveAccountResolutions,
       categoryResolutions: effectiveCategoryResolutions,
       unrecognizedResolutions: userOverrides?.unrecognizedResolutions,
+      transferResolutions: userOverrides?.transferResolutions,
       confirmSkipUnrecognized: true,
     })
 
     // 实际会写入的流水(UNKNOWN 已处置的也在内)
     const finalRows = remapped.finalRows
 
-    // 将新建的账户(remap 已按目标名合并同组源账户名)
-    const accountCreations = remapped.toCreate.map(c => ({
-      csvName: c.sourceAccountNames.join(', '),
-      name: c.name,
-      type: c.type,
-    }))
+    // 将新建的账户(remap 已按目标名合并同组源账户名) + 「需处理」里新建的转入目标账户
+    const accountCreations = [
+      ...remapped.toCreate.map(c => ({
+        csvName: c.sourceAccountNames.join(', '),
+        name: c.name,
+        type: c.type,
+      })),
+      ...remapped.extraCreations.map(c => ({ csvName: '', name: c.name, type: c.type })),
+    ]
 
     const newAccountMappings = remapped.toCreate.flatMap(c =>
       c.sourceAccountNames.map(sn => ({ sourceAccountName: sn, targetAccountName: c.name })),
@@ -308,7 +312,10 @@ export const confirmImportTool: ToolDef = {
       type: r.type as 'INCOME' | 'EXPENSE' | 'TRANSFER',
       amount: r.amount,
       accountId: r.accountId || accountNameMap[r.accountName] || r.accountName,
-      toAccountId: r.toAccountId || undefined,
+      // 转入账户:已有 id 直接用;新建/映射的账户按目标名引用执行期解析(与 accountId 同口径)
+      toAccountId: r.type === 'TRANSFER'
+        ? (r.toAccountId || (r.toAccountName ? (accountNameMap[r.toAccountName] || r.toAccountName) : undefined))
+        : undefined,
       categoryCode: r.mappedCategoryCode || r.categoryCode,
       payer: r.payer,
       remark: r.remark,

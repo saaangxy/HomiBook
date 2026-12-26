@@ -108,6 +108,84 @@ export function findUnknownCategoryCodes(
   return unknown
 }
 
+export interface UnmatchedCategoryView {
+  sourceCategory: string
+  suggestedCode: string | null
+  types: string[]
+  aiTargetCode?: string
+  aiRecordType?: string
+  payerContains?: string
+  descriptionContains?: string
+}
+
+/**
+ * 构造导入预览卡的「未匹配分类」展示清单(AI 卡专用,纯函数)。
+ *
+ * 此前有 categoryResolutions 时直接用 AI 决议列表整体替换服务端未匹配清单,
+ * 导致 AI 漏掉的源分类在卡片里看不到、无处置入口,但 /import/check 仍按服务端重算结果报「未映射」。
+ * 现合并两边:
+ *  ① 服务端仍判定未匹配的分类必须展示(权威);若有覆盖其类型的无条件 AI 决议,把目标分类作为预填建议;
+ *  ② AI 决议里已成功应用(不在未匹配清单)的分类照常回显(保留预填,供用户核对/修改);
+ *  ③ 同一分类 AI 决议只覆盖部分类型时,已覆盖类型保留 AI 条目,未覆盖类型由 ① 的服务端条目展示。
+ */
+export function mergeUnmatchedCategoryView(input: {
+  dbUnmatched: { sourceCategory: string; suggestedCode: string | null; types: string[] }[]
+  categoryResolutions?: {
+    sourceCategory: string
+    targetCategoryCode: string
+    recordType?: string
+    payerContains?: string
+    descriptionContains?: string
+  }[]
+  rows: { categoryCode?: string | null; type: string }[]
+}): UnmatchedCategoryView[] {
+  const { dbUnmatched, categoryResolutions = [], rows } = input
+  const rowTypesOf = (cat: string) => [...new Set(rows.filter(r => r.categoryCode === cat).map(r => r.type))].filter(t => t !== 'UNKNOWN')
+  const aiEntries = categoryResolutions.map(cr => ({
+    cr,
+    types: cr.recordType ? [cr.recordType] : rowTypesOf(cr.sourceCategory),
+  }))
+  const result: UnmatchedCategoryView[] = []
+
+  // ① 服务端未匹配分类(权威)
+  for (const uc of dbUnmatched) {
+    const ai = aiEntries.find(e =>
+      e.cr.sourceCategory === uc.sourceCategory
+      && !(e.cr.payerContains || '').trim()
+      && !(e.cr.descriptionContains || '').trim()
+      && e.types.some(t => uc.types.includes(t)),
+    )
+    result.push({
+      sourceCategory: uc.sourceCategory,
+      suggestedCode: ai?.cr.targetCategoryCode ?? uc.suggestedCode,
+      types: uc.types,
+      ...(ai ? {
+        aiTargetCode: ai.cr.targetCategoryCode,
+        // 多类型未匹配时不传 aiRecordType(否则前端只按一种类型生成条目,又会隐藏其他类型)
+        ...(uc.types.length === 1 && ai.cr.recordType ? { aiRecordType: ai.cr.recordType } : {}),
+      } : {}),
+    })
+  }
+
+  // ②③ AI 已应用决议回显
+  for (const e of aiEntries) {
+    const uc = dbUnmatched.find(u => u.sourceCategory === e.cr.sourceCategory)
+    const uncovered = uc ? e.types.filter(t => !uc.types.includes(t)) : e.types
+    if (uncovered.length === 0) continue
+    result.push({
+      sourceCategory: e.cr.sourceCategory,
+      suggestedCode: e.cr.targetCategoryCode,
+      types: uncovered,
+      aiTargetCode: e.cr.targetCategoryCode,
+      aiRecordType: e.cr.recordType,
+      payerContains: e.cr.payerContains || '',
+      descriptionContains: e.cr.descriptionContains || '',
+    })
+  }
+
+  return result
+}
+
 /** 把字典项格式化成给模型看的候选清单 `label(code)`,防止一次塞太多 */
 export function formatDictOptions(items: { code: string; label: string }[], limit = 30): string {
   const head = items.slice(0, limit).map(d => `${d.label}(${d.code})`)

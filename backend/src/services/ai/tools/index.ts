@@ -174,6 +174,8 @@ interface UserImportOverrides {
   categoryResolutions?: { sourceCategory: string; targetCategoryCode: string; recordType?: string; payerContains?: string; descriptionContains?: string }[]
   /** 未识别记录的人工指定;type 为 TRANSFER 时必须带 toAccountId(转入账户),否则会落成没有收款方的转账 */
   unrecognizedResolutions?: { rowIndex: number; type: string; accountId: string; categoryCode: string; toAccountId?: string }[]
+  /** 缺转入账户的转账行的逐行指定:已有账户 id,或新建目标账户(名称 + 类型) */
+  transferResolutions?: { rowIndex: number; toAccountId?: string; toAccountName?: string; toAccountType?: string }[]
   ownerId?: string
 }
 

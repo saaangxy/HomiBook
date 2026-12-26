@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildValidAccountRefs, collectPreviewBlocking, findGenericUnconditionalResolutions, findSelfMappedCategoryResolutions, findUnknownCategoryCodes, formatDictOptions, shouldMarkCategoryUnmatched, validateImportRecords } from '../src/services/import/blocking.js';
+import { buildValidAccountRefs, collectPreviewBlocking, findGenericUnconditionalResolutions, findSelfMappedCategoryResolutions, findUnknownCategoryCodes, formatDictOptions, mergeUnmatchedCategoryView, shouldMarkCategoryUnmatched, validateImportRecords } from '../src/services/import/blocking.js';
 
 describe('collectPreviewBlocking', () => {
   it('三组清单 → 阻断项,账户类标记为必然失败', () => {
@@ -27,6 +27,51 @@ describe('collectPreviewBlocking', () => {
       unrecognizedRecords: [],
     });
     expect(items[0].reason).toContain('农业银行储蓄卡');
+  });
+});
+
+describe('mergeUnmatchedCategoryView(预览卡未匹配分类展示清单)', () => {
+  it('AI 遗漏的未匹配分类必须补进展示清单(否则卡片看不到却在校验报未映射)', () => {
+    const list = mergeUnmatchedCategoryView({
+      dbUnmatched: [{ sourceCategory: '日用百货', suggestedCode: null, types: ['EXPENSE'] }],
+      categoryResolutions: [{ sourceCategory: '餐饮美食', targetCategoryCode: 'food' }],
+      rows: [
+        { categoryCode: '日用百货', type: 'EXPENSE' },
+        { categoryCode: '餐饮美食', type: 'EXPENSE' },
+      ],
+    });
+    expect(list.find(x => x.sourceCategory === '日用百货')).toMatchObject({ suggestedCode: null, types: ['EXPENSE'] });
+    // AI 已成功应用的分类照常回显预填
+    expect(list.find(x => x.sourceCategory === '餐饮美食')).toMatchObject({ aiTargetCode: 'food', suggestedCode: 'food' });
+  });
+
+  it('同一分类部分类型仍缺映射:保留 AI 已覆盖类型的条目,未覆盖类型由服务端条目展示', () => {
+    const list = mergeUnmatchedCategoryView({
+      dbUnmatched: [{ sourceCategory: '转账', suggestedCode: null, types: ['TRANSFER'] }],
+      categoryResolutions: [{ sourceCategory: '转账', targetCategoryCode: 'transfer', recordType: 'EXPENSE' }],
+      rows: [
+        { categoryCode: '转账', type: 'EXPENSE' },
+        { categoryCode: '转账', type: 'TRANSFER' },
+      ],
+    });
+    const transferRow = list.find(x => x.sourceCategory === '转账' && x.types.includes('TRANSFER'));
+    const expenseRow = list.find(x => x.sourceCategory === '转账' && x.types.includes('EXPENSE'));
+    expect(transferRow).toBeTruthy();
+    expect(expenseRow).toMatchObject({ aiTargetCode: 'transfer', aiRecordType: 'EXPENSE' });
+  });
+
+  it('AI 无条件决议覆盖服务端未匹配分类时,目标分类作为预填建议且多类型不被 aiRecordType 收窄', () => {
+    const list = mergeUnmatchedCategoryView({
+      dbUnmatched: [{ sourceCategory: '退款', suggestedCode: null, types: ['EXPENSE', 'TRANSFER'] }],
+      categoryResolutions: [{ sourceCategory: '退款', targetCategoryCode: 'other-expense' }],
+      rows: [
+        { categoryCode: '退款', type: 'EXPENSE' },
+        { categoryCode: '退款', type: 'TRANSFER' },
+      ],
+    });
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ sourceCategory: '退款', suggestedCode: 'other-expense', types: ['EXPENSE', 'TRANSFER'] });
+    expect(list[0].aiRecordType).toBeUndefined();
   });
 });
 

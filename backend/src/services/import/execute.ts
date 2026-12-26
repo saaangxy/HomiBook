@@ -62,7 +62,7 @@ export async function createAccountsInTx(
     })
     if (existing) {
       for (const sn of acct.csvName.split(', ')) {
-        accountMap.set(sn, existing.id)
+        if (sn) accountMap.set(sn, existing.id)
       }
       accountMap.set(acct.name, existing.id)
       continue
@@ -81,7 +81,7 @@ export async function createAccountsInTx(
       },
     })
     for (const sn of acct.csvName.split(', ')) {
-      accountMap.set(sn, created.id)
+      if (sn) accountMap.set(sn, created.id)
     }
     accountMap.set(acct.name, created.id)
   }

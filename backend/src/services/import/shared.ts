@@ -334,6 +334,8 @@ export async function applyCategoryMappings(
   const categoryTypes = new Map<string, Set<string>>()
   // 收集仍有未匹配记录的分类
   const categoriesWithUnmatched = new Set<string>()
+  // 每个分类仍「未匹配」的记录类型(只统计真正未匹配的行:同一源分类可能支出行已映射、转账行还没映射)
+  const unmatchedTypesByCat = new Map<string, Set<string>>()
   for (const r of rows) {
     if (!r.categoryCode) continue
     const types = categoryTypes.get(r.categoryCode) || new Set()
@@ -354,6 +356,9 @@ export async function applyCategoryMappings(
     // 类型未识别的行不入「未映射分类」清单(口径说明见 shouldMarkCategoryUnmatched)
     if (shouldMarkCategoryUnmatched(r)) {
       categoriesWithUnmatched.add(r.categoryCode!)
+      const set = unmatchedTypesByCat.get(r.categoryCode!) || new Set<string>()
+      set.add(r.type)
+      unmatchedTypesByCat.set(r.categoryCode!, set)
     }
   }
 
@@ -366,8 +371,9 @@ export async function applyCategoryMappings(
     seen.add(cat)
 
     let matched: string | null = null
-    // 按该分类出现的记录类型,在对应类型字典中做包含匹配(收入分类不再只按支出字典建议)
-    const types = categoryTypes.get(cat) || new Set<string>()
+    // 待映射类型只取「仍未匹配的行」的类型:同一源分类若支出行已由规则映射、转账行未映射,
+    // 前端只需为转账补一条决议(把全部类型都返回会让前端在已解决的类型上重复生成条目)
+    const types = unmatchedTypesByCat.get(cat) || categoryTypes.get(cat) || new Set<string>()
     // 只出现在「类型未识别(UNKNOWN)」记录上的分类不列为待映射:
     // 这些记录要走「需手动处理」区块(在那里才能同时选类型与分类),否则会显示不出来又永远挡住门禁
     if (![...types].some(t => t !== 'UNKNOWN')) continue
@@ -385,7 +391,7 @@ export async function applyCategoryMappings(
       }
       if (matched) break
     }
-    unmatched.push({ sourceCategory: cat, suggestedCode: matched, types: [...(categoryTypes.get(cat) || [])] })
+    unmatched.push({ sourceCategory: cat, suggestedCode: matched, types: [...types] })
   }
 
 

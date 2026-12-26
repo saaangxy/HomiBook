@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { applyUnrecognizedResolutions } from '../src/services/import/apply-decisions.js';
-import { filterTransfersMissingTo } from '../src/services/import/remap.js';
+import { applyTransferResolutions, filterTransfersMissingTo, type ExtraAccountCreation } from '../src/services/import/remap.js';
 import type { ParsedRow } from '../src/services/import/shared.js';
 
 const row = (over: Partial<ParsedRow> & { rowIndex: number }): ParsedRow => ({
@@ -13,6 +13,49 @@ const row = (over: Partial<ParsedRow> & { rowIndex: number }): ParsedRow => ({
   remark: '',
   ...over,
 } as ParsedRow);
+
+describe('applyTransferResolutions(缺转入账户转账的逐行指定)', () => {
+  const transfer = (over: Partial<ParsedRow> & { rowIndex: number }): ParsedRow =>
+    row({ type: 'TRANSFER', accountId: 'acc-1', ...over });
+
+  it('指定已有账户 id → 写入 toAccountId,不产生新建账户', () => {
+    const rows: ParsedRow[] = [transfer({ rowIndex: 2 })];
+    const extra: ExtraAccountCreation[] = [];
+    applyTransferResolutions(rows, [{ rowIndex: 2, toAccountId: 'acc-2' }], extra);
+    expect(rows[0].toAccountId).toBe('acc-2');
+    expect(extra).toEqual([]);
+    expect(filterTransfersMissingTo(rows)).toHaveLength(0);
+  });
+
+  it('新建目标账户 → 以目标名引用并登记 extraCreations(同名去重、缺省类型 OTHER)', () => {
+    const rows: ParsedRow[] = [
+      transfer({ rowIndex: 2 }),
+      transfer({ rowIndex: 3 }),
+    ];
+    const extra: ExtraAccountCreation[] = [];
+    applyTransferResolutions(rows, [
+      { rowIndex: 2, toAccountName: ' 余额宝 ', toAccountType: 'INVESTMENT' },
+      { rowIndex: 3, toAccountName: '余额宝' },
+    ], extra);
+    expect(rows[0]).toMatchObject({ toAccountId: '余额宝', toAccountName: '余额宝' });
+    expect(rows[1]).toMatchObject({ toAccountId: '余额宝', toAccountName: '余额宝' });
+    expect(extra).toEqual([{ name: '余额宝', type: 'INVESTMENT' }]);
+    // 已指定转入的转账不再算缺转入
+    expect(filterTransfersMissingTo(rows)).toHaveLength(0);
+  });
+
+  it('只处理转账行;未指定的行保持缺转入', () => {
+    const rows: ParsedRow[] = [
+      row({ rowIndex: 1, type: 'EXPENSE' }),
+      transfer({ rowIndex: 4 }),
+    ];
+    const extra: ExtraAccountCreation[] = [];
+    applyTransferResolutions(rows, [{ rowIndex: 1, toAccountId: 'acc-2' }], extra);
+    expect(rows[0].toAccountId).toBeUndefined();
+    expect(rows[1].toAccountId).toBeUndefined();
+    expect(filterTransfersMissingTo(rows).map(r => r.rowIndex)).toEqual([4]);
+  });
+});
 
 describe('applyUnrecognizedResolutions', () => {
   it('正常行原样保留,未识别行按处置补上类型/账户', () => {

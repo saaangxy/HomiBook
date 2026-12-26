@@ -69,13 +69,15 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
   const [submitted, setSubmitted] = useState(false);
   const [confirmError, setConfirmError] = useState('');
   // 底部选择弹窗(FormSheet)
-  const [picker, setPicker] = useState<null | { kind: 'acct-existing' | 'acct-type' | 'cat-target' | 'unrec-type' | 'unrec-acct' | 'unrec-toacct' | 'unrec-cat'; key: string; type?: string }>(null);
+  const [picker, setPicker] = useState<null | { kind: 'acct-existing' | 'acct-type' | 'cat-target' | 'unrec-type' | 'unrec-acct' | 'unrec-toacct' | 'unrec-cat' | 'transfer-toacct' | 'transfer-toacct-type'; key: string; type?: string }>(null);
   const [catSearch, setCatSearch] = useState('');
 
   const data = (toolCall.result as any)?.data ?? toolCall.result ?? {};
   const aiArgs = (toolCall.args ?? {}) as any;
   const records: any[] = data.records ?? [];
   const unrec: any[] = data.unrecognizedRecords ?? [];
+  /** 缺转入账户的转账行(通用表格无目标账户列时出现):在「需处理」逐行/批量指定或新建转入账户 */
+  const missingToTransfers: any[] = data.missingToTransfers ?? [];
   const unmatchedAccounts: any[] = data.unmatchedAccounts ?? [];
   const accounts: { id: string; name: string; type: string; ownerId?: string; ownerName?: string }[] = data.accounts ?? [];
   const multiOwnerAccounts = isMultiOwnerAccounts(accounts);
@@ -118,6 +120,10 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
 
   // 未识别行「同意跳过」需用户显式勾选(门禁见 core canProceedImport)
   const [agreeSkipUnrecognized, setAgreeSkipUnrecognized] = useState(false);
+
+  // 缺转入账户的转账行:逐行/批量指定已有账户或新建目标账户
+  type TransferDraft = { kind: 'existing'; accountId: string } | { kind: 'new'; name: string; type: string };
+  const [transferRes, setTransferRes] = useState<Record<number, TransferDraft>>({});
 
   // 后端确认成功后按钮切换为「已确认」;服务端裁决拒绝(工具结果带 error)时视为未提交可重试
   // 均为派生而非 effect 复位(避免在 effect 里 setState)
@@ -190,8 +196,28 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
     { key: 'records' as const, label: `记录 (${records.length})` },
     { key: 'accounts' as const, label: `未匹配账户 (${unmatchedAccounts.length})` },
     { key: 'categories' as const, label: `未匹配分类 (${categoryRes.length})` },
-    { key: 'unrec' as const, label: `需处理 (${unrec.length})` },
+    { key: 'unrec' as const, label: `需处理 (${unrec.length + missingToTransfers.length})` },
   ];
+
+  // 上方账户映射里将新建的账户类型(新建转入目标账户时带上类型)
+  const pendingNewAccountTypes: Record<string, string> = {};
+  for (const res of Object.values(accountRes)) {
+    if (res.action === 'create' && res.name && !(res.name in pendingNewAccountTypes)) pendingNewAccountTypes[res.name] = res.type || 'OTHER';
+  }
+  const isTransferDraftResolved = (t?: TransferDraft) => !!t && (t.kind === 'existing' ? !!t.accountId : !!t.name.trim());
+  const buildTransferResolutions = (): { rowIndex: number; toAccountId?: string; toAccountName?: string; toAccountType?: string }[] => {
+    const out: { rowIndex: number; toAccountId?: string; toAccountName?: string; toAccountType?: string }[] = [];
+    for (const [rowIndex, t] of Object.entries(transferRes)) {
+      const idx = Number(rowIndex);
+      if (t.kind === 'existing') {
+        if (t.accountId) out.push({ rowIndex: idx, toAccountId: t.accountId });
+      } else {
+        const name = t.name.trim();
+        if (name) out.push({ rowIndex: idx, toAccountName: name, toAccountType: t.type || 'OTHER' });
+      }
+    }
+    return out;
+  };
 
   // 分类候选:按记录类型过滤字典 + 搜索
   const filteredDict = (type: string) => {
@@ -219,6 +245,8 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
     : picker?.kind === 'unrec-type' ? '记录类型'
     : picker?.kind === 'unrec-acct' ? '选择账户'
     : picker?.kind === 'unrec-toacct' ? '选择转入账户'
+    : picker?.kind === 'transfer-toacct' ? (picker.key === '__all__' ? '批量设置转入账户' : '选择转入账户')
+    : picker?.kind === 'transfer-toacct-type' ? '账户类型'
     : '选择分类';
   const pickerOptions: { value: string; label: string }[] = (() => {
     if (!picker) return [];
@@ -245,6 +273,18 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
       const items = res?.type ? dictItems.filter((d) => d.group === IMPORT_TYPE_TO_GROUP[res.type]) : dictItems;
       return items.map((d) => ({ value: d.code, label: d.label }));
     }
+    if (picker.kind === 'transfer-toacct') {
+      // 已有账户 + 上方账户映射将新建的账户;逐行时可再选「新建账户…」填名称与类型
+      const row = picker.key === '__all__' ? undefined : missingToTransfers.find((x) => String(x.rowIndex) === picker.key);
+      const opts = [
+        ...accounts.map((a: any) => ({ value: a.id, label: accountLabel(a, multiOwnerAccounts) })),
+        ...pendingAccountNames.map((name) => ({ value: `pending:${name}`, label: `新建：${name}` })),
+      ].filter((o) => !row?.accountId || o.value !== row.accountId);
+      return picker.key === '__all__' ? opts : [...opts, { value: '__new__', label: '＋ 新建账户…' }];
+    }
+    if (picker.kind === 'transfer-toacct-type') {
+      return Object.entries(ACCOUNT_TYPE_LABELS).map(([k, v]) => ({ value: k, label: v as string }));
+    }
     return [];
   })();
   const pickerValue = (() => {
@@ -255,6 +295,16 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
     if (picker.kind === 'unrec-acct') return effectiveUnrecRes[Number(picker.key)]?.accountId;
     if (picker.kind === 'unrec-toacct') return effectiveUnrecRes[Number(picker.key)]?.toAccountId;
     if (picker.kind === 'unrec-cat') return effectiveUnrecRes[Number(picker.key)]?.categoryCode;
+    if (picker.kind === 'transfer-toacct') {
+      if (picker.key === '__all__') return undefined;
+      const t = transferRes[Number(picker.key)];
+      if (!t) return undefined;
+      return t.kind === 'existing' ? t.accountId : t.name ? `pending:${t.name}` : '__new__';
+    }
+    if (picker.kind === 'transfer-toacct-type') {
+      const t = transferRes[Number(picker.key)];
+      return t?.kind === 'new' ? t.type : undefined;
+    }
     return undefined;
   })();
   const onPickerSelect = (v: string) => {
@@ -265,6 +315,31 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
     else if (picker.kind === 'unrec-acct') setUnrecRes((p) => ({ ...p, [Number(picker.key)]: { ...p[Number(picker.key)], accountId: v, accountTouched: true } }));
     else if (picker.kind === 'unrec-toacct') setUnrecRes((p) => ({ ...p, [Number(picker.key)]: { ...p[Number(picker.key)], toAccountId: v } }));
     else if (picker.kind === 'unrec-cat') setUnrecRes((p) => ({ ...p, [Number(picker.key)]: { ...p[Number(picker.key)], categoryCode: v } }));
+    else if (picker.kind === 'transfer-toacct') {
+      let target: TransferDraft | null = null;
+      if (v === '__new__') target = { kind: 'new', name: '', type: 'OTHER' };
+      else if (v.startsWith('pending:')) {
+        const name = v.slice(8);
+        target = { kind: 'new', name, type: pendingNewAccountTypes[name] || 'OTHER' };
+      } else if (v) target = { kind: 'existing', accountId: v };
+      if (target) {
+        if (picker.key === '__all__') {
+          setTransferRes((p) => {
+            const next = { ...p };
+            for (const r of missingToTransfers) next[r.rowIndex] = target!;
+            return next;
+          });
+        } else {
+          setTransferRes((p) => ({ ...p, [Number(picker.key)]: target! }));
+        }
+      }
+    } else if (picker.kind === 'transfer-toacct-type') {
+      setTransferRes((p) => {
+        const cur = p[Number(picker.key)];
+        if (!cur || cur.kind !== 'new') return p;
+        return { ...p, [Number(picker.key)]: { ...cur, type: v } };
+      });
+    }
     setPicker(null);
   };
 
@@ -305,6 +380,10 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
     // 未识别行：只提交完整处置（转账必须有转入账户）
     const userUnrec = toUnrecognizedResolutionPayload(effectiveUnrecRes, { onlyComplete: true });
     if (userUnrec.length > 0) overrides.unrecognizedResolutions = userUnrec;
+    // 缺转入账户的转账：逐行/批量指定已有账户或新建转入目标账户
+    const userTransfers = buildTransferResolutions();
+    if (userTransfers.length > 0) overrides.transferResolutions = userTransfers;
+    const unresolvedTransfers = missingToTransfers.filter((r) => !isTransferDraftResolved(transferRes[r.rowIndex])).length;
 
     try {
       // 服务端裁决(与手动向导「下一步」同一道校验):未通过就停在卡片上,不执行导入
@@ -315,15 +394,16 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
         accountResolutions: userAccounts,
         categoryResolutions: userCats,
         unrecognizedResolutions: userUnrec,
-        // 通用 CSV/Excel:带上助手的字段映射,服务端重新解析账单需要它
+        transferResolutions: userTransfers,
+        // 通用 CSV/Excel/PDF:带上助手的字段映射,服务端重新解析账单需要它
         ...(aiArgs.columnMapping ? { columnMapping: aiArgs.columnMapping } : {}),
         ...(aiArgs.typeMapping ? { typeMapping: aiArgs.typeMapping } : {}),
         ...(aiArgs.headerRow != null ? { headerRow: aiArgs.headerRow } : {}),
       });
       if (!check.canProceed) {
         setConfirmError(check.blockReasons.join('；') || '服务端校验未通过');
-        // 未识别行未处理时,把用户带到能勾选/处置的 tab
-        if (check.skippedUnrecognized > 0 && !agreeSkipUnrecognized) setTab('unrec');
+        // 未识别行/缺转入账户转账未处理时,把用户带到能处置的 tab
+        if (unresolvedTransfers > 0 || (check.skippedUnrecognized > 0 && !agreeSkipUnrecognized)) setTab('unrec');
         setSubmitted(false);
         return;
       }
@@ -514,9 +594,74 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
         </View>
       )}
 
-      {/* 未识别记录 */}
+      {/* 未识别记录 / 缺转入账户的转账 */}
       {tab === 'unrec' && (
         <View style={{ gap: 8 }}>
+          {missingToTransfers.length > 0 && (
+            <View style={{ gap: 6 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: colors.warning }}>转账缺少转入账户 ({missingToTransfers.length})</Text>
+                <View style={{ flex: 1 }} />
+                <Pressable onPress={() => setPicker({ kind: 'transfer-toacct', key: '__all__' })} style={{ ...selectBtnStyle, flex: 0, paddingHorizontal: 10 }}>
+                  <Text style={{ fontSize: 10.5 }}>批量设置转入账户</Text>
+                </Pressable>
+              </View>
+              {missingToTransfers.map((r) => {
+                const t = transferRes[r.rowIndex];
+                const resolved = isTransferDraftResolved(t);
+                const toAccount = t?.kind === 'existing' ? accounts.find((x) => x.id === t.accountId) : undefined;
+                const toLabel = t?.kind === 'existing'
+                  ? (toAccount ? `转入 → ${accountLabel(toAccount, multiOwnerAccounts)}` : '转入 → 已选账户')
+                  : t?.kind === 'new'
+                    ? (t.name.trim() ? `转入 → 新建：${t.name.trim()}` : '转入账户（新建）')
+                    : '选择转入账户';
+                const newTypeLabel = t?.kind === 'new' ? (ACCOUNT_TYPE_LABELS as Record<string, string>)[t.type] || t.type : '账户类型';
+                return (
+                  <View key={r.rowIndex} style={{ borderRadius: 10, borderWidth: 1, padding: 10, gap: 7, borderColor: resolved ? alpha(colors.income, 0.3) : colors.warning, backgroundColor: resolved ? alpha(colors.income, 0.05) : alpha(colors.warning, 0.08) }}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                      <Text style={{ fontSize: 13, fontWeight: '700', fontVariant: ['tabular-nums'] }}>{(r.amount ?? 0).toFixed(2)}</Text>
+                      <Text style={{ fontSize: 10.5, color: colors.mutedForeground }}>{formatLocalMinute(r.date)}</Text>
+                      <View style={{ flex: 1 }} />
+                      {resolved ? (
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 3, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: alpha(colors.income, 0.15) }}>
+                          <CheckCircle2 size={10} color={colors.income} />
+                          <Text style={{ fontSize: 9.5, fontWeight: '600', color: colors.income }}>已设置</Text>
+                        </View>
+                      ) : (
+                        <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: alpha(colors.warning, 0.18) }}>
+                          <Text style={{ fontSize: 9.5, fontWeight: '600', color: colors.warning }}>未设置</Text>
+                        </View>
+                      )}
+                    </View>
+                    <Text style={{ fontSize: 10.5, color: colors.mutedForeground }} numberOfLines={1}>
+                      {[r.accountName, r.payer, r.remark].filter(Boolean).join(' · ') || '—'}
+                    </Text>
+                    <View style={{ flexDirection: 'row', gap: 6 }}>
+                      <Pressable onPress={() => setPicker({ kind: 'transfer-toacct', key: String(r.rowIndex) })} style={selectBtnStyle}>
+                        <Text style={{ fontSize: 10.5, color: t ? colors.foreground : colors.mutedForeground }} numberOfLines={1}>{toLabel}</Text>
+                        <ChevronDown size={10} color={colors.mutedForeground} />
+                      </Pressable>
+                      {t?.kind === 'new' && (
+                        <Pressable onPress={() => setPicker({ kind: 'transfer-toacct-type', key: String(r.rowIndex) })} style={{ ...selectBtnStyle, flex: 0.8 }}>
+                          <Text style={{ fontSize: 10.5 }} numberOfLines={1}>{newTypeLabel}</Text>
+                          <ChevronDown size={10} color={colors.mutedForeground} />
+                        </Pressable>
+                      )}
+                    </View>
+                    {t?.kind === 'new' && (
+                      <TextInput
+                        value={t.name}
+                        onChangeText={(v) => setTransferRes((prev) => ({ ...prev, [r.rowIndex]: { ...t, name: v } }))}
+                        placeholder="新转入账户名称"
+                        placeholderTextColor={colors.mutedForeground}
+                        style={inputStyle}
+                      />
+                    )}
+                  </View>
+                );
+              })}
+            </View>
+          )}
           {progress.willSkip > 0 ? (
             <Pressable
               onPress={() => setAgreeSkipUnrecognized((v) => !v)}

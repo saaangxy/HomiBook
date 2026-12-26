@@ -4,7 +4,7 @@ import { checkEnumList, checkEnums, ToolError } from '../security.js'
 import { type ParsedRow } from '../../import/shared.js'
 import { IMPORT_FILE_MISSING, loadImportFile, parseImportFile } from '../../import/attachment-file.js'
 import { analyzeGenericTable, isExcelFile, isPdfFile, validateMappingParams, type ImportTableMapping } from '../../import/parsers.js'
-import { CATEGORY_DICT_GROUPS, findUnknownCategoryCodes, formatDictOptions, validateCategoryResolutions } from '../../import/blocking.js'
+import { CATEGORY_DICT_GROUPS, findUnknownCategoryCodes, formatDictOptions, mergeUnmatchedCategoryView, validateCategoryResolutions } from '../../import/blocking.js'
 import { remapImportRows } from '../../import/remap.js'
 import { ACCOUNT_TYPES, IMPORT_AI_SOURCES, RECORD_TYPES } from '@homibook/core'
 import {
@@ -204,18 +204,13 @@ export const previewImportTool: ToolDef = {
       )
     }
 
-    // AI 分类映射规则直接展示
-    const unmatchedCategories = categoryResolutions?.length
-      ? categoryResolutions.map(cr => ({
-          sourceCategory: cr.sourceCategory,
-          suggestedCode: cr.targetCategoryCode,
-          types: [...new Set(parseResult.rows.filter(r => r.categoryCode === cr.sourceCategory).map(r => r.type))],
-          aiTargetCode: cr.targetCategoryCode,
-          aiRecordType: cr.recordType,
-          payerContains: cr.payerContains || '',
-          descriptionContains: cr.descriptionContains || '',
-        }))
-      : dbUnmatchedCategories
+    // 预览卡展示用:服务端仍判定未匹配的分类(权威) + AI 已成功应用的决议回显。
+    // 不能只用 AI 决议列表替换,否则 AI 遗漏/部分覆盖的分类在卡片里看不到,确认校验却报「未映射」。
+    const displayUnmatchedCategories = mergeUnmatchedCategoryView({
+      dbUnmatched: dbUnmatchedCategories,
+      categoryResolutions,
+      rows: parseResult.rows,
+    })
 
     // 实际会写入的流水(remap 已排除「未处置的未识别行」)与原始未识别行(供「需处理」区块)
     const allNormalRecords = remapped.finalRows
@@ -230,7 +225,7 @@ export const previewImportTool: ToolDef = {
       const accountUnmatchedRecords = buildAccountUnmatchedRecords(allNormalRecords, unmatchedAccountNames, ACCOUNT_UNMATCHED_LIMIT)
       const categorySamples = buildCategorySamples(
         allNormalRecords,
-        unmatchedCategories.map(uc => uc.sourceCategory),
+        dbUnmatchedCategories.map(uc => uc.sourceCategory),
         CATEGORY_SAMPLE_LIMIT,
       )
 
@@ -264,7 +259,7 @@ export const previewImportTool: ToolDef = {
         existingAccountRules,
         counts,
         unmatchedAccounts,
-        unmatchedCategories,
+        unmatchedCategories: dbUnmatchedCategories,
         allDictItems,
         accounts,
         accountBookId: ctx.accountBookId,
@@ -356,8 +351,10 @@ export const previewImportTool: ToolDef = {
       mode: 'preview',
       records: allNormalRecords.map(mapRow),
       unrecognizedRecords: allUnrecognizedRecords.map(mapRow),
+      // 缺转入账户的转账行:由卡片「需处理」逐行指定已有账户或新建目标账户(transferResolutions)
+      missingToTransfers: remapped.missingToTransfers.map(mapRow),
       unmatchedAccounts,
-      unmatchedCategories,
+      unmatchedCategories: displayUnmatchedCategories,
       allDictItems,
       accounts,
       accountBookId: ctx.accountBookId,
