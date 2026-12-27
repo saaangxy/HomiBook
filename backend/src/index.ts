@@ -21,6 +21,7 @@ import { live2dRoutes } from './routes/live2d.js'
 import { petxRoutes } from './routes/petx.js'
 import { mcpRoutes } from './routes/mcp.js'
 import { voiceRoutes } from './routes/voice.js'
+import { restoreServerRecognizerState } from './services/voice/sensevoice.js'
 import { seedDefaults } from './seed.js'
 import { startScheduler } from './services/scheduler.js'
 import { APP_VERSION } from './version.js'
@@ -43,6 +44,9 @@ async function main() {
 
   // 初始化默认数据
   await seedDefaults()
+
+  // 恢复服务器语音模型上次的加载/卸载状态（已加载则预热进内存，已卸载保持释放）
+  await restoreServerRecognizerState()
 
   // 注册路由
   app.register(authRoutes, { prefix: '/api/auth' })

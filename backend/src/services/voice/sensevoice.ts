@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+import path from 'node:path'
 import { getVoiceModelFile } from './manifest.js'
 import { isServerModelInstalled } from './model-store.js'
 import { parseWavPcm16, WavFormatError } from './wav.js'
@@ -16,6 +18,29 @@ const MAX_AUDIO_SECONDS = 120
 const VAD_WINDOW_SIZE = 512
 /** 低于该 RMS 视为静音/空段（SenseVoice 对空音频会幻觉出「Yeah.」等文本） */
 const SPEECH_RMS_THRESHOLD = 0.001
+/** 加载/卸载状态标记文件（放在模型目录内，删除模型文件时一并清除） */
+const LOADED_STATE_FILE = '.server-loaded'
+
+/** 持久化「已加载/已卸载」状态：服务重启后据此恢复上次的加载状态 */
+function markLoadedState(loaded: boolean): void {
+  const file = getVoiceModelFile(LOADED_STATE_FILE)
+  try {
+    if (loaded) {
+      fs.mkdirSync(path.dirname(file), { recursive: true })
+      fs.writeFileSync(file, new Date().toISOString())
+    } else {
+      fs.rmSync(file, { force: true })
+    }
+  } catch { /* 状态持久化失败不影响本次加载/卸载 */ }
+}
+
+function isLoadedStateMarked(): boolean {
+  try {
+    return fs.existsSync(getVoiceModelFile(LOADED_STATE_FILE))
+  } catch {
+    return false
+  }
+}
 
 let sherpaModule: SherpaModule | null = null
 let recognizer: InstanceType<SherpaModule['OfflineRecognizer']> | null = null
@@ -55,6 +80,7 @@ function ensureRecognizer(sherpa: SherpaModule) {
       provider: 'cpu',
     },
   })
+  markLoadedState(true)
   return recognizer
 }
 
@@ -150,6 +176,25 @@ export async function loadServerRecognizer(): Promise<void> {
 export function releaseServerRecognizer(): void {
   recognizer = null
   vad = null
+  markLoadedState(false)
+}
+
+/**
+ * 服务启动时恢复上次的加载/卸载状态：
+ * 之前已加载 → 重新加载进内存并预热；之前已卸载/从未加载 → 保持释放状态。
+ */
+export async function restoreServerRecognizerState(): Promise<void> {
+  if (!isLoadedStateMarked()) return
+  try {
+    if (!(await isServerModelInstalled())) {
+      // 模型文件已被手动删除：清理过期标记，避免之后重新下载时误自动加载
+      markLoadedState(false)
+      return
+    }
+    await loadServerRecognizer()
+  } catch (err: any) {
+    console.warn(`[voice] 恢复服务器语音模型加载状态失败: ${err?.message || err}`)
+  }
 }
 
 /** 从内存卸载识别器：排到识别队列末尾执行，避免打断正在进行的识别 */
