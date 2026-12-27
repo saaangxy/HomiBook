@@ -12,6 +12,10 @@ import { parseWavPcm16, WavFormatError } from './wav.js'
 type SherpaModule = typeof import('sherpa-onnx-node')
 
 const MAX_AUDIO_SECONDS = 120
+/** Silero VAD 窗口大小（采样数，16kHz 下约 32ms），必须按该窗口分块喂入 */
+const VAD_WINDOW_SIZE = 512
+/** 低于该 RMS 视为静音/空段（SenseVoice 对空音频会幻觉出「Yeah.」等文本） */
+const SPEECH_RMS_THRESHOLD = 0.001
 
 let sherpaModule: SherpaModule | null = null
 let recognizer: InstanceType<SherpaModule['OfflineRecognizer']> | null = null
@@ -76,22 +80,38 @@ function ensureVad(sherpa: SherpaModule) {
   return vad
 }
 
-/** 用 VAD 切出语音段；无有效语音时返回空数组（调用方回退整段识别） */
-function splitWithVad(sherpa: SherpaModule, samples: Float32Array): Float32Array[] {
+function audioRms(samples: Float32Array): number {
+  if (samples.length === 0) return 0
+  let sum = 0
+  for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i]
+  return Math.sqrt(sum / samples.length)
+}
+
+/** 用 VAD 切出语音段；ok=false 表示 VAD 不可用（调用方回退整段识别） */
+function splitWithVad(sherpa: SherpaModule, samples: Float32Array): { ok: boolean; segments: Float32Array[] } {
   const detector = ensureVad(sherpa)
   try {
     detector.reset()
-    detector.acceptWaveform(samples)
-    detector.flush()
     const segments: Float32Array[] = []
-    while (!detector.isEmpty()) {
-      const seg = detector.front()
-      if (seg?.samples?.length) segments.push(seg.samples)
-      detector.pop()
+    const collect = () => {
+      while (!detector.isEmpty()) {
+        // front(false) 拷贝出独立缓冲，避免外部缓冲在 pop 后失效
+        const seg = detector.front(false)
+        if (seg?.samples?.length) segments.push(seg.samples)
+        detector.pop()
+      }
     }
-    return segments
+    // Silero VAD 必须按 windowSize（512 采样）分块喂入：一次性传入整段会产出尾部全零段，
+    // 解码后固定幻觉成「Yeah.」（2026-12-27 修复：中文等语音无论说什么都返回 Yeah。）
+    for (let offset = 0; offset < samples.length; offset += VAD_WINDOW_SIZE) {
+      detector.acceptWaveform(samples.subarray(offset, Math.min(samples.length, offset + VAD_WINDOW_SIZE)))
+      collect()
+    }
+    detector.flush()
+    collect()
+    return { ok: true, segments }
   } catch {
-    return []
+    return { ok: false, segments: [] }
   }
 }
 
@@ -160,14 +180,18 @@ export async function transcribeServerWav(buffer: Buffer): Promise<string> {
       throw httpError(409, '服务器语音识别模型尚未下载')
     }
     const sherpa = await loadSherpa()
-    const segments = splitWithVad(sherpa, samples)
-    if (segments.length > 0) {
-      return segments
+    const { ok: vadOk, segments } = splitWithVad(sherpa, samples)
+    const speechSegments = segments.filter((seg) => audioRms(seg) >= SPEECH_RMS_THRESHOLD)
+    if (speechSegments.length > 0) {
+      return speechSegments
         .map((seg) => decodeSamples(sherpa, seg))
         .filter(Boolean)
         .join(' ')
         .trim()
     }
-    return decodeSamples(sherpa, samples)
+    // VAD 不可用时回退整段识别；VAD 正常但没有语音段（静音/纯噪声）直接返回空，
+    // 避免把空音频送进 SenseVoice 幻觉出「Yeah.」
+    if (vadOk) return ''
+    return audioRms(samples) >= SPEECH_RMS_THRESHOLD ? decodeSamples(sherpa, samples) : ''
   })
 }
