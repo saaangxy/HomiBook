@@ -4,6 +4,7 @@ import {assertIsMember} from '../security.js'
 import {enrichAttachmentSections, foldInjections, INJECT_ROLE} from '../context-inject.js'
 import {stripThinkTags} from '../context-compress.js'
 import {applyPendingImageInjection} from './pending-image.js'
+import {compactImportModelOutput} from '../tools/import-model-result.js'
 
 /** 查询本次请求引用的附件（只取后续读取/展示需要的字段） */
 export async function loadChatAttachments(
@@ -169,14 +170,15 @@ export async function buildChatMessages(sessionId: string, pendingToolResults: {
           type: 'tool-result',
           toolCallId: tc.toolCallId,
           toolName: tc.toolName,
-          output: { type: 'json', value: tc.result },
+          // 历史重放同样走「模型可见精简版」,与当轮 toModelOutput 口径一致(避免完整预览结果反复计费)
+          output: { type: 'json', value: compactImportModelOutput(tc.toolName, tc.result) },
         })),
         // 同样按 id 去重:客户端 decisions 若重复提交同一 toolCallId,重复项会让上游拒绝整轮请求
         ...dedupeToolCalls(pendingHere).map(p => ({
           type: 'tool-result',
           toolCallId: p.toolCallId,
           toolName: p.toolName,
-          output: { type: 'json', value: p.result },
+          output: { type: 'json', value: compactImportModelOutput(p.toolName, p.result) },
         })),
       ]
       if (resultParts.length > 0) {
@@ -196,7 +198,7 @@ export async function buildChatMessages(sessionId: string, pendingToolResults: {
         type: 'tool-result',
         toolCallId: p.toolCallId,
         toolName: p.toolName,
-        output: { type: 'json', value: p.result },
+        output: { type: 'json', value: compactImportModelOutput(p.toolName, p.result) },
       })),
     })
     messageIds.push('') // pending tool result 无对应 DB 消息

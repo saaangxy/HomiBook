@@ -91,10 +91,15 @@ export function friendlyAIErrorMessage(err: unknown): string {
   return raw.length > MAX ? `${raw.slice(0, MAX)}…` : (raw || 'AI 服务异常')
 }
 
-/** 将 result.data 中超过 batchSize 的数组字段拆分，返回分批发货的 result 数组 */
-export function splitResultBatches(result: any, batchSize: number): any[] {
+/**
+ * 将 result.data 中超过 batchSize 的数组字段拆分，返回分批发货的 result 数组与被拆分的字段名。
+ *
+ * 前端按 `splitKeys` 只对「被拆分过的数组字段」做追加合并 —— 不能盲合并所有数组:
+ * 未超过 batchSize 的数组(如 allDictItems)在每个批次里都会完整重复出现,追加会翻倍。
+ */
+export function splitResultBatches(result: any, batchSize: number): { batches: any[]; splitKeys: string[] } {
   const data = result?.data
-  if (!data || typeof data !== 'object') return [result]
+  if (!data || typeof data !== 'object') return { batches: [result], splitKeys: [] }
 
   const arrayFields: { key: string; items: any[] }[] = []
   for (const [key, value] of Object.entries(data)) {
@@ -103,7 +108,7 @@ export function splitResultBatches(result: any, batchSize: number): any[] {
     }
   }
 
-  if (arrayFields.length === 0) return [result]
+  if (arrayFields.length === 0) return { batches: [result], splitKeys: [] }
 
   // 以最长数组为准计算批次数
   const maxLength = Math.max(...arrayFields.map(f => f.items.length))
@@ -120,5 +125,5 @@ export function splitResultBatches(result: any, batchSize: number): any[] {
     batches.push({ ...result, data: batchData })
   }
 
-  return batches
+  return { batches, splitKeys: arrayFields.map(f => f.key) }
 }

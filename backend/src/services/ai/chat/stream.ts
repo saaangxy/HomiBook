@@ -170,15 +170,15 @@ export async function streamAssistantTurn(opts: StreamAssistantOptions): Promise
         }
         // 结果超过 50 条分帧推送，前端按 merge 指令拼接
         const sendResult = (result: any, durationMs: number, status: 'success' | 'error') => {
-          const batches = splitResultBatches(result, 50)
+          const { batches, splitKeys } = splitResultBatches(result, 50)
           if (batches.length === 1) {
             sendSSE('tool-result', { toolCallId, toolName: tool.name, result, durationMs, status })
             return
           }
           for (let i = 0; i < batches.length; i++) {
             const merge = i === 0
-              ? { total: batches.length }
-              : { action: 'append' as const, batch: i + 1, total: batches.length }
+              ? { total: batches.length, splitKeys }
+              : { action: 'append' as const, batch: i + 1, total: batches.length, splitKeys }
             sendSSE('tool-result', {
               toolCallId,
               toolName: tool.name,

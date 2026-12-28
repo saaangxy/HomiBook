@@ -121,7 +121,8 @@ export interface ToolResultEvent {
   error?: string;
   status: string;
   durationMs: number;
-  merge?: { action?: 'append'; batch?: number; total: number };
+  /** 分批推送的拼接元信息:splitKeys = 被拆分的 data 数组字段(前端只追加这些字段) */
+  merge?: { action?: 'append'; batch?: number; total: number; splitKeys?: string[] };
 }
 
 export interface ToolConfirmRequiredEvent {

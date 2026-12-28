@@ -266,9 +266,11 @@ function makeSSEHandler(
                 const existingData = existing.data || {}
                 const incomingData = (event.result as any)?.data || {}
                 const mergedData: any = { ...existingData }
-                for (const key of Object.keys(incomingData)) {
-                  if (key === 'records' && Array.isArray(mergedData[key])) {
-                    mergedData[key] = [...mergedData[key], ...incomingData[key]]
+                // 只追加被后端拆分过的数组字段(未拆分的数组每批都会重复携带,盲合并会翻倍)
+                for (const key of event.merge.splitKeys ?? ['records']) {
+                  const incoming = incomingData[key]
+                  if (Array.isArray(incoming) && Array.isArray(mergedData[key])) {
+                    mergedData[key] = [...mergedData[key], ...incoming]
                   }
                 }
                 return { ...b, result: { ...existing, data: mergedData }, status: event.status as 'success' | 'error' }
