@@ -50,11 +50,12 @@ const PROMPT = `## 账单文件与导入流水数据
 ### 通用表格字段对应（其他 CSV/Excel/PDF 账单）
 当 analyze 返回 needsMapping=true 时,说明这是非支付宝/微信/京东的任意表格(CSV、Excel 或文字层 PDF),需要你根据返回的 headers(列头)、sampleRows(前 5 行样本)、columns(每列去重取值,最多 10 个)、autoSuggestedMapping(服务端预填建议,仅供参考)、firstRows(前 10 行原始行)产出字段映射:
 - **可读取任意行列确认结构**：当表头识别不准、列含义不清、需要查看前 10 行之外的数据或确认金额是否带正负号时,调用 read_import_table({ attachmentId, startRow, endRow, columns })。columns 支持列字母(["A","C"])或 1-based 列序号([1,3]);单次最多 200 行。它只读不写,返回原始单元格(含表头/空行在内的行号)
-- columnMapping:表头列名 → 系统字段。date(日期)、amount(金额)必填,可选 type(收支类型)、account(账户/支付方式)、toAccount(转账目标账户)、payer(交易方/商户)、category(分类)、owner(归属人/记账人,有该列就映射,导入时按行分配归属人)、remark(备注);列名必须与 headers 里的原文完全一致
+- columnMapping:表头列名 → 系统字段。date(日期)、amount(金额)必填,可选 time(交易时间列,当日期与时间分成两列时分别映射 date 与 time,服务端会拼接成完整日期时间,如 交易日期 20261226 + 交易时间 160434)、type(收支类型)、account(账户/支付方式)、toAccount(转账目标账户)、payer(交易方/商户)、category(分类)、owner(归属人/记账人,有该列就映射,导入时按行分配归属人)、remark(备注);列名必须与 headers 里的原文完全一致
 - **无收支类型列**(如银行流水只有金额列、金额带正负号)：不要硬编造 type 列/typeMapping，按下面处理：
   · 表格有明确统一方向（全部支出/全部收入/全部转账，或金额全为正数但实际都是支出）→ 传 fixedType="EXPENSE" / "INCOME" / "TRANSFER"；
   · 没有统一方向但金额带正负号（如 -24.81 支出、+2.66 收入）→ 不传 fixedType，服务端自动按金额正负推断（负数=支出、正数=收入，金额取绝对值）；
   · 既没有类型列、金额也没有正负号且方向不统一 → 用 read_import_table 查看确认；仍无法判断时告知用户缺收支类型列，请用户补充或指定整表类型；
+  · 注意「交易摘要 / Transaction Type」这类列常常只是交易方式或摘要（如 快捷支付/银联代付/结息），不是收支方向，不要映射为 type；可映射为 category，收支方向仍按金额正负推断；
 - typeMapping:有 type 列时,把该列每个取值 → INCOME / EXPENSE / TRANSFER。必须覆盖 columns 里该类型列出现的**全部**取值(如 支出/收入/退款/转账);漏掉的值会走兜底正则,仍识别不出会落「需处理」;取值为空/「/」这类无方向含义的行可不映射。没有 type 列时 typeMapping 传 {} 或省略
 - headerRow:一般直接沿用返回的 headerRow;若从 sampleRows / firstRows 看表头识别不对,用 read_import_table 看前若干行确认后改传正确的行号(从 1 开始)
 - **日期/金额格式无需手工改写**：服务端已兼容 20260101、20260101 10:30:00、2026/1/1、2026年1月1日、Excel 日期序列号等日期格式；金额兼容正负号、千分位、括号负数、全角、货币符号/单位。若仍有整列日期/金额解析报错，用 read_import_table 抽查原始单元格内容并向用户说明

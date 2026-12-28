@@ -71,7 +71,7 @@ export const IMPORT_SOURCE_LABELS: Record<string, string> = {
 
 // ── 列映射字段定义 ──
 
-export type ImportColumnField = 'date' | 'amount' | 'type' | 'account' | 'toAccount' | 'payer' | 'category' | 'owner' | 'remark';
+export type ImportColumnField = 'date' | 'time' | 'amount' | 'type' | 'account' | 'toAccount' | 'payer' | 'category' | 'owner' | 'remark';
 
 export interface ImportColumnFieldDef {
   key: ImportColumnField;
@@ -85,6 +85,7 @@ export interface ImportColumnFieldDef {
  */
 export const IMPORT_COLUMN_FIELDS: ImportColumnFieldDef[] = [
   { key: 'date', label: '日期', required: true },
+  { key: 'time', label: '时间', required: false },
   { key: 'amount', label: '金额', required: true },
   { key: 'type', label: '类型', required: false },
   { key: 'account', label: '账户', required: false },
@@ -105,19 +106,35 @@ export function isColumnMappingValid(mapping: Partial<Record<ImportColumnField, 
 /** 按表头正则规则自动检测列映射 */
 export function autoDetectColumns(headers: string[]): Partial<Record<ImportColumnField, string>> {
   const mapping: Partial<Record<ImportColumnField, string>> = {};
-  const rules: Record<ImportColumnField, RegExp[]> = {
-    date: [/日期/, /时间/, /date/i, /time/i],
+  // 日期列优先匹配「日期/date」;若没有日期列才退回「时间/time」(单个「交易时间」列通常含完整日期时间)
+  for (const header of headers) {
+    if (/日期|date/i.test(header)) { mapping.date = header; break; }
+  }
+  if (!mapping.date) {
+    for (const header of headers) {
+      if (/时间|time/i.test(header)) { mapping.date = header; break; }
+    }
+  }
+  // 独立的「时间/time」列(与日期列分开时映射为 time,由解析器拼接成完整时间)
+  for (const header of headers) {
+    if (header === mapping.date) continue;
+    if (/时间|time/i.test(header)) { mapping.time = header; break; }
+  }
+
+  const rules: Partial<Record<ImportColumnField, RegExp[]>> = {
     amount: [/金额/, /amount/i],
     type: [/收.?支/, /方向/, /类型/, /type/i, /出入/],
     account: [/支付方式/, /账户/, /付款方式/, /收款方式/, /account/i],
     toAccount: [/转账目标/, /目标账户/, /对方账户/, /收款账户/, /toAccount/i, /to_account/i],
-    payer: [/对方/, /交易方/, /商户/, /商家/, /payer/i, /merchant/i],
+    payer: [/对方/, /交易方/, /商户/, /商家/, /payer/i, /merchant/i, /counter\s*party/i, /counterparty/i],
     category: [/分类/, /category/i],
     owner: [/归属人/, /归属/, /记账人/, /使用人/, /owner/i],
     remark: [/备注/, /remark/i, /note/i, /附言/],
   };
   for (const [field, patterns] of Object.entries(rules) as [ImportColumnField, RegExp[]][]) {
     for (const header of headers) {
+      // 「账户余额 / 结余」是余额列而不是账户列(如银行流水列名「账户余额」),不能自动映射成 account
+      if (field === 'account' && /余额|结余|balance/i.test(header)) continue;
       for (const pattern of patterns) {
         if (pattern.test(header)) {
           mapping[field] = header;

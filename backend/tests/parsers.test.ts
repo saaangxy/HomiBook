@@ -1011,6 +1011,26 @@ describe('parseGenericTable', () => {
     if (!r.ok) expect(r.error).toContain('没有数据行');
   });
 
+  it('日期与时间分两列: 拼接为完整日期时间(20261226 + 160434 → 16:04:34)', async () => {
+    const csvWithTime = [
+      '交易日期,交易时间,交易金额,交易摘要',
+      '20261226,160434,-24.81,支付宝',
+      '2026-12-25,9:30,-37.12,微信',
+    ].join('\n');
+    const r = await parseGenericTable(Buffer.from(csvWithTime, 'utf8'), 'bank.csv', {
+      columnMapping: { date: '交易日期', time: '交易时间', amount: '交易金额', remark: '交易摘要' },
+      typeMapping: {},
+      headerRow: 1,
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.errors).toHaveLength(0);
+    expect(r.rows.map(x => [x.date, x.type, x.amount])).toEqual([
+      ['2026-12-26T16:04:34', 'EXPENSE', 24.81],
+      ['2026-12-25T09:30:00', 'EXPENSE', 37.12],
+    ]);
+  });
+
   it('Excel 文件同样支持映射解析', async () => {
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
@@ -1062,6 +1082,46 @@ describe('parseGenericTable', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.rows.map(x => [x.type, x.amount])).toEqual([['EXPENSE', 24.81], ['EXPENSE', 37.12]]);
+  });
+
+  it('双语表头(相邻中英文两行)与跨页重复表头行都被过滤', async () => {
+    const bilingual = [
+      'Date,Currency,Amount',
+      '日期,货币,金额',
+      '2026-12-01,CNY,-10',
+      'Date,Currency,Amount',
+      '日期,货币,金额',
+      '2026-12-02,CNY,-20',
+    ].join('\n');
+    const a = await analyzeGenericTable(Buffer.from(bilingual, 'utf8'), 'bank.csv');
+    expect(a.headerRow).toBe(1);
+    expect(a.headers).toEqual(['Date', 'Currency', 'Amount']);
+    expect(a.totalRows).toBe(2);
+    const r = await parseGenericTable(Buffer.from(bilingual, 'utf8'), 'bank.csv', {
+      columnMapping: { date: 'Date', amount: 'Amount' },
+      typeMapping: {},
+      headerRow: 1,
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.errors).toHaveLength(0);
+    expect(r.rows.map(x => [x.date.slice(0, 10), x.type, x.amount])).toEqual([
+      ['2026-12-01', 'EXPENSE', 10],
+      ['2026-12-02', 'EXPENSE', 20],
+    ]);
+  });
+
+  it('analyze: 伪类型列(取值非收支方向)且金额带正负号时不给 type 建议', async () => {
+    const csv2 = [
+      'Date,Currency,Transaction Amount,Transaction Type,Counter Party',
+      '2026-12-01,CNY,-17.50,快捷支付,上海拉扎斯信息科技有限公司',
+      '2026-12-02,CNY,284.50,银联代付,群接龙',
+    ].join('\n');
+    const a = await analyzeGenericTable(Buffer.from(csv2, 'utf8'), 'cmb.csv');
+    expect(a.autoSuggestedMapping.columnMapping.date).toBe('Date');
+    expect(a.autoSuggestedMapping.columnMapping.amount).toBe('Transaction Amount');
+    expect(a.autoSuggestedMapping.columnMapping.type).toBeUndefined();
+    expect(a.autoSuggestedMapping.typeMapping).toEqual({});
   });
 
   it('金额格式兼容: 货币符号/全角/尾随负号/空括号等', async () => {

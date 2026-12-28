@@ -676,6 +676,32 @@ export function detectHeaderIndex(lines: string[], maxScan = 60): number {
   return detectHeaderIndexFromRows(lines.map((l) => l.split(',')), maxScan)
 }
 
+/** 判断一行是否像表头(命中表头关键词且不含日期/金额等数据值),用于识别双语/多行表头 */
+function isHeaderLikeRow(cells: string[]): boolean {
+  const vals = (cells || []).map(c => (c || '').trim()).filter(Boolean)
+  if (vals.length === 0) return false
+  const hits = vals.filter(c => HEADER_PATTERNS.some(p => p.pattern.test(c))).length
+  const hasDataLike = vals.some(c =>
+    /^\d{4}[-/.年]?\d{1,2}/.test(c)
+    || /^\d{8}(\d{4,6})?$/.test(c)
+    || /^\(?[-+]?\d[\d,]*(\.\d+)?\)?-?$/.test(c))
+  return hits >= Math.min(2, vals.length) && !hasDataLike
+}
+
+/** 表头变体(如中英文双语表头相邻两行):跨页重复时任意一行匹配都按表头过滤 */
+function collectHeaderVariants(rows: string[][], headerIndex: number): string[][] {
+  const variants: string[][] = [(rows[headerIndex] || []).map(c => (c || '').trim())]
+  for (const idx of [headerIndex - 1, headerIndex + 1]) {
+    const row = rows[idx]
+    if (row && isHeaderLikeRow(row)) variants.push(row.map(c => (c || '').trim()))
+  }
+  return variants
+}
+
+function matchesAnyHeaderRow(cells: string[], variants: string[][]): boolean {
+  return variants.some(h => sameRow(cells, h))
+}
+
 interface MappedSourceRow {
   rowIndex: number
   empty: boolean
@@ -708,6 +734,7 @@ function buildRowsFromMapping(
 
     try {
       const dateStr = getField('date')
+      const timeStr = getField('time')
       const amountStr = getField('amount')
       const typeStr = getField('type')
       const account = getField('account')
@@ -717,9 +744,11 @@ function buildRowsFromMapping(
       const owner = getField('owner')
       const remark = getField('remark')
 
-      const date = parseDateStr(dateStr)
+      // 日期与时间分列时(如交易日期 20261226 + 交易时间 160434)拼接后解析,保留时分秒
+      const dateInput = timeStr ? `${dateStr.trim()} ${timeStr.trim()}`.trim() : dateStr
+      const date = parseDateStr(dateInput)
       if (!date) {
-        errors.push(`第${rowIndex}行: 日期格式无法解析 "${dateStr}"`)
+        errors.push(`第${rowIndex}行: 日期格式无法解析 "${dateStr}"${timeStr ? ` / 时间 "${timeStr}"` : ''}`)
         continue
       }
 
@@ -874,8 +903,8 @@ export function parseCsvWithMapping(
 
 // ---- 通用表格(其他 CSV/Excel):表结构分析 + 助手字段映射校验/解析 ----
 
-/** 可映射的系统字段(顺序与 IMPORT_COLUMN_FIELDS 一致,date/amount 必填;type 可选) */
-export const IMPORT_MAPPING_FIELDS: ImportColumnField[] = ['date', 'amount', 'type', 'account', 'toAccount', 'payer', 'category', 'owner', 'remark']
+/** 可映射的系统字段(顺序与 IMPORT_COLUMN_FIELDS 一致,date/amount 必填;time/type 等可选) */
+export const IMPORT_MAPPING_FIELDS: ImportColumnField[] = ['date', 'time', 'amount', 'type', 'account', 'toAccount', 'payer', 'category', 'owner', 'remark']
 const REQUIRED_MAPPING_FIELDS: ImportColumnField[] = ['date', 'amount']
 const VALID_RECORD_TYPES = ['INCOME', 'EXPENSE', 'TRANSFER']
 
@@ -935,7 +964,8 @@ interface PdfTextItem {
 function joinWrappedText(a: string, b: string): string {
   if (!a) return b
   if (!b) return a
-  if (/[A-Za-z0-9]$/.test(a) && /^[A-Za-z0-9]/.test(b)) return `${a} ${b}`
+  // 纯英文单词折行补空格;数字/单号折行(如商家单号 ONP...685 + 89173216)直接拼接
+  if (/[A-Za-z]$/.test(a) && /^[A-Za-z]/.test(b)) return `${a} ${b}`
   return `${a}${b}`
 }
 
@@ -1024,16 +1054,8 @@ function pdfItemsToRows(items: PdfTextItem[], opts: { skipPreamble?: boolean } =
     return colCount - 1
   }
 
-  // 典型行距取 75 分位(续行间距通常只有正常行距的 1/3 ~ 2/3)
-  const yGaps: number[] = []
-  for (let i = anchorIdx + 1; i < visualRows.length; i++) {
-    const gap = visualRows[i - 1].y - visualRows[i].y
-    if (gap > 0) yGaps.push(gap)
-  }
-  yGaps.sort((a, b) => a - b)
-  const typicalY = yGaps.length > 0 ? yGaps[Math.floor(yGaps.length * 0.75)] : 0
-
-  let prevAligned: string[] | null = null
+  // 对齐成视觉行(保留 y 坐标,供合并折行续行判断上下顺序)
+  const alignedVisualRows: { y: number; cells: string[] }[] = []
   for (let i = anchorIdx; i < visualRows.length; i++) {
     const row = visualRows[i]
     const aligned = new Array<string>(colCount).fill('')
@@ -1044,22 +1066,31 @@ function pdfItemsToRows(items: PdfTextItem[], opts: { skipPreamble?: boolean } =
       aligned[col] = aligned[col] ? `${aligned[col]}${pendingSpace ? ' ' : ''}${it.str}` : it.str
       pendingSpace = false
     }
-    if (!aligned.some(v => v.trim() !== '')) continue
+    if (aligned.some(v => v.trim() !== '')) alignedVisualRows.push({ y: row.y, cells: aligned })
+  }
 
-    const yGap = i > anchorIdx ? visualRows[i - 1].y - row.y : Infinity
-    const looksContinuation = i > anchorIdx
-      && !!prevAligned
-      && !aligned[0].trim()
-      && typicalY > 0
-      && yGap < typicalY * 0.75
-    if (looksContinuation && prevAligned) {
-      for (let c = 0; c < colCount; c++) {
-        if (aligned[c]) prevAligned[c] = prevAligned[c] ? joinWrappedText(prevAligned[c], aligned[c]) : aligned[c]
-      }
-      continue
+  // 逻辑行 = 首列有值的行;首列为空的行是单元格折行续行(可能出现在逻辑行上方或下方,如招行 PDF 对手信息居中多行)
+  const mainRows = alignedVisualRows.filter(r => r.cells[0].trim() !== '')
+  if (mainRows.length === 0) {
+    return [...rows, ...alignedVisualRows.map(r => r.cells)]
+  }
+  const cellsByMain = mainRows.map(r => r.cells.map(c => (c ? [{ y: r.y, text: c }] : []) as { y: number; text: string }[]))
+  for (const r of alignedVisualRows) {
+    if (r.cells[0].trim() !== '') continue
+    let target = 0
+    let bestDist = Infinity
+    for (let m = 0; m < mainRows.length; m++) {
+      const dist = Math.abs(mainRows[m].y - r.y)
+      if (dist < bestDist) { bestDist = dist; target = m }
     }
-    rows.push(aligned)
-    prevAligned = aligned
+    for (let c = 0; c < colCount; c++) {
+      if (r.cells[c]) cellsByMain[target][c].push({ y: r.y, text: r.cells[c] })
+    }
+  }
+  for (const perCol of cellsByMain) {
+    rows.push(perCol.map(list => list
+      .sort((a, b) => b.y - a.y)
+      .reduce((acc, it) => (acc ? joinWrappedText(acc, it.text) : it.text), '')))
   }
   return rows
 }
@@ -1115,8 +1146,8 @@ async function readPdfRows(buffer: Buffer): Promise<string[][]> {
       }
       if (items.some(i => !i.space)) extractedText = true
       const pageRows = pdfItemsToRows(items, { skipPreamble: p > 1 })
-      // 去掉页脚(免责声明/页码等只有 1~2 个单元格且不含日期/金额的尾部行),避免被当成数据行报日期错误
-      while (pageRows.length > 1) {
+      // 去掉页脚(免责声明/页码/尾部说明等只有 1~2 个单元格且不含日期/金额的行),避免被当成数据行报日期错误
+      while (pageRows.length > 0) {
         const last = pageRows[pageRows.length - 1]
         const nonEmpty = last.filter(Boolean)
         const hasDateLike = nonEmpty.some(c => /^\d{4}[-/.年]?\d{1,2}/.test(c) || /^\d{8}(\d{4,6})?$/.test(c))
@@ -1179,8 +1210,9 @@ export async function analyzeGenericTable(buffer: Buffer, filename = '', headerR
   const cols = headerCells.map((name, idx) => ({ name, idx })).filter(c => c.name !== '')
   if (cols.length === 0) throw new Error('表头行为空，无法识别列名')
 
-  // 过滤空行与跨页重复的表头行(PDF 多页导出常在每页顶部重复表头)
-  const dataRows = rows.slice(headerIndex + 1).filter(r => r.some(c => (c || '').trim() !== '') && !sameRow(r, headerCells))
+  // 过滤空行与跨页重复的表头行(PDF 多页导出常在每页顶部重复表头;双语表头相邻两行都过滤)
+  const headerVariants = collectHeaderVariants(rows, headerIndex)
+  const dataRows = rows.slice(headerIndex + 1).filter(r => r.some(c => (c || '').trim() !== '') && !matchesAnyHeaderRow(r, headerVariants))
   if (dataRows.length === 0) throw new Error('文件无数据')
 
   const headers = cols.map(c => c.name)
@@ -1201,13 +1233,26 @@ export async function analyzeGenericTable(buffer: Buffer, filename = '', headerR
   })
 
   const autoColumnMapping = autoDetectColumns(headers)
-  const typeValues = autoColumnMapping.type ? (distinctByCol.get(autoColumnMapping.type) ?? []).slice(0, 30) : []
+  let typeValues = autoColumnMapping.type ? (distinctByCol.get(autoColumnMapping.type) ?? []).slice(0, 30) : []
+  let autoTypeMapping = autoDetectTypeMapping(typeValues)
+  // 形似类型列但取值不是收支方向(如招行 Transaction Type = 快捷支付/银联代付)且金额本身带正负号时,
+  // 不建议把该列当 type(否则所有行会识别失败);改由金额正负推断,该列可留作 category
+  if (autoColumnMapping.type && typeValues.length > 0 && Object.keys(autoTypeMapping).length === 0) {
+    const amountVals = (autoColumnMapping.amount ? (distinctByCol.get(autoColumnMapping.amount) ?? []) : []).map(v => v.trim()).filter(Boolean)
+    const hasNegative = amountVals.some(v => v.startsWith('-'))
+    const hasPositive = amountVals.some(v => !v.startsWith('-'))
+    if (hasNegative && hasPositive) {
+      delete autoColumnMapping.type
+      typeValues = []
+      autoTypeMapping = {}
+    }
+  }
   return {
     headerRow,
     headers,
     sampleRows,
     columns,
-    autoSuggestedMapping: { columnMapping: autoColumnMapping, typeMapping: autoDetectTypeMapping(typeValues) },
+    autoSuggestedMapping: { columnMapping: autoColumnMapping, typeMapping: autoTypeMapping },
     totalRows: dataRows.length,
     firstRows: rows.slice(0, 10),
   }
@@ -1221,7 +1266,7 @@ export type MappingParamsCheck =
 export function validateMappingParams(input: { columnMapping?: unknown; typeMapping?: unknown; headerRow?: unknown; fixedType?: unknown }): MappingParamsCheck {
   const { columnMapping, typeMapping, headerRow, fixedType } = input
   if (!columnMapping || typeof columnMapping !== 'object' || Array.isArray(columnMapping)) {
-    return { ok: false, error: 'columnMapping 必须是对象：{ date: 列名, amount: 列名, 可选 type/account/toAccount/payer/category/owner/remark }' }
+    return { ok: false, error: 'columnMapping 必须是对象：{ date: 列名, amount: 列名, 可选 time/type/account/toAccount/payer/category/owner/remark }' }
   }
   const rawCm = columnMapping as Record<string, unknown>
   const missing = REQUIRED_MAPPING_FIELDS.filter(k => typeof rawCm[k] !== 'string' || !(rawCm[k] as string).trim())
@@ -1317,15 +1362,16 @@ export async function parseGenericTable(buffer: Buffer, filename: string, mappin
     }
   }
 
+  const headerVariants = collectHeaderVariants(rows, headerIndex)
   const rawDataRows = rows.slice(headerIndex + 1)
-  if (!rawDataRows.some(cells => cells.some(c => (c || '').trim() !== '') && !sameRow(cells, headerCells))) {
+  if (!rawDataRows.some(cells => cells.some(c => (c || '').trim() !== '') && !matchesAnyHeaderRow(cells, headerVariants))) {
     return { ok: false, error: `表头行(第 ${headerIndex + 1} 行)之后没有数据行，请检查 headerRow 是否指向了表头行` }
   }
 
   const items: MappedSourceRow[] = rawDataRows.map((cells, i) => ({
     rowIndex: headerIndex + i + 2,
-    // 空行与跨页重复的表头行都跳过
-    empty: !cells.some(c => (c || '').trim() !== '') || sameRow(cells, headerCells),
+    // 空行与跨页重复的表头行(含双语表头另一种语言行)都跳过
+    empty: !cells.some(c => (c || '').trim() !== '') || matchesAnyHeaderRow(cells, headerVariants),
     getField: (field: string): string => {
       const col = mapping.columnMapping[field]
       if (!col) return ''

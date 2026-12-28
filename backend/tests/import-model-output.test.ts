@@ -53,29 +53,26 @@ describe('compactImportModelOutput', () => {
 })
 
 describe('splitResultBatches', () => {
-  it('拆分超长数组并返回被拆分的字段名(未拆分数组不重复累加)', () => {
+  it('只拆分 records; unmatchedCategories 等数组不拆分(兼容老前端只合并 records)', () => {
     const records = Array.from({ length: 120 }, (_, i) => ({ rowIndex: i + 1 }))
-    const unmatchedCategories = Array.from({ length: 52 }, (_, i) => ({ sourceCategory: `c${i}` }))
+    const unmatchedCategories = Array.from({ length: 66 }, (_, i) => ({ sourceCategory: `c${i}` }))
     const allDictItems = [{ code: 'x' }]
     const result = { success: true, data: { records, unmatchedCategories, allDictItems } }
     const { batches, splitKeys } = splitResultBatches(result, 50)
-    expect(splitKeys.sort()).toEqual(['records', 'unmatchedCategories'])
+    expect(splitKeys).toEqual(['records'])
     expect(batches).toHaveLength(3)
     expect(batches.map(b => b.data.records.length)).toEqual([50, 50, 20])
-    expect(batches.map(b => b.data.unmatchedCategories.length)).toEqual([50, 2, 0])
-    // 未拆分字段每批都完整携带,前端合并时不应追加
+    // 分类等数组每批完整携带(老前端忽略后续批次的非 records 字段也不会丢分类)
+    expect(batches.every(b => b.data.unmatchedCategories.length === 66)).toBe(true)
     expect(batches.every(b => b.data.allDictItems.length === 1)).toBe(true)
-    // 按 splitKeys 合并后与原始数据一致
-    const merged: Record<string, any[]> = {}
-    for (const b of batches) {
-      for (const key of splitKeys) merged[key] = [...(merged[key] ?? []), ...b.data[key]]
-    }
-    expect(merged.records).toHaveLength(120)
-    expect(merged.unmatchedCategories).toHaveLength(52)
+    // 按 splitKeys 合并 records 后与原始数据一致
+    const mergedRecords: any[] = []
+    for (const b of batches) mergedRecords.push(...b.data.records)
+    expect(mergedRecords).toHaveLength(120)
   })
 
-  it('没有超长数组时不拆分', () => {
-    const result = { success: true, data: { records: [1, 2, 3] } }
+  it('records 未超长时即使其他数组 >50 也不拆分', () => {
+    const result = { success: true, data: { records: [1, 2, 3], unmatchedCategories: Array.from({ length: 66 }, (_, i) => i) } }
     const out = splitResultBatches(result, 50)
     expect(out.batches).toEqual([result])
     expect(out.splitKeys).toEqual([])

@@ -159,6 +159,14 @@ describe('autoDetectColumns', () => {
     });
   });
 
+  it('日期与时间分列时分别映射 date / time', () => {
+    const mapping = autoDetectColumns(['序号', '摘要', '交易日期', '交易时间', '交易金额', '账户余额']);
+    expect(mapping.date).toBe('交易日期');
+    expect(mapping.time).toBe('交易时间');
+    expect(mapping.amount).toBe('交易金额');
+    expect(mapping.account).toBeUndefined();
+  });
+
   it('英文表头', () => {
     const mapping = autoDetectColumns(['Date', 'Amount', 'Type', 'Account', 'Payer', 'Category', 'Remark']);
     expect(mapping).toEqual({
@@ -172,6 +180,12 @@ describe('autoDetectColumns', () => {
     });
   });
 
+  it('英文 Counter Party 识别为 payer', () => {
+    const mapping = autoDetectColumns(['Date', 'Currency', 'Transaction Amount', 'Balance', 'Transaction Type', 'Counter Party']);
+    expect(mapping.payer).toBe('Counter Party');
+    expect(mapping.account).toBeUndefined();
+  });
+
   it('转账目标列', () => {
     const mapping = autoDetectColumns(['日期', '金额', '类型', '转账目标']);
     expect(mapping.toAccount).toBe('转账目标');
@@ -180,6 +194,13 @@ describe('autoDetectColumns', () => {
   it('归属人列', () => {
     expect(autoDetectColumns(['日期', '金额', '类型', '归属人']).owner).toBe('归属人');
     expect(autoDetectColumns(['Date', 'Amount', 'Type', 'Owner']).owner).toBe('Owner');
+  });
+
+  it('账户余额列不会被误识别为 account', () => {
+    const mapping = autoDetectColumns(['序号', '摘要', '交易日期', '交易金额', '账户余额', '交易地点/附言', '对方账号与户名']);
+    expect(mapping.account).toBeUndefined();
+    expect(mapping.date).toBe('交易日期');
+    expect(mapping.amount).toBe('交易金额');
   });
 
   it('无匹配表头返回空映射', () => {

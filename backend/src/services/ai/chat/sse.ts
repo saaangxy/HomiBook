@@ -92,38 +92,25 @@ export function friendlyAIErrorMessage(err: unknown): string {
 }
 
 /**
- * 将 result.data 中超过 batchSize 的数组字段拆分，返回分批发货的 result 数组与被拆分的字段名。
+ * 将 result.data.records 中超过 batchSize 的数组拆分成多批推送,返回批次与 splitKeys。
  *
- * 前端按 `splitKeys` 只对「被拆分过的数组字段」做追加合并 —— 不能盲合并所有数组:
- * 未超过 batchSize 的数组(如 allDictItems)在每个批次里都会完整重复出现,追加会翻倍。
+ * 只拆分 records 一个数组:老版本前端只会把 records 的后续批次追加合并,
+ * 若同时拆分 unmatchedCategories 等其他数组(如预览卡 66 个分类决议),旧前端会丢弃后续批次里的分类,
+ * 导致卡片上漏行、确认时服务端报「分类未映射」。其他数组(未拆分)在每批中完整重复携带,
+ * 新版前端按 splitKeys 只对 records 追加,不重复合并它们。
  */
 export function splitResultBatches(result: any, batchSize: number): { batches: any[]; splitKeys: string[] } {
   const data = result?.data
   if (!data || typeof data !== 'object') return { batches: [result], splitKeys: [] }
+  const records = data.records
+  if (!Array.isArray(records) || records.length <= batchSize) return { batches: [result], splitKeys: [] }
 
-  const arrayFields: { key: string; items: any[] }[] = []
-  for (const [key, value] of Object.entries(data)) {
-    if (Array.isArray(value) && value.length > batchSize) {
-      arrayFields.push({ key, items: value as any[] })
-    }
-  }
-
-  if (arrayFields.length === 0) return { batches: [result], splitKeys: [] }
-
-  // 以最长数组为准计算批次数
-  const maxLength = Math.max(...arrayFields.map(f => f.items.length))
-  const totalBatches = Math.ceil(maxLength / batchSize)
-
+  const totalBatches = Math.ceil(records.length / batchSize)
   const batches: any[] = []
   for (let i = 0; i < totalBatches; i++) {
-    const batchData: any = { ...data }
-    for (const { key, items } of arrayFields) {
-      const start = i * batchSize
-      const end = start + batchSize
-      batchData[key] = items.slice(start, end)
-    }
+    const start = i * batchSize
+    const batchData: any = { ...data, records: records.slice(start, start + batchSize) }
     batches.push({ ...result, data: batchData })
   }
-
-  return { batches, splitKeys: arrayFields.map(f => f.key) }
+  return { batches, splitKeys: ['records'] }
 }

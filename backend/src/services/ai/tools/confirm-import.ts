@@ -31,6 +31,7 @@ export const confirmImportTool: ToolDef = {
         description: '通用 CSV/Excel 的列映射(表头列名 → 系统字段),必须与 preview_import 传入的完全一致',
         properties: {
           date: { type: 'string', description: '日期列名' },
+          time: { type: 'string', description: '交易时间列名(可选),日期与时间分两列时与 date 拼接,与 preview_import 一致' },
           amount: { type: 'string', description: '金额列名' },
           type: { type: 'string', description: '收支类型列名(可选;无类型列时不传,用 fixedType 或金额正负推断)' },
           account: { type: 'string', description: '账户/支付方式列名(可选)' },

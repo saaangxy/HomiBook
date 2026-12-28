@@ -37,6 +37,7 @@ export const previewImportTool: ToolDef = {
         description: '通用 CSV/Excel 的列映射(表头列名 → 系统字段)。传了即走通用表格解析;列名必须与表头完全一致',
         properties: {
           date: { type: 'string', description: '日期列名' },
+          time: { type: 'string', description: '交易时间列名(可选):日期与时间分成两列时映射,与 date 拼接成完整日期时间(如 20261226 + 160434)' },
           amount: { type: 'string', description: '金额列名' },
           type: { type: 'string', description: '收支类型列名(可选;无类型列时不传,用 fixedType 或金额正负推断)' },
           account: { type: 'string', description: '账户/支付方式列名(可选)' },
