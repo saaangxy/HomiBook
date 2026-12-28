@@ -27,7 +27,7 @@ import {
   parseAlipayCSV,
   parseWechatXlsx,
   parseJdCSV,
-  parseCsvWithMapping,
+  parseGenericTable,
   analyzeGenericTable,
   validateMappingParams,
   type ImportTableMapping,
@@ -243,32 +243,26 @@ export async function importExportRoutes(app: FastifyInstance) {
     } else if (source === 'csv') {
       const columnMappingRaw = fields.columnMapping?.value
       const typeMappingRaw = fields.typeMapping?.value
-      if (!columnMappingRaw || !typeMappingRaw) {
-        return reply.status(400).send({ message: '缺少 columnMapping 或 typeMapping 参数' })
+      if (!columnMappingRaw) {
+        return reply.status(400).send({ message: '缺少 columnMapping 参数' })
       }
-      let columnMapping: Record<string, string>
-      let typeMapping: Record<string, string>
+      let columnMapping: unknown
+      let typeMapping: unknown = {}
       try {
         columnMapping = JSON.parse(columnMappingRaw)
-        typeMapping = JSON.parse(typeMappingRaw)
+        if (typeMappingRaw) typeMapping = JSON.parse(typeMappingRaw)
       } catch {
         return reply.status(400).send({ message: 'columnMapping 或 typeMapping JSON 格式错误' })
       }
-      if (!columnMapping.date || !columnMapping.amount || !columnMapping.type) {
-        return reply.status(400).send({ message: 'columnMapping 必须包含 date, amount, type' })
-      }
-      const validTypes = ['INCOME', 'EXPENSE', 'TRANSFER']
-      for (const v of Object.values(typeMapping)) {
-        if (!validTypes.includes(v)) {
-          return reply.status(400).send({ message: `typeMapping 包含无效类型: ${v}` })
-        }
-      }
       const headerRowRaw = (fields.headerRow?.value || '').trim()
       const headerRow = headerRowRaw ? parseInt(headerRowRaw, 10) : undefined
-      if (headerRow !== undefined && (isNaN(headerRow) || headerRow < 1)) {
-        return reply.status(400).send({ message: '表头行号必须为正整数' })
-      }
-      parseResult = parseCsvWithMapping(buffer, columnMapping, typeMapping, headerRow)
+      const fixedTypeRaw = (fields.fixedType?.value || '').trim() || undefined
+      // 与 AI 通用表格导入同一套参数校验 + 解析(支持 CSV/Excel/文字层 PDF、无类型列 fixedType/金额正负推断)
+      const checked = validateMappingParams({ columnMapping, typeMapping, headerRow, fixedType: fixedTypeRaw })
+      if (!checked.ok) return reply.status(400).send({ message: checked.error })
+      const parsed = await parseGenericTable(buffer, data.filename, checked.mapping)
+      if (!parsed.ok) return reply.status(400).send({ message: parsed.error })
+      parseResult = { rows: parsed.rows, errors: parsed.errors }
     } else {
       return reply.status(400).send({ message: '不支持的来源' })
     }
@@ -361,6 +355,8 @@ export async function importExportRoutes(app: FastifyInstance) {
     columnMapping: z.record(z.string(), z.string()).optional(),
     typeMapping: z.record(z.string(), z.string()).optional(),
     headerRow: z.number().int().optional(),
+    /** 无收支类型列时的整表固定类型(不传则按金额正负推断) */
+    fixedType: z.enum(RECORD_TYPES).optional(),
   })
 
   app.post('/import/check', {
@@ -381,8 +377,8 @@ export async function importExportRoutes(app: FastifyInstance) {
     if (!file) return reply.status(404).send({ message: '账单文件不存在或已过期' })
     // 通用表格:用与预览一致的字段映射重新解析
     let mapping: ImportTableMapping | undefined
-    if (body.columnMapping != null || body.typeMapping != null || body.headerRow != null) {
-      const checked = validateMappingParams({ columnMapping: body.columnMapping, typeMapping: body.typeMapping, headerRow: body.headerRow })
+    if (body.columnMapping != null || body.typeMapping != null || body.headerRow != null || body.fixedType != null) {
+      const checked = validateMappingParams({ columnMapping: body.columnMapping, typeMapping: body.typeMapping, headerRow: body.headerRow, fixedType: body.fixedType })
       if (!checked.ok) return reply.status(400).send({ message: checked.error })
       mapping = checked.mapping
     }

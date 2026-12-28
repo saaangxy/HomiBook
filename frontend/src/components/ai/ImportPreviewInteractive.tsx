@@ -148,6 +148,8 @@ interface Props {
     columnMapping?: Record<string, string>
     typeMapping?: Record<string, string>
     headerRow?: number
+    /** 无类型列时的整表固定类型(不传则按金额正负推断) */
+    fixedType?: string
   }
 }
 
@@ -1042,6 +1044,7 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
                     ...(aiArgs?.columnMapping ? { columnMapping: aiArgs.columnMapping } : {}),
                     ...(aiArgs?.typeMapping ? { typeMapping: aiArgs.typeMapping } : {}),
                     ...(aiArgs?.headerRow != null ? { headerRow: aiArgs.headerRow } : {}),
+                    ...(aiArgs?.fixedType ? { fixedType: aiArgs.fixedType } : {}),
                   })
                   if (!check.canProceed) {
                     setConfirmError(check.blockReasons.join('；') || '服务端校验未通过')

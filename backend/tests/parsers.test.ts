@@ -70,8 +70,22 @@ describe('parseDateStr', () => {
     expect(parseDateStr('abc')).toBeNull();
   });
 
-  it('非法日期(13月)返回 null', () => {
+  it('非法日期(13月/2月30日)返回 null', () => {
     expect(parseDateStr('2024-13-01')).toBeNull();
+    expect(parseDateStr('2024-02-30')).toBeNull();
+  });
+
+  it('紧凑日期 YYYYMMDD / YYYYMMDDHHmmss(PDF/银行流水)', () => {
+    expect(parseDateStr('20260101')).toBe('2026-01-01T00:00:00');
+    expect(parseDateStr('20260101 10:30:00')).toBe('2026-01-01T10:30:00');
+    expect(parseDateStr('20260101103000')).toBe('2026-01-01T10:30:00');
+    expect(parseDateStr('20260101 1030')).toBe('2026-01-01T10:30:00');
+  });
+
+  it('点分隔日期与 Excel 日期序列号', () => {
+    expect(parseDateStr('2024.01.05')).toBe('2024-01-05T00:00:00');
+    // 46023 = 2026-01-01(1900 日期系统)
+    expect(parseDateStr('46023')).toBe('2026-01-01T00:00:00');
   });
 });
 
@@ -698,13 +712,14 @@ describe('parseCsvWithMapping', () => {
     expect(r.rows.map((x) => x.type)).toEqual(['INCOME', 'TRANSFER', 'UNKNOWN']);
   });
 
-  it('无类型列 → UNKNOWN,账户缺省为 导入账户', () => {
+  it('无类型列 → 按金额正负推断(正数收入/负数支出),账户缺省为 导入账户', () => {
     const r = parseCsvWithMapping(
-      Buffer.from(csv(['2024-01-15,25'], { header: '日期,金额' })),
+      Buffer.from(csv(['2024-01-15,25', '2024-01-16,-30'], { header: '日期,金额' })),
       mapping,
       {},
     );
-    expect(r.rows[0].type).toBe('UNKNOWN');
+    expect(r.rows.map(x => x.type)).toEqual(['INCOME', 'EXPENSE']);
+    expect(r.rows[1].amount).toBe(30);
     expect(r.rows[0].accountName).toBe('导入账户');
   });
 
@@ -896,10 +911,20 @@ describe('validateMappingParams', () => {
     expect(r).toEqual({ ok: true, mapping: { columnMapping: ok.columnMapping, typeMapping: ok.typeMapping, headerRow: 2 } });
   });
 
-  it('缺必填字段(date/amount/type)报错', () => {
-    const r = validateMappingParams({ columnMapping: { date: '日期', amount: '金额' }, typeMapping: {} });
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.error).toContain('type');
+  it('缺必填字段(date/amount)报错;type 列可选', () => {
+    const missingAmount = validateMappingParams({ columnMapping: { date: '日期' }, typeMapping: {} });
+    expect(missingAmount.ok).toBe(false);
+    if (!missingAmount.ok) expect(missingAmount.error).toContain('amount');
+    const noType = validateMappingParams({ columnMapping: { date: '日期', amount: '金额' } });
+    expect(noType.ok).toBe(true);
+    if (noType.ok) expect(noType.mapping.typeMapping).toEqual({});
+  });
+
+  it('fixedType 支持固定整表类型;非法值报错', () => {
+    const ok = validateMappingParams({ columnMapping: { date: '日期', amount: '金额' }, fixedType: 'EXPENSE' });
+    expect(ok.ok).toBe(true);
+    if (ok.ok) expect(ok.mapping.fixedType).toBe('EXPENSE');
+    expect(validateMappingParams({ columnMapping: { date: '日期', amount: '金额' }, fixedType: 'OUT' }).ok).toBe(false);
   });
 
   it('未知字段名报错并列出可用字段', () => {
@@ -1000,6 +1025,59 @@ describe('parseGenericTable', () => {
     });
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.rows[0]).toMatchObject({ type: 'EXPENSE', amount: 20, tags: ['导入', 'Excel'] });
+  });
+
+  it('无类型列: 按金额正负推断(负数=支出、正数=收入,金额取绝对值) + 紧凑日期', async () => {
+    const noTypeCsv = [
+      '交易日期,交易金额,摘要',
+      '20260105,-24.81,消费',
+      '20260106,+100.00,工资',
+      '20260107,"(1,234.56)",括号负数',
+      '20260108,"￥1,000.00",正数',
+    ].join('\n');
+    const r = await parseGenericTable(Buffer.from(noTypeCsv, 'utf8'), 'bank.csv', {
+      columnMapping: { date: '交易日期', amount: '交易金额', remark: '摘要' },
+      typeMapping: {},
+      headerRow: 1,
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.errors).toHaveLength(0);
+    expect(r.rows.map(x => [x.date.slice(0, 10), x.type, x.amount])).toEqual([
+      ['2026-01-05', 'EXPENSE', 24.81],
+      ['2026-01-06', 'INCOME', 100],
+      ['2026-01-07', 'EXPENSE', 1234.56],
+      ['2026-01-08', 'INCOME', 1000],
+    ]);
+  });
+
+  it('无类型列 + fixedType: 整表固定类型(正数金额也按 fixedType)', async () => {
+    const csv2 = ['日期,金额,摘要', '20260105,24.81,消费', '20260106,37.12,消费'].join('\n');
+    const r = await parseGenericTable(Buffer.from(csv2, 'utf8'), 'bank.csv', {
+      columnMapping: { date: '日期', amount: '金额', remark: '摘要' },
+      typeMapping: {},
+      headerRow: 1,
+      fixedType: 'EXPENSE',
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.rows.map(x => [x.type, x.amount])).toEqual([['EXPENSE', 24.81], ['EXPENSE', 37.12]]);
+  });
+
+  it('金额格式兼容: 货币符号/全角/尾随负号/空括号等', async () => {
+    const csv3 = ['日期,金额', '20260105,"1,234.56"', '20260106,"-￥２４.８１"', '20260107,37.12-'].join('\n');
+    const r = await parseGenericTable(Buffer.from(csv3, 'utf8'), 'bank.csv', {
+      columnMapping: { date: '日期', amount: '金额' },
+      typeMapping: {},
+      headerRow: 1,
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.rows.map(x => [x.type, x.amount])).toEqual([
+      ['INCOME', 1234.56],
+      ['EXPENSE', 24.81],
+      ['EXPENSE', 37.12],
+    ]);
   });
 });
 
@@ -1106,5 +1184,49 @@ describe('PDF 表格:文字层抽取 + 映射解析', () => {
   it('无文字层(扫描件)PDF → 明确报错提示暂不支持', async () => {
     const scanned = makePdf([[]]);
     await expect(analyzeGenericTable(scanned, 'scan.pdf')).rejects.toThrow('未从 PDF 中提取到文字内容');
+  });
+
+  it('PDF 折行续行按列合并 + 缺列不左移 + 无类型列按金额正负推断', async () => {
+    // 用显式坐标构造一页:第一行对方/备注折到下一紧凑行;第二行无备注列;紧凑日期 + 正负号金额
+    const pageItems = (rows: { str: string; x: number; y: number }[][]): Buffer => {
+      const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+      let content = '';
+      for (const row of rows) for (const it of row) content += `BT /F1 10 Tf ${it.x} ${it.y} Td (${esc(it.str)}) Tj ET\n`;
+      const objects: string[] = [];
+      objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+      objects[2] = '<< /Type /Pages /Kids [3 0 R] /Count 1 >>';
+      objects[3] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 400] /Resources << /Font << /F1 5 0 R >> >> /Contents 4 0 R >>';
+      objects[4] = `<< /Length ${Buffer.byteLength(content)} >>\nstream\n${content}\nendstream`;
+      objects[5] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
+      let pdf = '%PDF-1.4\n';
+      const offsets: number[] = [];
+      for (let i = 1; i < objects.length; i++) {
+        offsets[i] = Buffer.byteLength(pdf);
+        pdf += `${i} 0 obj\n${objects[i]}\nendobj\n`;
+      }
+      const xrefPos = Buffer.byteLength(pdf);
+      pdf += `xref\n0 ${objects.length}\n0000000000 65535 f \n`;
+      for (let i = 1; i < objects.length; i++) pdf += `${String(offsets[i]).padStart(10, '0')} 00000 n \n`;
+      pdf += `trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF\n`;
+      return Buffer.from(pdf, 'latin1');
+    };
+    const pdf = pageItems([
+      [{ str: 'Date', x: 20, y: 100 }, { str: 'Amount', x: 120, y: 100 }, { str: 'Payer', x: 260, y: 100 }, { str: 'Remark', x: 360, y: 100 }],
+      [{ str: '20260105', x: 20, y: 80 }, { str: '-24.81', x: 120, y: 80 }, { str: 'Shanghai Rui', x: 260, y: 80 }, { str: 'refund-a', x: 360, y: 80 }],
+      [{ str: 'Co Ltd', x: 260, y: 72 }, { str: 'note-b', x: 360, y: 72 }],
+      [{ str: '20260106', x: 20, y: 55 }, { str: '+100.00', x: 120, y: 55 }, { str: 'Huide', x: 260, y: 55 }],
+    ]);
+    const r = await parseGenericTable(pdf, 'bill.pdf', {
+      columnMapping: { date: 'Date', amount: 'Amount', payer: 'Payer', remark: 'Remark' },
+      typeMapping: {},
+      headerRow: 1,
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.errors).toHaveLength(0);
+    expect(r.rows).toHaveLength(2);
+    expect(r.rows[0]).toMatchObject({ type: 'EXPENSE', amount: 24.81, payer: 'Shanghai Rui Co Ltd', remark: 'refund-a note-b' });
+    expect(r.rows[1]).toMatchObject({ type: 'INCOME', amount: 100, payer: 'Huide' });
+    expect(r.rows[0].date.slice(0, 10)).toBe('2026-01-05');
   });
 });

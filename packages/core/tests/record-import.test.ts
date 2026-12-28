@@ -130,13 +130,14 @@ describe('matchAccountInPool(简版)', () => {
 });
 
 describe('isColumnMappingValid', () => {
-  it('date/amount/type 必填齐全', () => {
+  it('date/amount 必填齐全(type 可选: 无类型列时按 fixedType/金额正负推断)', () => {
     expect(isColumnMappingValid({ date: '日期', amount: '金额', type: '收/支' })).toBe(true);
+    expect(isColumnMappingValid({ date: '日期', amount: '金额' })).toBe(true);
   });
 
   it('缺少任一必填项', () => {
-    expect(isColumnMappingValid({ date: '日期', amount: '金额' })).toBe(false);
-    expect(isColumnMappingValid({ date: '日期', type: '收/支' })).toBe(false);
+    expect(isColumnMappingValid({ date: '日期' })).toBe(false);
+    expect(isColumnMappingValid({ amount: '金额' })).toBe(false);
     expect(isColumnMappingValid({})).toBe(false);
   });
 

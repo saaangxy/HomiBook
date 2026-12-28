@@ -40,21 +40,27 @@ const PROMPT = `## 账单文件与导入流水数据
         特别注意：unmatchedCategories 里带 sameNameWrongGroup=true 的条目，说明源分类名本身是系统字典编码但不属于当前记录类型的分组（如「退款」是收入组编码却出现在转账行），**绝不能**把 targetCategoryCode 填成同名编码（会被工具以「源分类与目标分类同名」拒绝），必须映射到当前记录类型分组内的合适分类，确实无法细分时落到该分组的「其他支出/其他收入」；
      **不允许把未覆盖的分类行留空交给用户在预览页处理**（预览阶段服务端会校验并报错退回）；确实无合适分类时，至少映射到当前类型分组的「其他支出/其他收入」
 3. 调用 preview_import({ attachmentId, mode: "preview", accountResolutions, categoryResolutions, ownerResolutions }) 展示交互卡片供用户确认(工具内会进行确认,不需要询问)
-   - 通用表格还要把 columnMapping / typeMapping / headerRow 一并传入
+   - 通用表格还要把 columnMapping / typeMapping / headerRow / fixedType 一并传入
    - 预览工具返回给模型的只是摘要（不含完整 records 明细）；不要据此复述流水明细，等待用户确认即可
    - 若工具报错「仍有 N 行流水的分类未被规则覆盖」并列出簇清单 → 必须按清单补充/调整 categoryResolutions（条件规则覆盖这些簇，或补 1 条无条件兜底规则）后重新调用 preview_import，直到不再报错，不要把未覆盖行留给用户手填
 4. 用户确认后，直接调用 confirm_import({ attachmentId, accountResolutions, categoryResolutions, ownerResolutions }) 确认导入,不要输出任何文本
-   - 通用表格同样带上与 preview_import 完全一致的 columnMapping / typeMapping / headerRow
+   - 通用表格同样带上与 preview_import 完全一致的 columnMapping / typeMapping / headerRow / fixedType
 5. 导入完成后用简短文字总结导入记录数和创建账户数
 
 ### 通用表格字段对应（其他 CSV/Excel/PDF 账单）
 当 analyze 返回 needsMapping=true 时,说明这是非支付宝/微信/京东的任意表格(CSV、Excel 或文字层 PDF),需要你根据返回的 headers(列头)、sampleRows(前 5 行样本)、columns(每列去重取值,最多 10 个)、autoSuggestedMapping(服务端预填建议,仅供参考)、firstRows(前 10 行原始行)产出字段映射:
-- columnMapping:表头列名 → 系统字段。date(日期)、amount(金额)、type(收支类型)必填,可选 account(账户/支付方式)、toAccount(转账目标账户)、payer(交易方/商户)、category(分类)、owner(归属人/记账人,有该列就映射,导入时按行分配归属人)、remark(备注);列名必须与 headers 里的原文完全一致
-- typeMapping:类型列每个取值 → INCOME / EXPENSE / TRANSFER。必须覆盖 columns 里该类型列出现的**全部**取值(如 支出/收入/退款/转账);漏掉的值会走兜底正则,仍识别不出会落「需处理」;取值为空/「/」这类无方向含义的行可不映射
-- headerRow:一般直接沿用返回的 headerRow;若从 sampleRows / firstRows 看表头识别不对,可改传正确的行号(从 1 开始)
-- **缺列时不硬凑**:若表格里找不到可判定的日期列、金额列或收支类型列(如只有「收入」+「支出」两个金额列、或完全没有方向列),不要生成 mapping 去调用 preview_import,直接用文字告知用户这份表格暂不支持、缺哪类列,以及当前支持的结构(需同时含日期、金额、收支类型三类列)
-- 字段对应完成后,带上 columnMapping / typeMapping / headerRow 再次调用 preview_import({ attachmentId, mode: "analyze", ... }),拿到未匹配账户/分类/归属人(返回结构与支付宝等一致),再按上方第 2 步产出决议(含 ownerResolutions)
-- 调用 preview_import(mode: "preview", ...) 前,先用一两句文字向用户说明你识别出的字段对应(表头行号、各字段←哪一列、类型值映射),再展示预览卡;若用户指出列对应错误,修正 mapping 重新调用 preview_import(mode: "preview", ...) 即可
+- **可读取任意行列确认结构**：当表头识别不准、列含义不清、需要查看前 10 行之外的数据或确认金额是否带正负号时,调用 read_import_table({ attachmentId, startRow, endRow, columns })。columns 支持列字母(["A","C"])或 1-based 列序号([1,3]);单次最多 200 行。它只读不写,返回原始单元格(含表头/空行在内的行号)
+- columnMapping:表头列名 → 系统字段。date(日期)、amount(金额)必填,可选 type(收支类型)、account(账户/支付方式)、toAccount(转账目标账户)、payer(交易方/商户)、category(分类)、owner(归属人/记账人,有该列就映射,导入时按行分配归属人)、remark(备注);列名必须与 headers 里的原文完全一致
+- **无收支类型列**(如银行流水只有金额列、金额带正负号)：不要硬编造 type 列/typeMapping，按下面处理：
+  · 表格有明确统一方向（全部支出/全部收入/全部转账，或金额全为正数但实际都是支出）→ 传 fixedType="EXPENSE" / "INCOME" / "TRANSFER"；
+  · 没有统一方向但金额带正负号（如 -24.81 支出、+2.66 收入）→ 不传 fixedType，服务端自动按金额正负推断（负数=支出、正数=收入，金额取绝对值）；
+  · 既没有类型列、金额也没有正负号且方向不统一 → 用 read_import_table 查看确认；仍无法判断时告知用户缺收支类型列，请用户补充或指定整表类型；
+- typeMapping:有 type 列时,把该列每个取值 → INCOME / EXPENSE / TRANSFER。必须覆盖 columns 里该类型列出现的**全部**取值(如 支出/收入/退款/转账);漏掉的值会走兜底正则,仍识别不出会落「需处理」;取值为空/「/」这类无方向含义的行可不映射。没有 type 列时 typeMapping 传 {} 或省略
+- headerRow:一般直接沿用返回的 headerRow;若从 sampleRows / firstRows 看表头识别不对,用 read_import_table 看前若干行确认后改传正确的行号(从 1 开始)
+- **日期/金额格式无需手工改写**：服务端已兼容 20260101、20260101 10:30:00、2026/1/1、2026年1月1日、Excel 日期序列号等日期格式；金额兼容正负号、千分位、括号负数、全角、货币符号/单位。若仍有整列日期/金额解析报错，用 read_import_table 抽查原始单元格内容并向用户说明
+- **缺列时不硬凑**:若表格里找不到可判定的日期列或金额列(如只有「收入」+「支出」两个金额列而没有单一金额列),不要生成 mapping 去调用 preview_import,直接用文字告知用户这份表格暂不支持、缺哪类列，以及当前支持的结构(至少需要日期列与金额列)
+- 字段对应完成后,带上 columnMapping / typeMapping / headerRow / fixedType 再次调用 preview_import({ attachmentId, mode: "analyze", ... }),拿到未匹配账户/分类/归属人(返回结构与支付宝等一致),再按上方第 2 步产出决议(含 ownerResolutions)
+- 调用 preview_import(mode: "preview", ...) 前,先用一两句文字向用户说明你识别出的字段对应(表头行号、各字段←哪一列、类型值映射或无类型列的处理方式),再展示预览卡;若用户指出列对应错误,修正 mapping 重新调用 preview_import(mode: "preview", ...) 即可
 
 注意：
 - **只处理用户指明的账单附件**：一轮里同时有多个附件时，不要顺手把其它附件也导入

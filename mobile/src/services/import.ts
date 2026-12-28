@@ -203,6 +203,7 @@ export function previewImport(
     columnMapping?: Record<string, string>;
     typeMapping?: Record<string, string>;
     headerRow?: number;
+    fixedType?: string;
     /** C 项:第二步带上当前决议,让服务端按同一条流程重算 */
     resolutions?: {
       ownerId?: string;
@@ -225,6 +226,7 @@ export function previewImport(
   if (params.columnMapping) fields.columnMapping = JSON.stringify(params.columnMapping);
   if (params.typeMapping) fields.typeMapping = JSON.stringify(params.typeMapping);
   if (params.headerRow !== undefined) fields.headerRow = String(params.headerRow);
+  if (params.fixedType) fields.fixedType = params.fixedType;
   if (params.resolutions) {
     const r = params.resolutions;
     if (r.ownerId) fields.ownerId = r.ownerId;
@@ -262,6 +264,7 @@ export async function checkImport(data: {
   columnMapping?: Record<string, string>;
   typeMapping?: Record<string, string>;
   headerRow?: number;
+  fixedType?: string;
 }): Promise<{ canProceed: boolean; blockReasons: string[]; finalCount: number; skippedUnrecognized: number; unmatchedCategoryCount?: number }> {
   return http.post('/api/records/import/check', data);
 }

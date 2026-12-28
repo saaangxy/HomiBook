@@ -79,11 +79,14 @@ export interface ImportColumnFieldDef {
   required: boolean;
 }
 
-/** 系统字段映射定义(顺序即展示顺序,date/amount/type 必填;名称与系统 Record 字段/导出 CSV 列一致) */
+/**
+ * 系统字段映射定义(顺序即展示顺序,date/amount 必填;type 可选:
+ * 无收支类型列时由整表 fixedType 或金额正负推断决定;名称与系统 Record 字段/导出 CSV 列一致)
+ */
 export const IMPORT_COLUMN_FIELDS: ImportColumnFieldDef[] = [
   { key: 'date', label: '日期', required: true },
   { key: 'amount', label: '金额', required: true },
-  { key: 'type', label: '类型', required: true },
+  { key: 'type', label: '类型', required: false },
   { key: 'account', label: '账户', required: false },
   { key: 'toAccount', label: '转账目标', required: false },
   { key: 'payer', label: '交易方', required: false },

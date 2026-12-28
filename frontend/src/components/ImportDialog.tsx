@@ -234,6 +234,8 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
   const [typeMapping, setTypeMapping] = useState<Record<string, string>>({})
   const [csvTypeValues, setCsvTypeValues] = useState<string[]>([])
   const [headerRow, setHeaderRow] = useState<number | undefined>(undefined)
+  /** 无收支类型列时的整表固定类型；'' = 按金额正负推断(负数支出/正数收入) */
+  const [fixedType, setFixedType] = useState('')
 
   const fileInputRef = useRef<HTMLInputElement>(null)
   // 拖拽文件到上传框时的高亮
@@ -290,6 +292,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
     setCsvTypeValues([])
     setAccountMappings({})
     setHeaderRow(undefined)
+    setFixedType('')
     setSelectedOwnerId('__self__')
   }
 
@@ -365,7 +368,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
     setLoading(true)
     setError('')
     try {
-      const result = await importExportApi.preview(file, source, bookId, columnMapping, typeMapping, headerRow)
+      const result = await importExportApi.preview(file, source, bookId, columnMapping, typeMapping, headerRow, fixedType || undefined)
       setPreviewRecords(result.records)
       setUnmatchedAccounts(result.unmatchedAccounts)
       setUnmatchedCategories(result.unmatchedCategories)
@@ -613,7 +616,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
     const unrecRes = toUnrecognizedResolutionPayload(effectiveUnrecognizedResolutions)
 
     try {
-      const res = await importExportApi.preview(file, source, bookId, columnMapping, typeMapping, headerRow, {
+      const res = await importExportApi.preview(file, source, bookId, columnMapping, typeMapping, headerRow, fixedType || undefined, {
         ownerId,
         accountResolutions: accountRes,
         categoryResolutions: catRes,
@@ -1170,6 +1173,32 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                 </div>
               </div>
 
+              {/* 无类型列:整表固定类型 或 按金额正负推断 */}
+              {!columnMapping.type && (
+                <div>
+                  <p className="text-sm font-medium mb-2">收支类型（未映射类型列）</p>
+                  <div className="flex items-center gap-3">
+                    <Select
+                      value={fixedType || '__sign__'}
+                      onValueChange={(v) => setFixedType(v === '__sign__' ? '' : v)}
+                    >
+                      <SelectTrigger className="h-8 text-xs w-64 bg-background">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent className="bg-card border-border">
+                        <SelectItem value="__sign__" className="text-xs">按金额正负推断（负数=支出，正数=收入）</SelectItem>
+                        <SelectItem value="EXPENSE" className="text-xs">整表固定为支出</SelectItem>
+                        <SelectItem value="INCOME" className="text-xs">整表固定为收入</SelectItem>
+                        <SelectItem value="TRANSFER" className="text-xs">整表固定为转账</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-1.5">
+                    表格没有收支类型列时：金额带负号（如 -24.81）可直接按正负推断；若金额全为正数且都是支出，请选择「整表固定为支出」
+                  </p>
+                </div>
+              )}
+
               {/* 类型值映射 */}
               {csvTypeValues.length > 0 && columnMapping.type && (
                 <div>
@@ -1245,7 +1274,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                 className="bg-primary hover:bg-primary/90 text-primary-foreground"
                 onClick={handleParseWithMapping}
                 disabled={
-                  !columnMapping.date || !columnMapping.amount || !columnMapping.type ||
+                  !columnMapping.date || !columnMapping.amount ||
                   loading
                 }
               >

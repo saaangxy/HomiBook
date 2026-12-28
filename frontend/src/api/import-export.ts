@@ -167,6 +167,8 @@ export const importExportApi = {
     columnMapping?: Record<string, string>,
     typeMapping?: Record<string, string>,
     headerRow?: number,
+    /** 无收支类型列时的整表固定类型；不传则按金额正负推断 */
+    fixedType?: string,
     /** C 项:第二步带上当前决议,让服务端按同一条流程重算(返回 finalRecords/unresolved/counts/blocking) */
     resolutions?: {
       ownerId?: string
@@ -190,6 +192,9 @@ export const importExportApi = {
     }
     if (headerRow !== undefined && headerRow > 0) {
       extraFields.headerRow = String(headerRow)
+    }
+    if (fixedType) {
+      extraFields.fixedType = fixedType
     }
     if (resolutions) {
       if (resolutions.ownerId) extraFields.ownerId = resolutions.ownerId
@@ -257,6 +262,7 @@ export const importExportApi = {
     columnMapping?: Record<string, string>
     typeMapping?: Record<string, string>
     headerRow?: number
+    fixedType?: string
   }): Promise<{ canProceed: boolean; blockReasons: string[]; finalCount: number; skippedUnrecognized: number; unmatchedCategoryCount?: number }> =>
     api.post('/api/records/import/check', data),
 

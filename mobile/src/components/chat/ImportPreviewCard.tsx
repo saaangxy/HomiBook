@@ -440,6 +440,7 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
         ...(aiArgs.columnMapping ? { columnMapping: aiArgs.columnMapping } : {}),
         ...(aiArgs.typeMapping ? { typeMapping: aiArgs.typeMapping } : {}),
         ...(aiArgs.headerRow != null ? { headerRow: aiArgs.headerRow } : {}),
+        ...(aiArgs.fixedType ? { fixedType: aiArgs.fixedType } : {}),
       });
       if (!check.canProceed) {
         setConfirmError(check.blockReasons.join('；') || '服务端校验未通过');

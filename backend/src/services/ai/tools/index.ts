@@ -16,6 +16,7 @@ import { queryImportMappingsTool } from './query-import-mappings.js'
 import { saveImportMappingTool } from './save-import-mapping.js'
 import { previewImportTool } from './preview-import.js'
 import { confirmImportTool } from './confirm-import.js'
+import { readImportTableTool } from './read-import-table.js'
 import { ocrReceiptTool } from './ocr-receipt.js'
 import { viewImageTool } from './view-image.js'
 import { saveImageContentTool } from './save-image-content.js'
@@ -129,6 +130,7 @@ export const TOOL_GROUPS: { label: string; tools: ToolDef[] }[] = [
       saveImportMappingTool,
       previewImportTool,
       confirmImportTool,
+      readImportTableTool,
       ocrReceiptTool,
       viewImageTool,
     ],

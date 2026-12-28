@@ -171,6 +171,7 @@ export async function runConfirmationTurn(opts: {
           if (mergedArgs.typeMapping == null && siblingPreview.args.typeMapping != null) mergedArgs.typeMapping = siblingPreview.args.typeMapping
           if (mergedArgs.headerRow == null && siblingPreview.args.headerRow != null) mergedArgs.headerRow = siblingPreview.args.headerRow
         }
+        if (mergedArgs.fixedType == null && siblingPreview?.args?.fixedType != null) mergedArgs.fixedType = siblingPreview.args.fixedType
         if (userOverrides?.ownerId) mergedArgs.ownerId = userOverrides.ownerId
         toolResult = { success: true, data: await tool.execute(mergedArgs, ctx), retryable: false }
       } else {

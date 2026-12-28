@@ -87,15 +87,94 @@ export function detectBillSource(buffer: Buffer, filename = ''): BillSource | nu
   }
 }
 
-function parseDateStr(raw: string): string | null {
-  if (!raw) return null
-  const nums = raw.match(/\d+/g)
-  if (!nums || nums.length < 3) return null
-  const [y, m, d, h = '0', min = '0', s = '0'] = nums
-  const pad = (n: string, len = 2) => n.padStart(len, '0')
+function buildDateKey(y: number, m: number, d: number, h = 0, min = 0, s = 0): string | null {
+  if (!Number.isInteger(y) || !Number.isInteger(m) || !Number.isInteger(d)) return null
+  if (y < 1900 || y > 2200 || m < 1 || m > 12 || d < 1) return null
+  const daysInMonth = new Date(Date.UTC(y, m, 0)).getUTCDate()
+  if (d > daysInMonth) return null
+  if (h < 0 || h > 23 || min < 0 || min > 59 || s < 0 || s > 59) return null
+  const pad = (n: number, len = 2) => String(n).padStart(len, '0')
   const date = new Date(`${pad(y, 4)}-${pad(m)}-${pad(d)}T${pad(h)}:${pad(min)}:${pad(s)}+08:00`)
   if (isNaN(date.getTime())) return null
   return dateTimeKey(date)
+}
+
+/**
+ * 账单日期解析(兼容多种常见导出格式):
+ * - 20260101 / 202601011030 / 20260101103000(紧凑数字,PDF/银行流水常见)
+ * - 20260101 10:30:00(紧凑日期 + 空格时间)
+ * - 2024-01-15 10:30:00 / 2024/1/5 / 2024.01.05 / 2024年1月15日 10时30分
+ * - Excel 序列号(5 位数字 20000~80000,单元格为日期格式但读出数值时)
+ */
+function parseDateStr(raw: string): string | null {
+  const text = (raw ?? '').normalize('NFKC').trim()
+  if (!text) return null
+
+  // Excel 日期序列号(1900 日期系统,基准 1899-12-30)
+  if (/^\d{5}(\.\d+)?$/.test(text)) {
+    const serial = Number(text)
+    if (serial >= 20000 && serial <= 80000) {
+      const utc = new Date(Date.UTC(1899, 11, 30) + Math.floor(serial) * 86400000)
+      return buildDateKey(utc.getUTCFullYear(), utc.getUTCMonth() + 1, utc.getUTCDate())
+    }
+  }
+
+  // 紧凑格式 YYYYMMDD / YYYYMMDDHHmm / YYYYMMDDHHmmss(可带空格与冒号时间)
+  const compact = text.match(/^(\d{4})(\d{2})(\d{2})(?:\s*(\d{2})(?::?(\d{2}))?(?::?(\d{2}))?)?$/)
+  if (compact) {
+    const [, y, m, d, h = '0', min = '0', s = '0'] = compact
+    return buildDateKey(+y, +m, +d, +h, +min, +s)
+  }
+
+  const nums = text.match(/\d+/g)
+  if (!nums || nums.length < 3) return null
+  // 首段是 YYYYMMDD(后接空格分隔的时分秒):20260101 10:30:00
+  if (nums[0].length === 8) {
+    const [h = '0', min = '0', s = '0', ...rest] = nums.slice(1)
+    // 若第二段其实是两位年份?不猜,按时间解析
+    void rest
+    return buildDateKey(+nums[0].slice(0, 4), +nums[0].slice(4, 6), +nums[0].slice(6, 8), +h, +min, +s)
+  }
+  // 首段是 14 位 YYYYMMDDHHmmss
+  if (nums[0].length === 14) {
+    const v = nums[0]
+    return buildDateKey(+v.slice(0, 4), +v.slice(4, 6), +v.slice(6, 8), +v.slice(8, 10), +v.slice(10, 12), +v.slice(12, 14))
+  }
+  const [y, m, d, h = '0', min = '0', s = '0'] = nums
+  if (y.length < 4) return null
+  return buildDateKey(+y, +m, +d, +h, +min, +s)
+}
+
+/**
+ * 金额解析(返回带符号数值,调用方按需取绝对值):
+ * - 千分位逗号/空格、货币符号(¥/$/€/£/元、RMB/CNY 等)、全角数字与符号(NFKC)
+ * - 括号负数 (1,234.56)、尾随负号 1234.56-、正负号
+ */
+function parseAmountStr(raw: string): number | null {
+  if (!raw) return null
+  let s = raw.normalize('NFKC').replace(/[−–—]/g, '-').trim()
+  if (!s) return null
+  let parenNegative = false
+  if (/^\(.*\)$/.test(s)) {
+    parenNegative = true
+    s = s.slice(1, -1).trim()
+  }
+  let trailingNegative = false
+  if (/[-−]$/.test(s)) {
+    trailingNegative = true
+    s = s.slice(0, -1).trim()
+  }
+  s = s
+    .replace(/[¥$€£元\s,'_]/g, '')
+    .replace(/人民币/g, '')
+    .replace(/^(RMB|CNY|USD|HKD|JPY)/i, '')
+    .replace(/(RMB|CNY|USD|HKD|JPY)$/i, '')
+  if (!s) return null
+  if (!/^[+-]?\d+(\.\d+)?$/.test(s)) return null
+  const num = Number(s)
+  if (!Number.isFinite(num)) return null
+  const negative = parenNegative || trailingNegative
+  return negative ? -Math.abs(num) : num
 }
 
 // ---- 支付宝 ----
@@ -563,7 +642,8 @@ export function detectHeaderIndexFromRows(rows: string[][], maxScan = 60): numbe
       if (!c) { emptyCols++; continue }
 
       if (/^\d+(\.\d+)?$/.test(c)) numericCols++
-      if (/^\d{4}[-\/]\d{1,2}[-\/]\d{1,2}/.test(c)) numericCols++
+      if (/^\d{4}[-\/.]\d{1,2}[-\/.]\d{1,2}/.test(c)) numericCols++
+      if (/^\d{8}(\d{4,6})?$/.test(c)) numericCols++
       if (/^\d{4}年\d{1,2}月\d{1,2}日/.test(c)) numericCols++
 
       for (const { pattern, score: s } of HEADER_PATTERNS) {
@@ -602,14 +682,25 @@ interface MappedSourceRow {
   getField: (field: string) => string
 }
 
-/** CSV / Excel 共用的「按列映射 → ParsedRow」转换 */
+type MappingRecordType = 'INCOME' | 'EXPENSE' | 'TRANSFER'
+
+/**
+ * CSV / Excel / PDF 共用的「按列映射 → ParsedRow」转换。
+ *
+ * 无收支类型列时的类型决策(按优先级):
+ * 1. 映射了类型列且值在 typeMapping / 兜底正则命中 → 用列值;
+ * 2. 指定了 fixedType(整表固定类型) → 用 fixedType;
+ * 3. 类型列缺失或该行为空 → 按金额正负推断(负数=支出、正数=收入),金额统一取绝对值。
+ */
 function buildRowsFromMapping(
   items: MappedSourceRow[],
   typeMapping: Record<string, string>,
   tags: string[],
+  fixedType?: MappingRecordType | string,
 ): { rows: ParsedRow[]; errors: string[] } {
   const rows: ParsedRow[] = []
   const errors: string[] = []
+  const fixed = fixedType === 'INCOME' || fixedType === 'EXPENSE' || fixedType === 'TRANSFER' ? fixedType : undefined
 
   for (const item of items) {
     if (item.empty) continue
@@ -632,19 +723,24 @@ function buildRowsFromMapping(
         continue
       }
 
-      const amount = parseFloat(amountStr.replace(/[¥￥$，,\s元€£]/g, ''))
-      if (isNaN(amount) || amount === 0) continue
+      const signedAmount = parseAmountStr(amountStr)
+      if (signedAmount == null || signedAmount === 0) continue
+      const amount = Math.abs(signedAmount)
 
-      let recordType: 'INCOME' | 'EXPENSE' | 'TRANSFER' | 'UNKNOWN'
+      let recordType: 'INCOME' | 'EXPENSE' | 'TRANSFER' | 'UNKNOWN' = 'UNKNOWN'
+      let resolvedByColumn = false
       if (typeStr && typeMapping[typeStr]) {
-        recordType = typeMapping[typeStr] as 'INCOME' | 'EXPENSE' | 'TRANSFER'
+        recordType = typeMapping[typeStr] as MappingRecordType
+        resolvedByColumn = true
       } else if (typeStr) {
-        if (/^收入|^入账|^收款|income/i.test(typeStr)) recordType = 'INCOME'
-        else if (/^不计收支|^不计|^转账|^transfer/i.test(typeStr)) recordType = 'TRANSFER'
-        else if (/^支出|^出账|^付款|^expense/i.test(typeStr)) recordType = 'EXPENSE'
-        else recordType = 'UNKNOWN'
-      } else {
-        recordType = 'UNKNOWN'
+        if (/^收入|^入账|^收款|income/i.test(typeStr)) { recordType = 'INCOME'; resolvedByColumn = true }
+        else if (/^不计收支|^不计|^转账|^transfer/i.test(typeStr)) { recordType = 'TRANSFER'; resolvedByColumn = true }
+        else if (/^支出|^出账|^付款|^expense/i.test(typeStr)) { recordType = 'EXPENSE'; resolvedByColumn = true }
+      }
+      if (!resolvedByColumn) {
+        if (fixed) recordType = fixed
+        else if (!typeStr) recordType = signedAmount < 0 ? 'EXPENSE' : 'INCOME'
+        // 类型列有值但无法识别且未指定 fixedType:保持 UNKNOWN,交给「需处理」而不是猜错
       }
 
       rows.push({
@@ -670,6 +766,7 @@ function parseExcelWithMapping(
   columnMapping: Record<string, string>,
   typeMapping: Record<string, string>,
   headerRow?: number,
+  fixedType?: string,
 ): { rows: ParsedRow[]; errors: string[] } {
   let sheetRows: string[][]
   try {
@@ -714,7 +811,7 @@ function parseExcelWithMapping(
     }
   })
 
-  return buildRowsFromMapping(items, typeMapping, ['导入', 'Excel'])
+  return buildRowsFromMapping(items, typeMapping, ['导入', 'Excel'], fixedType)
 }
 
 export function parseCsvWithMapping(
@@ -722,9 +819,10 @@ export function parseCsvWithMapping(
   columnMapping: Record<string, string>,
   typeMapping: Record<string, string>,
   headerRow?: number,
+  fixedType?: string,
 ): { rows: ParsedRow[]; errors: string[] } {
   // 「其他文件」来源同时支持 CSV 与 Excel —— 按文件内容(魔数)分流
-  if (isExcelFile(buffer)) return parseExcelWithMapping(buffer, columnMapping, typeMapping, headerRow)
+  if (isExcelFile(buffer)) return parseExcelWithMapping(buffer, columnMapping, typeMapping, headerRow, fixedType)
 
   const encoding = detectEncoding(buffer)
   const text = encoding === 'utf8' ? buffer.toString('utf8') : iconv.decode(buffer, 'gbk')
@@ -771,14 +869,14 @@ export function parseCsvWithMapping(
     }
   })
 
-  return buildRowsFromMapping(items, typeMapping, ['导入', 'CSV'])
+  return buildRowsFromMapping(items, typeMapping, ['导入', 'CSV'], fixedType)
 }
 
 // ---- 通用表格(其他 CSV/Excel):表结构分析 + 助手字段映射校验/解析 ----
 
-/** 可映射的系统字段(顺序与 IMPORT_COLUMN_FIELDS 一致,date/amount/type 必填) */
+/** 可映射的系统字段(顺序与 IMPORT_COLUMN_FIELDS 一致,date/amount 必填;type 可选) */
 export const IMPORT_MAPPING_FIELDS: ImportColumnField[] = ['date', 'amount', 'type', 'account', 'toAccount', 'payer', 'category', 'owner', 'remark']
-const REQUIRED_MAPPING_FIELDS: ImportColumnField[] = ['date', 'amount', 'type']
+const REQUIRED_MAPPING_FIELDS: ImportColumnField[] = ['date', 'amount']
 const VALID_RECORD_TYPES = ['INCOME', 'EXPENSE', 'TRANSFER']
 
 export interface GenericTableColumn {
@@ -810,6 +908,8 @@ export interface ImportTableMapping {
   columnMapping: Record<string, string>
   typeMapping: Record<string, string>
   headerRow?: number
+  /** 无收支类型列(或类型值无法识别)时的整表固定收支类型 */
+  fixedType?: 'INCOME' | 'EXPENSE' | 'TRANSFER'
 }
 
 /** PDF 单次导入页数上限(防止超大 PDF 长时间解析/撑爆上下文) */
@@ -831,13 +931,23 @@ interface PdfTextItem {
   space: boolean
 }
 
+/** 拼接同一单元格内的换行续行(中文直接拼接,英文/数字之间补空格) */
+function joinWrappedText(a: string, b: string): string {
+  if (!a) return b
+  if (!b) return a
+  if (/[A-Za-z0-9]$/.test(a) && /^[A-Za-z0-9]/.test(b)) return `${a} ${b}`
+  return `${a}${b}`
+}
+
 /**
  * 把一页 PDF 的文字项按坐标聚成二维表:
  * ① 按 y 从大到小聚类成行(y 容差半行高内视为同一行);
- * ② 行内按 x 排序,相邻「非空白」文字项水平间隙超过阈值即切分为新单元格
- *    (PDF 常用大宽度空白项填充列间距,所以间隙按非空白项之间算,空白项只还原词间空格)。
+ * ② 以「列数最多的一行」(通常是表头)的非空文字项 x 坐标为列锚点,按列边界把所有行对齐成固定列数:
+ *    - 某行缺列(如无「交易时间」的结息行)会保留空字符串占位,不会导致后续列整体左移;
+ *    - 中文长文本在单元格内溢出/折行(文字项 x 起点仍落在本列锚点)时按文字项起点归列,不会把下一列吃进来;
+ *    - 文本折行多出的紧凑续行(仅部分列有值、行距显著小于正常行距)按列拼回上一逻辑行。
  */
-function pdfItemsToRows(items: PdfTextItem[]): string[][] {
+function pdfItemsToRows(items: PdfTextItem[], opts: { skipPreamble?: boolean } = {}): string[][] {
   const nonSpace = items.filter(i => !i.space)
   if (nonSpace.length === 0) return []
   const heights = nonSpace.map(i => i.h).sort((a, b) => a - b)
@@ -852,15 +962,18 @@ function pdfItemsToRows(items: PdfTextItem[]): string[][] {
     if (last && Math.abs(last.y - it.y) <= tol) last.items.push(it)
     else buckets.push({ y: it.y, items: [it] })
   }
+  const visualRows = buckets
+    .map(b => ({ y: b.y, items: b.items.sort((a, b) => a.x - b.x) }))
+    .filter(r => r.items.some(i => !i.space))
+  if (visualRows.length === 0) return []
 
-  const rows: string[][] = []
-  for (const bucket of buckets) {
-    bucket.items.sort((a, b) => a.x - b.x)
+  /** 按水平间隙把一行文字项切成单元格(仅用于表头之前的标题/说明行) */
+  const buildLooseCells = (rowItems: PdfTextItem[]): string[] => {
     const cells: string[] = []
     let cell = ''
     let prevEnd: number | null = null
     let pendingSpace = false
-    for (const it of bucket.items) {
+    for (const it of rowItems) {
       if (it.space) { pendingSpace = true; continue }
       if (prevEnd !== null) {
         if (it.x - prevEnd > gapThreshold) {
@@ -875,7 +988,78 @@ function pdfItemsToRows(items: PdfTextItem[]): string[][] {
       pendingSpace = false
     }
     if (cell.trim()) cells.push(cell.trim())
-    if (cells.length > 0) rows.push(cells)
+    return cells
+  }
+
+  // 列锚点行:非空文字项最多的一行(并列取靠前者);若某数据行因文本碎片比表头多一两个项,
+  // 取最早达到最大项数 80% 的行,避免错过表头。
+  const maxItems = Math.max(...visualRows.map(r => r.items.filter(i => !i.space).length))
+  let anchorIdx = visualRows.findIndex(r => r.items.filter(i => !i.space).length >= Math.ceil(maxItems * 0.8))
+  if (anchorIdx < 0) anchorIdx = 0
+  const anchorXs = visualRows[anchorIdx].items.filter(i => !i.space).map(i => i.x)
+  const colCount = anchorXs.length
+
+  const rows: string[][] = []
+  // 锚点行之前的标题/说明行保持原样(不按表列强行对齐);
+  // 多页 PDF 的第 2 页起常重复页眉/户名等说明行,跳过以免被当成数据行报日期错误
+  if (!opts.skipPreamble) {
+    for (let i = 0; i < anchorIdx; i++) {
+      const cells = buildLooseCells(visualRows[i].items)
+      if (cells.length > 0) rows.push(cells)
+    }
+  }
+  if (colCount === 0) return rows
+  if (colCount === 1) {
+    for (let i = anchorIdx; i < visualRows.length; i++) {
+      const text = visualRows[i].items.filter(it => !it.space).map(it => it.str).join(' ').trim()
+      if (text) rows.push([text])
+    }
+    return rows
+  }
+
+  // 列边界 = 相邻锚点 x 的中点;文字项起点落在哪个区间就归属哪一列
+  const boundaries = anchorXs.slice(1).map((x, i) => (anchorXs[i] + x) / 2)
+  const colForX = (x: number): number => {
+    for (let c = 0; c < boundaries.length; c++) if (x < boundaries[c]) return c
+    return colCount - 1
+  }
+
+  // 典型行距取 75 分位(续行间距通常只有正常行距的 1/3 ~ 2/3)
+  const yGaps: number[] = []
+  for (let i = anchorIdx + 1; i < visualRows.length; i++) {
+    const gap = visualRows[i - 1].y - visualRows[i].y
+    if (gap > 0) yGaps.push(gap)
+  }
+  yGaps.sort((a, b) => a - b)
+  const typicalY = yGaps.length > 0 ? yGaps[Math.floor(yGaps.length * 0.75)] : 0
+
+  let prevAligned: string[] | null = null
+  for (let i = anchorIdx; i < visualRows.length; i++) {
+    const row = visualRows[i]
+    const aligned = new Array<string>(colCount).fill('')
+    let pendingSpace = false
+    for (const it of row.items) {
+      if (it.space) { pendingSpace = true; continue }
+      const col = colForX(it.x)
+      aligned[col] = aligned[col] ? `${aligned[col]}${pendingSpace ? ' ' : ''}${it.str}` : it.str
+      pendingSpace = false
+    }
+    if (!aligned.some(v => v.trim() !== '')) continue
+
+    const yGap = i > anchorIdx ? visualRows[i - 1].y - row.y : Infinity
+    const looksContinuation = i > anchorIdx
+      && !!prevAligned
+      && !aligned[0].trim()
+      && typicalY > 0
+      && yGap < typicalY * 0.75
+    if (looksContinuation && prevAligned) {
+      for (let c = 0; c < colCount; c++) {
+        if (aligned[c]) prevAligned[c] = prevAligned[c] ? joinWrappedText(prevAligned[c], aligned[c]) : aligned[c]
+      }
+      continue
+    }
+    rows.push(aligned)
+    prevAligned = aligned
   }
   return rows
 }
@@ -930,7 +1114,16 @@ async function readPdfRows(buffer: Buffer): Promise<string[][]> {
         })
       }
       if (items.some(i => !i.space)) extractedText = true
-      allRows.push(...pdfItemsToRows(items))
+      const pageRows = pdfItemsToRows(items, { skipPreamble: p > 1 })
+      // 去掉页脚(免责声明/页码等只有 1~2 个单元格且不含日期/金额的尾部行),避免被当成数据行报日期错误
+      while (pageRows.length > 1) {
+        const last = pageRows[pageRows.length - 1]
+        const nonEmpty = last.filter(Boolean)
+        const hasDateLike = nonEmpty.some(c => /^\d{4}[-/.年]?\d{1,2}/.test(c) || /^\d{8}(\d{4,6})?$/.test(c))
+        if (nonEmpty.length <= 2 && !hasDateLike) pageRows.pop()
+        else break
+      }
+      allRows.push(...pageRows)
     }
     if (!extractedText) {
       throw new Error('未从 PDF 中提取到文字内容(可能是扫描件/图片型 PDF)，暂不支持导入这类 PDF')
@@ -951,7 +1144,7 @@ function sameRow(a: string[], b: string[]): boolean {
 }
 
 /** 读取表格为二维字符串数组:PDF 抽取文字层,Excel 取第一个工作表,CSV 按编码检测解码后解析 */
-async function readTableRows(buffer: Buffer, filename = ''): Promise<string[][]> {
+export async function readTableRows(buffer: Buffer, filename = ''): Promise<string[][]> {
   if (isPdfFile(buffer, filename)) return readPdfRows(buffer)
   if (isExcelFile(buffer, filename)) return readExcelRows(buffer)
   const encoding = detectEncoding(buffer)
@@ -1024,16 +1217,16 @@ export type MappingParamsCheck =
   | { ok: true; mapping: ImportTableMapping }
   | { ok: false; error: string }
 
-/** 校验映射参数形状(不依赖文件内容):必填字段、未知字段、typeMapping 取值、headerRow 合法性 */
-export function validateMappingParams(input: { columnMapping?: unknown; typeMapping?: unknown; headerRow?: unknown }): MappingParamsCheck {
-  const { columnMapping, typeMapping, headerRow } = input
+/** 校验映射参数形状(不依赖文件内容):必填字段、未知字段、typeMapping/fixedType 取值、headerRow 合法性 */
+export function validateMappingParams(input: { columnMapping?: unknown; typeMapping?: unknown; headerRow?: unknown; fixedType?: unknown }): MappingParamsCheck {
+  const { columnMapping, typeMapping, headerRow, fixedType } = input
   if (!columnMapping || typeof columnMapping !== 'object' || Array.isArray(columnMapping)) {
-    return { ok: false, error: 'columnMapping 必须是对象：{ date: 列名, amount: 列名, type: 列名, 可选 account/toAccount/payer/category/remark }' }
+    return { ok: false, error: 'columnMapping 必须是对象：{ date: 列名, amount: 列名, 可选 type/account/toAccount/payer/category/owner/remark }' }
   }
   const rawCm = columnMapping as Record<string, unknown>
   const missing = REQUIRED_MAPPING_FIELDS.filter(k => typeof rawCm[k] !== 'string' || !(rawCm[k] as string).trim())
   if (missing.length > 0) {
-    return { ok: false, error: `columnMapping 缺少必填字段：${missing.join('、')}（需要 date/amount/type 三类列）` }
+    return { ok: false, error: `columnMapping 缺少必填字段：${missing.join('、')}（需要 date/amount 两类列；无 type 列时可不传或传 fixedType/按金额正负推断）` }
   }
   const known = new Set<string>(IMPORT_MAPPING_FIELDS)
   const columnMappingClean: Record<string, string> = {}
@@ -1043,11 +1236,12 @@ export function validateMappingParams(input: { columnMapping?: unknown; typeMapp
     if (typeof v !== 'string') return { ok: false, error: `columnMapping.${k} 必须是列名(字符串)` }
     columnMappingClean[k] = v.trim()
   }
-  if (!typeMapping || typeof typeMapping !== 'object' || Array.isArray(typeMapping)) {
+  // typeMapping 可省略(无类型列时直接传 {} 或不传)
+  if (typeMapping !== undefined && typeMapping !== null && (typeof typeMapping !== 'object' || Array.isArray(typeMapping))) {
     return { ok: false, error: 'typeMapping 必须是对象：{ 源类型值: "INCOME" | "EXPENSE" | "TRANSFER" }' }
   }
   const typeMappingClean: Record<string, string> = {}
-  for (const [k, v] of Object.entries(typeMapping as Record<string, unknown>)) {
+  for (const [k, v] of Object.entries((typeMapping as Record<string, unknown> | undefined | null) ?? {})) {
     const key = k.trim()
     if (!key) continue
     if (typeof v !== 'string' || !VALID_RECORD_TYPES.includes(v)) {
@@ -1055,13 +1249,28 @@ export function validateMappingParams(input: { columnMapping?: unknown; typeMapp
     }
     typeMappingClean[key] = v
   }
+  let fixedTypeClean: 'INCOME' | 'EXPENSE' | 'TRANSFER' | undefined
+  if (fixedType !== undefined && fixedType !== null && fixedType !== '') {
+    if (typeof fixedType !== 'string' || !VALID_RECORD_TYPES.includes(fixedType.trim())) {
+      return { ok: false, error: `fixedType 的值「${String(fixedType)}」非法，只能是 ${VALID_RECORD_TYPES.join('、')}` }
+    }
+    fixedTypeClean = fixedType.trim() as 'INCOME' | 'EXPENSE' | 'TRANSFER'
+  }
   let headerRowNum: number | undefined
   if (headerRow !== undefined && headerRow !== null && headerRow !== '') {
     const n = typeof headerRow === 'number' ? headerRow : Number(headerRow)
     if (!Number.isInteger(n) || n < 1) return { ok: false, error: 'headerRow 必须是正整数(从 1 开始的行号)' }
     headerRowNum = n
   }
-  return { ok: true, mapping: { columnMapping: columnMappingClean, typeMapping: typeMappingClean, headerRow: headerRowNum } }
+  return {
+    ok: true,
+    mapping: {
+      columnMapping: columnMappingClean,
+      typeMapping: typeMappingClean,
+      headerRow: headerRowNum,
+      ...(fixedTypeClean ? { fixedType: fixedTypeClean } : {}),
+    },
+  }
 }
 
 export type GenericTableParseResult =
@@ -1127,7 +1336,7 @@ export async function parseGenericTable(buffer: Buffer, filename: string, mappin
   }))
 
   const tags = isPdfFile(buffer, filename) ? ['导入', 'PDF'] : isExcelFile(buffer, filename) ? ['导入', 'Excel'] : ['导入', 'CSV']
-  const result = buildRowsFromMapping(items, mapping.typeMapping, tags)
+  const result = buildRowsFromMapping(items, mapping.typeMapping ?? {}, tags, mapping.fixedType)
   if (result.rows.length === 0 && result.errors.length === 0) {
     return { ok: false, error: '没有解析到任何有效流水(金额为空或为 0 的行会被跳过)，请检查 amount 列是否映射正确' }
   }

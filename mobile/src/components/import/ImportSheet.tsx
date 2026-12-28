@@ -191,6 +191,8 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
   const [headerRow, setHeaderRow] = useState<string>('');
   const [columnMapping, setColumnMapping] = useState<Partial<Record<ImportColumnField, string>>>({});
   const [typeMapping, setTypeMapping] = useState<Record<string, string>>({});
+  /** 无收支类型列时的整表固定类型；'' = 按金额正负推断 */
+  const [fixedType, setFixedType] = useState('');
   const [picker, setPicker] = useState<{ kind: 'column' | 'type-value' | 'acct-type' | 'account' | 'category' | 'owner' | 'owner-map' | 'unrec-type' | 'unrec-acct' | 'unrec-toacct' | 'unrec-cat' | 'transfer-toacct' | 'transfer-toacct-type' | 'owner-confirm' | 'prev-type' | 'prev-cat' | 'prev-acct'; key?: string } | null>(null);
 
   // 预览结果
@@ -269,6 +271,7 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
     setHeaderRow('');
     setColumnMapping({});
     setTypeMapping({});
+    setFixedType('');
     setPicker(null);
     setPreview(null);
     setPrevVisible(PREVIEW_PAGE_SIZE);
@@ -369,6 +372,7 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
         columnMapping: source === 'csv' ? columnMapping : undefined,
         typeMapping: source === 'csv' ? typeMapping : undefined,
         headerRow: source === 'csv' && headerRow.trim() ? parseInt(headerRow.trim(), 10) : undefined,
+        fixedType: source === 'csv' && fixedType ? fixedType : undefined,
       });
       applyPreview(result);
       setStep('preview');
@@ -639,6 +643,7 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
         columnMapping: source === 'csv' ? columnMapping : undefined,
         typeMapping: source === 'csv' ? typeMapping : undefined,
         headerRow: source === 'csv' && headerRow.trim() ? parseInt(headerRow.trim(), 10) : undefined,
+        fixedType: source === 'csv' && fixedType ? fixedType : undefined,
         resolutions: {
           ownerId,
           accountResolutions: accountResForServer,
@@ -1230,7 +1235,24 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
                     </View>
                   ))}
                 </>
-              ) : null}
+              ) : (
+                <>
+                  <Text variant="muted" style={{ fontSize: 12, marginVertical: 6 }}>收支类型（未映射类型列）</Text>
+                  <ChipSelect
+                    value={fixedType || '__sign__'}
+                    onChange={(val) => setFixedType(val === '__sign__' ? '' : val)}
+                    options={[
+                      { value: '__sign__', label: '按金额正负' },
+                      { value: 'EXPENSE', label: '固定支出' },
+                      { value: 'INCOME', label: '固定收入' },
+                      { value: 'TRANSFER', label: '固定转账' },
+                    ]}
+                  />
+                  <Text variant="muted" style={{ fontSize: 10, marginTop: 4, marginBottom: 8 }}>
+                    按金额正负：负数=支出、正数=收入；若金额全为正数且都是支出请选择「固定支出」
+                  </Text>
+                </>
+              )}
 
               {/* 样本预览 */}
               <Text variant="muted" style={{ fontSize: 12, marginVertical: 6 }}>数据预览(前 {Math.min(5, csvSampleRows.length)} 行)</Text>

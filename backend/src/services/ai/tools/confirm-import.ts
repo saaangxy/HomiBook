@@ -32,7 +32,7 @@ export const confirmImportTool: ToolDef = {
         properties: {
           date: { type: 'string', description: '日期列名' },
           amount: { type: 'string', description: '金额列名' },
-          type: { type: 'string', description: '收支类型列名' },
+          type: { type: 'string', description: '收支类型列名(可选;无类型列时不传,用 fixedType 或金额正负推断)' },
           account: { type: 'string', description: '账户/支付方式列名(可选)' },
           toAccount: { type: 'string', description: '转账目标账户列名(可选)' },
           payer: { type: 'string', description: '交易方/商户列名(可选)' },
@@ -47,6 +47,7 @@ export const confirmImportTool: ToolDef = {
         additionalProperties: { type: 'string', enum: [...RECORD_TYPES] },
       },
       headerRow: { type: 'integer', description: '通用 CSV/Excel 的表头行号(从 1 开始),与 preview_import 一致' },
+      fixedType: { type: 'string', enum: [...RECORD_TYPES], description: '无收支类型列时的整表固定收支类型(INCOME/EXPENSE/TRANSFER),与 preview_import 一致;不传则按金额正负推断' },
       ownerId: { type: 'string', description: '记录归属人ID，不填默认本人' },
       accountResolutions: {
         type: 'array',
@@ -118,8 +119,8 @@ export const confirmImportTool: ToolDef = {
 
     // 通用 CSV/Excel 字段对应参数(与 preview_import 同一组,形状错误回报模型重填)
     let mapping: ImportTableMapping | undefined
-    if (args.columnMapping != null || args.typeMapping != null || args.headerRow != null) {
-      const checked = validateMappingParams({ columnMapping: args.columnMapping, typeMapping: args.typeMapping, headerRow: args.headerRow })
+    if (args.columnMapping != null || args.typeMapping != null || args.headerRow != null || args.fixedType != null) {
+      const checked = validateMappingParams({ columnMapping: args.columnMapping, typeMapping: args.typeMapping, headerRow: args.headerRow, fixedType: args.fixedType })
       if (!checked.ok) throw new ToolError(checked.error, true)
       mapping = checked.mapping
     }
