@@ -23,24 +23,26 @@ const PROMPT = `## 账单文件与导入流水数据
    - 若返回 needsMapping=true（不是支付宝/微信/京东账单的通用 CSV/Excel/PDF 表格）→ 先按下方「通用表格字段对应」产出列映射，再回到本流程继续
    - 若 analyze 报错「未从 PDF 中提取到文字内容(可能是扫描件/图片型 PDF)」→ 这是扫描件/图片型 PDF，当前不支持，直接告知用户改用电子版 PDF（有文字层的导出件）或 CSV/Excel，不要反复重试
 2. 分析 analyze 返回的数据（字段用途见下），**必须**按下列顺序产出决议：
-   - 账户：unmatchedAccounts=账户待定清单；accountUnmatchedRecords=这些账户涉及的原始行(最多 200 行,含转账转入账户待定的行,务必结合两者一起判断)。为每个未匹配账户生成一条 accountResolutions：已有候选(candidates) → action="existing" + targetAccountId；无候选 → action="create" + 推断的 targetAccountName + accountType；判断是同一账户但名称有差异时合并它
+   - 账户：unmatchedAccounts=账户待定清单；accountUnmatchedRecords=这些账户涉及的流水汇总（按 类型+源账户+转入账户 聚合，count 为行数），务必结合两者一起判断。为每个未匹配账户生成一条 accountResolutions：已有候选(candidates) → action="existing" + targetAccountId；无候选 → action="create" + 推断的 targetAccountName + accountType；判断是同一账户但名称有差异时合并它
    - 归属人(仅当账单含「归属人」列时出现)：unmatchedOwners=归属人列里未匹配到账本成员的名称；members=账本成员清单(id/name)；existingOwnerRules=本来源已有归属人规则。为每个未匹配归属人名称产出一条 ownerResolutions：语义对应到某个成员 → targetOwnerId=成员 id；对应不到或语义是「本人/我」→ useDefault=true(按整批默认归属人)。不要为空名单产出 ownerResolutions
-   - 分类：unmatchedCategories=未映射的源分类；categorySamples=每个源分类的 Top 5 样本(payer/remark/type/amount)，**必须基于样本判断,不得凭空命名**；existingRules/existingAccountRules=本来源已有规则，**能覆盖就不要新建**
+   - 分类：unmatchedCategories=未映射的源分类；categorySamples=每个源分类的**未匹配行**去重簇清单（按「记录类型+交易方+说明首段」分簇，total 为该分类未匹配行总数，clusters 每项 type/payer/remark/count；payer/remark 可能截断为前缀，前缀可直接用于包含/正则匹配），**必须基于 clusters 判断,不得凭空命名**；existingRules/existingAccountRules=本来源已有规则，**能覆盖就不要新建**
      - **unmatchedCategories 为空时不要产出 categoryResolutions**（没有可映射的源分类）。若账单里只有「需处理」的未识别流水(analyze 的 parsedRows=0)，这些行由用户在预览卡里选类型与分类，不要为它们猜分类规则(尤其不要传 sourceCategory 为空的决议)
      - 每条决议的 sourceCategory 必须是账单里**真实出现**的交易分类名，不能留空
    - 分类决议的产出顺序（硬约束）：
-     ① 同一源分类的 categorySamples 里出现多个明显不同的交易方簇 → **按簇产出多条条件化规则**，每条必须给 payerContains 或 descriptionContains；
+     ① 同一源分类的 clusters 里出现多个明显不同的交易方簇 → **按簇产出多条条件化规则**，每条必须给 payerContains 或 descriptionContains；同一目标分类的多个簇可用正则（如 淘宝|抖音|拼多多|小红书）合并成一条；
      ② 样本同质（交易方/说明高度相似）→ 产出**一条无条件规则**（payerContains/descriptionContains 留空）；
-     ③ 仅当所有候选分类都无法语义对应时，才允许落到「其他支出/其他收入」，并**在该条规则后附一句说明理由**；
-     ④ **源分类是兜底/泛化名（「其他」「其它」「未知」「未知分类」「其他收支」等）时，禁止产出无条件规则** —— 这类分类下的记录互不相关，一条无条件规则会把它们**全部**改成同一个具体分类（例如把「其他」整体映射成「育儿母婴」，这是错的）；
+     ③ **覆盖闭环**：每个未匹配源分类的规则集必须能覆盖该分类的**全部未匹配行**（total 为未匹配总行数，clusters 为去重后的全部簇）。按簇写完条件规则后检查剩余簇：未覆盖的长尾交易方（哪怕只出现 1 行）要继续补条件规则，或落到主簇分类的兜底规则；同一 (源分类, recordType) 最多 1 条无条件兜底规则（兜底/泛化名源分类除外）；
+     ④ **同一源分类出现多个记录类型（如餐饮美食同时有 EXPENSE 和 TRANSFER）时，每个类型都要分别覆盖**（填对应 recordType 的规则），不能只写其中一种类型；
+     ⑤ 仅当所有候选分类都无法语义对应时，才允许落到「其他支出/其他收入」；全账单落到「其他支出/其他收入」的比例应 ≤ 10%，若判断会超出，先在回复里说明原因并请用户确认，不要硬塞；
+     ⑥ **源分类是兜底/泛化名（「其他」「其它」「未知」「未知分类」「其他收支」等）时，禁止产出无条件规则** —— 这类分类下的记录互不相关，必须用带 payerContains/descriptionContains 的条件规则覆盖 clusters 里的**每一簇**（可合并正则），无法细分的簇落到「其他支出/其他收入」并带条件；
        （注意：「转账红包」这类是**同质**分类，对它出无条件规则是对的，不受此限）
-    ⑤ **禁止生成「源分类 = 目标分类」的规则**（如「日用百货」→「日用百货」）—— 等于没映射，只会污染规则表；没有更合适的目标分类时就不要为该分类生成规则；
-        必须依据 categorySamples 里不同的交易方/说明**分簇**，每条规则都带 payerContains 或 descriptionContains；确实分不出簇时**不要为该分类产出规则**，留给用户在预览页处理；
-        特别注意：unmatchedCategories 里带 sameNameWrongGroup=true 的条目，说明源分类名本身是系统字典编码但不属于当前记录类型的分组（如「退款」是收入组编码却出现在支出行），**绝不能**把 targetCategoryCode 填成同名编码（会被工具以「源分类与目标分类同名」拒绝），应映射到当前记录类型分组内的合适分类，分不出就留给用户处理；
-     禁止为同一 sourceCategory 生成 2 条以上「无条件规则」（同 来源+源分类+空条件+空类型 只能有一条兜底）；
-     全账单落到「其他支出/其他收入」的比例应 ≤ 10%；若按样本判断会超出，先在回复里说明原因并请用户确认，不要硬塞
+     ⑦ **禁止生成「源分类 = 目标分类」的规则**（如「日用百货」→「日用百货」）—— 等于没映射，只会污染规则表；必须依据 clusters 里不同的交易方/说明**分簇**映射到其他合适分类；
+        特别注意：unmatchedCategories 里带 sameNameWrongGroup=true 的条目，说明源分类名本身是系统字典编码但不属于当前记录类型的分组（如「退款」是收入组编码却出现在转账行），**绝不能**把 targetCategoryCode 填成同名编码（会被工具以「源分类与目标分类同名」拒绝），必须映射到当前记录类型分组内的合适分类，确实无法细分时落到该分组的「其他支出/其他收入」；
+     **不允许把未覆盖的分类行留空交给用户在预览页处理**（预览阶段服务端会校验并报错退回）；确实无合适分类时，至少映射到当前类型分组的「其他支出/其他收入」
 3. 调用 preview_import({ attachmentId, mode: "preview", accountResolutions, categoryResolutions, ownerResolutions }) 展示交互卡片供用户确认(工具内会进行确认,不需要询问)
    - 通用表格还要把 columnMapping / typeMapping / headerRow 一并传入
+   - 预览工具返回给模型的只是摘要（不含完整 records 明细）；不要据此复述流水明细，等待用户确认即可
+   - 若工具报错「仍有 N 行流水的分类未被规则覆盖」并列出簇清单 → 必须按清单补充/调整 categoryResolutions（条件规则覆盖这些簇，或补 1 条无条件兜底规则）后重新调用 preview_import，直到不再报错，不要把未覆盖行留给用户手填
 4. 用户确认后，直接调用 confirm_import({ attachmentId, accountResolutions, categoryResolutions, ownerResolutions }) 确认导入,不要输出任何文本
    - 通用表格同样带上与 preview_import 完全一致的 columnMapping / typeMapping / headerRow
 5. 导入完成后用简短文字总结导入记录数和创建账户数

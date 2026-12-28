@@ -179,7 +179,10 @@ export async function remapImportRows(opts: RemapOptions) {
   // ---- 阻断项(也是下面 canProceed 的唯一依据) ----
   const blockReasons: string[] = [
     ...blocking.filter(b => b.willFailAtImport).map(b => b.reason),
-    ...unmatchedCategories.map(uc => `分类「${uc.sourceCategory}」未映射到系统分类`),
+    // 已有规则但没覆盖全部行时文案要区分:否则用户看到卡片里规则已映射却报「未映射」会困惑
+    ...unmatchedCategories.map(uc => uc.hasRules
+      ? `分类「${uc.sourceCategory}」有 ${uc.unmatchedRowCount ?? 1} 条记录未命中已配置规则（请补充兜底规则或调整条件）`
+      : `分类「${uc.sourceCategory}」未映射到系统分类`),
   ]
   if (counts.willSkip > 0 && !confirmSkipUnrecognized) {
     blockReasons.push(`有 ${counts.willSkip} 条未识别记录未处理（勾选「同意跳过」后可继续）`)
@@ -203,8 +206,12 @@ export async function remapImportRows(opts: RemapOptions) {
   // 必须比对「最终写入的值」= mappedCategoryCode ?? categoryCode(与前端提交的字段同口径):
   // categoryCode 只是源分类名,直接拿它比字典会把"已正确映射"的行也误判。
   const dictCodes = new Set(allDictItems.map(d => d.code))
+  // 已在上方「未映射/未命中规则」里说明的源分类不重复列入「分类不在字典中」,避免同一批源名报两遍
+  const explainedUnmapped = new Set(unmatchedCategories.map(uc => uc.sourceCategory))
   const invalidCategoryNames = [...new Set(
-    finalRows.map(r => r.mappedCategoryCode ?? r.categoryCode).filter((c): c is string => !!c && !dictCodes.has(c)),
+    finalRows
+      .map(r => r.mappedCategoryCode ?? r.categoryCode)
+      .filter((c): c is string => !!c && !dictCodes.has(c) && !explainedUnmapped.has(c)),
   )]
   if (invalidCategoryNames.length > 0) {
     blockReasons.push(`分类不在字典中：${invalidCategoryNames.slice(0, 5).join('、')}`)

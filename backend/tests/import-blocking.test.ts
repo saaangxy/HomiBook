@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildValidAccountRefs, collectPreviewBlocking, findGenericUnconditionalResolutions, findSelfMappedCategoryResolutions, findUnknownCategoryCodes, formatDictOptions, mergeUnmatchedCategoryView, shouldMarkCategoryUnmatched, validateImportRecords } from '../src/services/import/blocking.js';
+import { buildValidAccountRefs, collectPreviewBlocking, describeWrongGroupCategoryResolutions, findGenericUnconditionalResolutions, findSelfMappedCategoryResolutions, findUnknownCategoryCodes, findWrongGroupCategoryResolutions, formatDictOptions, mergeUnmatchedCategoryView, shouldMarkCategoryUnmatched, validateImportRecords } from '../src/services/import/blocking.js';
 
 describe('collectPreviewBlocking', () => {
   it('三组清单 → 阻断项,账户类标记为必然失败', () => {
@@ -83,6 +83,16 @@ describe('mergeUnmatchedCategoryView(预览卡未匹配分类展示清单)', () 
     expect(list.some(x => x.suggestedCode === '购物' && !x.descriptionContains && !x.payerContains)).toBe(true);
   });
 
+  it('未命中行数与 hasRules 透传到展示清单(卡片标出「N 行未覆盖」)', () => {
+    const list = mergeUnmatchedCategoryView({
+      dbUnmatched: [{ sourceCategory: '充值缴费', suggestedCode: null, types: ['EXPENSE'], unmatchedRowCount: 2, hasRules: true }],
+      categoryResolutions: [],
+      rows: [{ categoryCode: '充值缴费', type: 'EXPENSE' }],
+    });
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ sourceCategory: '充值缴费', unmatchedRowCount: 2, hasRules: true });
+  });
+
   it('同名跨组标记从服务端未匹配分类透传到展示清单', () => {
     const list = mergeUnmatchedCategoryView({
       dbUnmatched: [{ sourceCategory: '退款', suggestedCode: null, types: ['EXPENSE'], sameNameWrongGroup: true }],
@@ -105,6 +115,28 @@ describe('mergeUnmatchedCategoryView(预览卡未匹配分类展示清单)', () 
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ sourceCategory: '退款', suggestedCode: 'other-expense', types: ['EXPENSE', 'TRANSFER'] });
     expect(list[0].aiRecordType).toBeUndefined();
+  });
+});
+
+describe('findWrongGroupCategoryResolutions(预览渲染前校验目标分类分组)', () => {
+  const dict = [
+    { code: '餐饮', group: 'transaction_category_expense' },
+    { code: '转账', group: 'transaction_category_transfer' },
+    { code: '红包', group: 'transaction_category_income' },
+  ];
+
+  it('支出记录映射到转账分组分类 → 命中;正确分组 / 未填 recordType 不命中', () => {
+    const bad = findWrongGroupCategoryResolutions([
+      { sourceCategory: '信用借还', targetCategoryCode: '转账', recordType: 'EXPENSE' },
+      { sourceCategory: '信用借还', targetCategoryCode: '转账', recordType: 'TRANSFER' },
+      { sourceCategory: '多渠道', targetCategoryCode: '转账' },
+      { sourceCategory: '餐饮美食', targetCategoryCode: '餐饮', recordType: 'EXPENSE' },
+    ], dict);
+    expect(bad).toHaveLength(1);
+    expect(bad[0]).toMatchObject({ sourceCategory: '信用借还', targetCategoryCode: '转账', recordType: 'EXPENSE' });
+    const text = describeWrongGroupCategoryResolutions(bad, dict);
+    expect(text).toContain('「信用借还」→「转账」');
+    expect(text).toContain('转账');
   });
 });
 

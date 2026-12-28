@@ -4,15 +4,17 @@ import { checkEnumList, checkEnums, ToolError } from '../security.js'
 import { type ParsedRow } from '../../import/shared.js'
 import { IMPORT_FILE_MISSING, loadImportFile, parseImportFile } from '../../import/attachment-file.js'
 import { analyzeGenericTable, isExcelFile, isPdfFile, validateMappingParams, type ImportTableMapping } from '../../import/parsers.js'
-import { CATEGORY_DICT_GROUPS, findUnknownCategoryCodes, formatDictOptions, mergeUnmatchedCategoryView, validateCategoryResolutions } from '../../import/blocking.js'
+import { CATEGORY_DICT_GROUPS, findUnknownCategoryCodes, findWrongGroupCategoryResolutions, describeWrongGroupCategoryResolutions, formatDictOptions, mergeUnmatchedCategoryView, validateCategoryResolutions } from '../../import/blocking.js'
 import { remapImportRows } from '../../import/remap.js'
 import { ACCOUNT_TYPES, IMPORT_AI_SOURCES, RECORD_TYPES } from '@homibook/core'
 import {
   ACCOUNT_UNMATCHED_LIMIT,
-  CATEGORY_SAMPLE_LIMIT,
   buildAccountUnmatchedRecords,
   buildCategorySamples,
+  buildUncoveredCategoryFeedback,
+  formatUncoveredCategoryFeedback,
 } from '../../import/analyze-samples.js'
+import { compactImportModelOutput } from './import-model-result.js'
 
 export const previewImportTool: ToolDef = {
   name: 'preview_import',
@@ -22,6 +24,8 @@ export const previewImportTool: ToolDef = {
   requireConfirm: false,
   // 只有「预览」模式的结果才是一张待确认卡；analyze 模式只是查询，直接返回数据
   pauseAfter: (args, result) => (args?.mode === 'preview' && result.success ? 'confirm' : null),
+  // 模型只看精简摘要(UI/DB 仍保留完整预览结果);避免 300+ 行 records 反复进入上下文
+  toModelOutput: ({ output }) => ({ type: 'json', value: compactImportModelOutput('preview_import', output) }),
   parameters: {
     type: 'object',
     properties: {
@@ -133,11 +137,20 @@ export const previewImportTool: ToolDef = {
     if (categoryResolutions?.length) {
       const dictItems = await prisma.dictionary.findMany({
         where: { group: { in: [...CATEGORY_DICT_GROUPS] } },
-        select: { code: true, label: true },
+        select: { code: true, label: true, group: true },
       })
       const unknown = findUnknownCategoryCodes(categoryResolutions.map(c => c.targetCategoryCode), new Set(dictItems.map(d => d.code)))
       if (unknown.length > 0) {
         throw new ToolError(`分类编码不存在：${unknown.join('、')}。targetCategoryCode 必须是系统字典里的编码，可选值：${formatDictOptions(dictItems)}`)
+      }
+      // 目标分类必须属于该记录类型的分组(如支出记录不能映射到「转账」分类):预览渲染前就拒绝,让模型先改对
+      const wrongGroup = findWrongGroupCategoryResolutions(categoryResolutions, dictItems)
+      if (wrongGroup.length > 0) {
+        throw new ToolError(
+          `目标分类不属于记录类型分组：${describeWrongGroupCategoryResolutions(wrongGroup, dictItems)}。` +
+          `支出记录只能映射到支出分组分类、收入记录只能映射到收入分组分类、转账记录只能映射到转账分组分类；` +
+          `请改选该类型分组内的合适分类（或去掉 recordType 以不限定类型）。`
+        )
       }
     }
 
@@ -192,6 +205,15 @@ export const previewImportTool: ToolDef = {
       ownerResolutions,
     })
 
+    // preview 阶段:分类规则仍未覆盖全部行时,把未覆盖簇作为可重试错误退回给模型补规则,
+    // 不带着未映射分类直接渲染卡片(否则用户得在卡片里来回手填助手本应映射掉的分类)。
+    if (!isAnalyzeMode && remapped.unmatchedCategories.length > 0) {
+      const feedback = buildUncoveredCategoryFeedback(remapped.finalRows)
+      if (feedback.totalRows > 0) {
+        throw new ToolError(formatUncoveredCategoryFeedback(feedback), true)
+      }
+    }
+
     // 未匹配账户(含建议新建名/候选)与未匹配分类(含类型与建议编码)
     const unmatchedAccounts = remapped.unmatchedAccounts
     const dbUnmatchedCategories = remapped.unmatchedCategories
@@ -232,17 +254,17 @@ export const previewImportTool: ToolDef = {
     const allNormalRecords = remapped.finalRows
     const allUnrecognizedRecords = parseResult.rows.filter(r => r.type === 'UNKNOWN')
 
-    // 分析模式：返回全部未匹配分类的记录供 AI 分析，不展示交互卡片
+    // 分析模式：返回未匹配分类的去重簇供 AI 分析，不展示交互卡片
     if (isAnalyzeMode) {
-      const unmatchedCategoryRecords = allNormalRecords.filter(r => r.categoryCode && !r.mappedCategoryCode)
+      const unmatchedCategoryCount = allNormalRecords.filter(r => r.categoryCode && !r.mappedCategoryCode).length
 
-      // 账户待定行(含 toAccountName 未匹配)+ 分类样本:纯函数,见 services/import/analyze-samples.ts
+      // 账户待定行汇总(同账户+类型+转入目标只留一行带 count)+ 每个分类的去重簇:纯函数,见 analyze-samples.ts
+      // 两项都做了压缩:不再回传整批原始行/重复样本,避免 analyze 响应膨胀(单次可达上百 KB)。
       const unmatchedAccountNames = new Set(unmatchedAccounts.map(ua => ua.csvName))
       const accountUnmatchedRecords = buildAccountUnmatchedRecords(allNormalRecords, unmatchedAccountNames, ACCOUNT_UNMATCHED_LIMIT)
       const categorySamples = buildCategorySamples(
         allNormalRecords,
         dbUnmatchedCategories.map(uc => uc.sourceCategory),
-        CATEGORY_SAMPLE_LIMIT,
       )
 
       // 该来源下已存在的规则:AI 据此避免重复造规则(与 H 项的归一化口径一致)
@@ -267,9 +289,6 @@ export const previewImportTool: ToolDef = {
       return {
         source,
         mode: 'analyze',
-        records: unmatchedCategoryRecords.map(r => ({
-          type: r.type, categoryCode: r.categoryCode, payer: r.payer, remark: r.remark,
-        })),
         unrecognizedRecords: allUnrecognizedRecords.map(r => ({
           amount: r.amount, accountName: r.accountName, payer: r.payer, remark: r.remark,
         })),
@@ -291,7 +310,7 @@ export const previewImportTool: ToolDef = {
           parsedRows: allNormalRecords.length,
           skippedRows: parseResult.errors.length,
           unrecognizedCount: allUnrecognizedRecords.length,
-          unmatchedCategoryCount: unmatchedCategoryRecords.length,
+          unmatchedCategoryCount,
           errors: parseResult.errors,
         },
       }

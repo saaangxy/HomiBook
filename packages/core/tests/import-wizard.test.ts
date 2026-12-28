@@ -141,6 +141,13 @@ describe('initCategoryResolutionEntries（AI 预览卡）', () => {
     expect(entries[1]).toMatchObject({ sourceCategory: '商户消费', recordType: 'EXPENSE', targetCode: '餐饮', descriptionContains: '饿了么|周黑鸭' });
     expect(entries[2]).toMatchObject({ sourceCategory: '商户消费', recordType: 'EXPENSE', targetCode: '购物', descriptionContains: '' });
   });
+
+  it('未覆盖行数 unmatchedRowCount 透传到条目(仅未匹配占位条目带值)', () => {
+    const entries = initCategoryResolutionEntries([
+      { sourceCategory: '充值缴费', types: ['EXPENSE'], suggestedCode: '', unmatchedRowCount: 3 },
+    ], { saveByDefault: true, dictItems: [{ code: '水电燃', group: 'transaction_category_expense' }] });
+    expect(entries[0]).toMatchObject({ sourceCategory: '充值缴费', recordType: 'EXPENSE', unmatchedRowCount: 3 });
+  });
 });
 
 describe('findBestCategoryResolution', () => {

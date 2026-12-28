@@ -182,7 +182,7 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
   )
 
   // 分类解析 - 数组结构，复制/删除/更新全部操作此字段(直接从后端映射规则构建)
-  interface CategoryResolution { id: string; sourceCategory: string; type: string; targetCode: string; save: boolean; payerContains: string; descriptionContains: string }
+  interface CategoryResolution { id: string; sourceCategory: string; type: string; targetCode: string; save: boolean; payerContains: string; descriptionContains: string; unmatchedRowCount?: number }
   // 每种收支类型一条；UNKNOWN 不建（交给「需手动处理」区块），跨类型建议值会被 dictItems 校验置空
   const [categoryResolutions, setCategoryResolutions] = useState<CategoryResolution[]>(() =>
     initCategoryResolutionEntries((data.unmatchedCategories || []).filter(uc => !!uc.sourceCategory?.trim()), {
@@ -197,6 +197,7 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
       save: e.save,
       payerContains: e.payerContains,
       descriptionContains: e.descriptionContains,
+      unmatchedRowCount: e.unmatchedRowCount,
     })),
   )
 
@@ -613,8 +614,13 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
                             setCategoryResolutions(prev => prev.map(e => e.id === cr.id ? { ...e, ...patch } : e))
 
                           return (
-                            <div key={cr.id} className="flex items-center gap-1.5 p-1.5 rounded bg-muted/30">
-                              <span className="text-[10px] font-medium min-w-[50px] max-w-[70px] truncate">{cr.sourceCategory}</span>
+                            <div key={cr.id} className={cn('flex items-center gap-1.5 p-1.5 rounded bg-muted/30', cr.unmatchedRowCount ? 'border border-orange-400/50 bg-orange-500/5' : '')}>
+                              <div className="min-w-[50px] max-w-[70px] shrink-0">
+                                <div className="text-[10px] font-medium truncate" title={cr.sourceCategory}>{cr.sourceCategory}</div>
+                                {cr.unmatchedRowCount ? (
+                                  <div className="text-[9px] leading-tight text-orange-500">{cr.unmatchedRowCount} 行未覆盖</div>
+                                ) : null}
+                              </div>
                               <Input
                                 aria-label="交易方正则"
                                 className="h-6 text-[10px] w-[80px]"
@@ -686,8 +692,8 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
                               <Button
                                 variant="ghost" size="sm" className="text-[10px] h-6 px-1 shrink-0"
                                 onClick={() => {
-                                  const newId = String(categoryResolutions.length)
-                                  setCategoryResolutions(prev => [...prev, { ...cr, id: newId, payerContains: '', descriptionContains: '' }])
+                                  const newId = String(Date.now())
+                                  setCategoryResolutions(prev => [...prev, { ...cr, id: newId, payerContains: '', descriptionContains: '', unmatchedRowCount: undefined }])
                                 }}
                               >
                                 复制
@@ -751,112 +757,127 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
             </div>
           )}
           {missingToTransfers.length > 0 && (
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
-                <span className="font-medium text-orange-500">转账缺少转入账户 ({missingToTransfers.length})</span>
-                <span className="text-muted-foreground">逐行指定，或批量设置：</span>
-                <Select value={batchTransferValue} onValueChange={handleBatchTransferSelect}>
-                  <SelectTrigger className="h-7 text-[10px] w-40">
-                    <SelectValue placeholder="批量设置转入账户" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="__none__" className="text-xs">-</SelectItem>
-                    {accounts.map(a => (
-                      <SelectItem key={a.id} value={`id:${a.id}`} className="text-xs">{accountLabel(a, multiOwnerAccounts)}</SelectItem>
-                    ))}
-                    {pendingAccountNames.map(name => (
-                      <SelectItem key={`pending:${name}`} value={`pending:${name}`} className="text-xs">新建：{name}</SelectItem>
-                    ))}
-                    <SelectItem value="__new__" className="text-xs">＋ 新建账户…</SelectItem>
-                  </SelectContent>
-                </Select>
-                {batchTransferValue === '__new__' && (
-                  <>
-                    <Input
-                      aria-label="批量新建转入账户名称"
-                      className="h-7 text-[10px] w-28"
-                      placeholder="新账户名称"
-                      value={batchNewName}
-                      onChange={(e) => setBatchNewName(e.target.value)}
-                    />
-                    <Select value={batchNewType} onValueChange={setBatchNewType}>
-                      <SelectTrigger className="h-7 text-[10px] w-24">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {(Object.entries(ACCOUNT_TYPE_LABELS) as [AccountType, string][]).map(([k, v]) => (
-                          <SelectItem key={k} value={k} className="text-xs">{v}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-7 text-[10px]"
-                      disabled={!batchNewName.trim()}
-                      onClick={() => {
-                        const name = batchNewName.trim()
-                        if (name) applyTransferTargetToAll({ kind: 'customNew', name, type: batchNewType })
-                      }}
-                    >
-                      应用到全部
-                    </Button>
-                  </>
-                )}
+            <div className="space-y-2">
+              <div className="rounded-lg border border-border/70 bg-muted/30 p-2 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10px]">
+                  <span className="font-medium text-orange-500">转账缺少转入账户 ({missingToTransfers.length})</span>
+                  <span className="text-muted-foreground">可逐行指定，或批量设置</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Select value={batchTransferValue} onValueChange={handleBatchTransferSelect}>
+                    <SelectTrigger className="h-7 text-[10px] w-36">
+                      <SelectValue placeholder="批量设置转入账户" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="__none__" className="text-xs">-</SelectItem>
+                      {accounts.map(a => (
+                        <SelectItem key={a.id} value={`id:${a.id}`} className="text-xs">{accountLabel(a, multiOwnerAccounts)}</SelectItem>
+                      ))}
+                      {pendingAccountNames.map(name => (
+                        <SelectItem key={`pending:${name}`} value={`pending:${name}`} className="text-xs">新建：{name}</SelectItem>
+                      ))}
+                      <SelectItem value="__new__" className="text-xs">＋ 新建账户…</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  {batchTransferValue === '__new__' && (
+                    <>
+                      <Input
+                        aria-label="批量新建转入账户名称"
+                        className="h-7 text-[10px] w-28"
+                        placeholder="新账户名称"
+                        value={batchNewName}
+                        onChange={(e) => setBatchNewName(e.target.value)}
+                      />
+                      <Select value={batchNewType} onValueChange={setBatchNewType}>
+                        <SelectTrigger className="h-7 text-[10px] w-24">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {(Object.entries(ACCOUNT_TYPE_LABELS) as [AccountType, string][]).map(([k, v]) => (
+                            <SelectItem key={k} value={k} className="text-xs">{v}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-[10px] px-2"
+                        disabled={!batchNewName.trim()}
+                        onClick={() => {
+                          const name = batchNewName.trim()
+                          if (name) applyTransferTargetToAll({ kind: 'customNew', name, type: batchNewType })
+                        }}
+                      >
+                        应用到全部
+                      </Button>
+                    </>
+                  )}
+                </div>
               </div>
               {missingToTransfers.map(r => {
                 const t = transferResolutions[r.rowIndex]
                 const resolved = isTransferTargetResolved(t)
+                const detailText = [r.payer, r.remark].filter(Boolean).join(' · ')
                 return (
                   <div key={r.rowIndex} className={cn(
-                    'flex flex-wrap items-center gap-1.5 p-1.5 rounded border text-[10px]',
+                    'rounded border p-2 space-y-1.5 text-[10px]',
                     resolved ? 'border-[#22c55e]/30 bg-[#22c55e]/5' : 'border-orange-400/40 bg-orange-500/10',
                   )}>
-                    <span className="min-w-[70px]">{formatLocalMinute(r.date)}</span>
-                    <span className="min-w-[60px] text-right font-mono">{r.amount.toFixed(2)}</span>
-                    <span className="min-w-[60px] truncate">{r.accountName}</span>
-                    <span className="min-w-[50px] truncate text-muted-foreground">{r.payer || '-'}</span>
-                    <span className="min-w-[60px] truncate text-muted-foreground">{r.remark || '-'}</span>
-                    <Select value={transferSelectValue(t)} onValueChange={(v) => updateTransferTarget(r.rowIndex, v)}>
-                      <SelectTrigger className="h-7 text-[10px] w-36">
-                        <SelectValue placeholder="转入账户" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="__none__" className="text-xs">-</SelectItem>
-                        {accounts.map(a => (
-                          <SelectItem key={a.id} value={`id:${a.id}`} className="text-xs">{accountLabel(a, multiOwnerAccounts)}</SelectItem>
-                        ))}
-                        {pendingAccountNames.map(name => (
-                          <SelectItem key={`pending:${name}`} value={`pending:${name}`} className="text-xs">新建：{name}</SelectItem>
-                        ))}
-                        <SelectItem value="__new__" className="text-xs">＋ 新建账户…</SelectItem>
-                      </SelectContent>
-                    </Select>
-                    {t?.kind === 'customNew' && (
-                      <>
-                        <Input
-                          aria-label="新转入账户名称"
-                          className="h-7 text-[10px] w-24"
-                          placeholder="新账户名称"
-                          value={t.name}
-                          onChange={(e) => setTransferResolutions(prev => ({ ...prev, [r.rowIndex]: { ...t, name: e.target.value } }))}
-                        />
-                        <Select
-                          value={t.type}
-                          onValueChange={(v) => setTransferResolutions(prev => ({ ...prev, [r.rowIndex]: { ...t, type: v } }))}
-                        >
-                          <SelectTrigger className="h-7 text-[10px] w-24">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {(Object.entries(ACCOUNT_TYPE_LABELS) as [AccountType, string][]).map(([k, v]) => (
-                              <SelectItem key={k} value={k} className="text-xs">{v}</SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </>
-                    )}
-                    {resolved ? <CheckCircle2 size={12} className="text-[#22c55e] shrink-0" /> : <span className="text-[10px] text-orange-500 shrink-0">未设置</span>}
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="shrink-0 tabular-nums text-muted-foreground">{formatLocalMinute(r.date)}</span>
+                      <span className="shrink-0 w-16 text-right font-mono font-medium">{r.amount.toFixed(2)}</span>
+                      <span className="shrink-0 max-w-[110px] truncate font-medium" title={r.accountName}>{r.accountName || '-'}</span>
+                      <span className="min-w-0 flex-1 truncate text-muted-foreground" title={detailText}>{detailText || '-'}</span>
+                      {resolved ? (
+                        <span className="shrink-0 inline-flex items-center gap-0.5 rounded bg-[#22c55e]/15 px-1.5 py-0.5 text-[9px] font-medium text-[#22c55e]">
+                          <CheckCircle2 size={10} /> 已设置
+                        </span>
+                      ) : (
+                        <span className="shrink-0 rounded bg-orange-500/15 px-1.5 py-0.5 text-[9px] font-medium text-orange-500">未设置</span>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="shrink-0 text-muted-foreground">转入账户</span>
+                      <Select value={transferSelectValue(t)} onValueChange={(v) => updateTransferTarget(r.rowIndex, v)}>
+                        <SelectTrigger className="h-7 text-[10px] w-44 bg-background">
+                          <SelectValue placeholder="选择转入账户" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="__none__" className="text-xs">-</SelectItem>
+                          {accounts.map(a => (
+                            <SelectItem key={a.id} value={`id:${a.id}`} className="text-xs">{accountLabel(a, multiOwnerAccounts)}</SelectItem>
+                          ))}
+                          {pendingAccountNames.map(name => (
+                            <SelectItem key={`pending:${name}`} value={`pending:${name}`} className="text-xs">新建：{name}</SelectItem>
+                          ))}
+                          <SelectItem value="__new__" className="text-xs">＋ 新建账户…</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      {t?.kind === 'customNew' && (
+                        <>
+                          <Input
+                            aria-label="新转入账户名称"
+                            className="h-7 text-[10px] w-32 bg-background"
+                            placeholder="新账户名称"
+                            value={t.name}
+                            onChange={(e) => setTransferResolutions(prev => ({ ...prev, [r.rowIndex]: { ...t, name: e.target.value } }))}
+                          />
+                          <Select
+                            value={t.type}
+                            onValueChange={(v) => setTransferResolutions(prev => ({ ...prev, [r.rowIndex]: { ...t, type: v } }))}
+                          >
+                            <SelectTrigger className="h-7 text-[10px] w-24 bg-background">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {(Object.entries(ACCOUNT_TYPE_LABELS) as [AccountType, string][]).map(([k, v]) => (
+                                <SelectItem key={k} value={k} className="text-xs">{v}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </>
+                      )}
+                    </div>
                   </div>
                 )
               })}
@@ -1024,8 +1045,9 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
                   })
                   if (!check.canProceed) {
                     setConfirmError(check.blockReasons.join('；') || '服务端校验未通过')
-                    // 未识别行/缺转入账户的转账未处理时,把用户带到能处置的 tab
-                    if (unresolvedTransfers > 0 || unresolvedOwnerCount > 0 || (check.skippedUnrecognized > 0 && !agreeSkipUnrecognized)) setTab('unrecognized')
+                    // 仍有未匹配分类时优先带用户到分类页签;否则未识别行/缺转入账户未处理时带到「需处理」
+                    if ((check.unmatchedCategoryCount ?? 0) > 0) setTab('unmatchedCategories')
+                    else if (unresolvedTransfers > 0 || unresolvedOwnerCount > 0 || (check.skippedUnrecognized > 0 && !agreeSkipUnrecognized)) setTab('unrecognized')
                     return
                   }
 

@@ -60,6 +60,10 @@ export interface UnmatchedCategory {
    * 不能直接采用同名 code(会写成「支出记录挂收入分类」),必须映射到当前类型分组内的分类或交给用户处理。
    */
   sameNameWrongGroup?: boolean
+  /** 仍未命中任何规则的记录数 */
+  unmatchedRowCount?: number
+  /** 该分类是否已有至少一条有效规则(规则没覆盖全部行时据此给出更准确的阻断原因) */
+  hasRules?: boolean
 }
 
 // ======================== 账户名推断 ========================
@@ -346,6 +350,8 @@ export async function applyCategoryMappings(
   const categoriesWithUnmatched = new Set<string>()
   // 每个分类仍「未匹配」的记录类型(只统计真正未匹配的行:同一源分类可能支出行已映射、转账行还没映射)
   const unmatchedTypesByCat = new Map<string, Set<string>>()
+  // 每个分类仍未命中任何规则的记录数
+  const unmatchedRowCounts = new Map<string, number>()
   for (const r of rows) {
     if (!r.categoryCode) continue
     const types = categoryTypes.get(r.categoryCode) || new Set()
@@ -369,6 +375,7 @@ export async function applyCategoryMappings(
       const set = unmatchedTypesByCat.get(r.categoryCode!) || new Set<string>()
       set.add(r.type)
       unmatchedTypesByCat.set(r.categoryCode!, set)
+      unmatchedRowCounts.set(r.categoryCode!, (unmatchedRowCounts.get(r.categoryCode!) || 0) + 1)
     }
   }
 
@@ -404,11 +411,19 @@ export async function applyCategoryMappings(
     // 同名跨组:源分类名是字典 code,但不能用于当前未匹配行的收支类型(直接采用会跨组写脏)
     const sameNameWrongGroup = dictCodeSet.has(cat)
       && [...types].some(t => t !== 'UNKNOWN' && !isCategoryCodeValidForType(cat, t))
+    // 该分类是否已有至少一条能匹配当前类型的有效规则(区分「没规则」与「规则没覆盖全部行」)
+    const hasRules = (mappingsByCat.get(cat) ?? []).some(m =>
+      [...types].some(t => t !== 'UNKNOWN'
+        && (!m.recordType || m.recordType === t)
+        && isCategoryCodeValidForType(m.targetCategoryCode, t)),
+    )
     unmatched.push({
       sourceCategory: cat,
       suggestedCode: matched,
       types: [...types],
       ...(sameNameWrongGroup ? { sameNameWrongGroup: true } : {}),
+      ...(hasRules ? { hasRules: true } : {}),
+      unmatchedRowCount: unmatchedRowCounts.get(cat) || 0,
     })
   }
 
@@ -442,6 +457,25 @@ export async function applyCategoryMappings(
     }
 
     return best
+  }
+
+  // 诊断日志:只打印未被任何分类规则覆盖的原始行(便于排查规则漏命中)
+  const uncoveredRows = rows
+    .filter(r => r.type !== 'UNKNOWN' && r.categoryCode && r.mappedCategoryCode === null)
+    .map(r => ({
+      rowIndex: r.rowIndex,
+      date: r.date,
+      type: r.type,
+      amount: r.amount,
+      accountName: r.accountName,
+      toAccountName: r.toAccountName,
+      categoryCode: r.categoryCode,
+      payer: r.payer,
+      remark: r.remark,
+      ownerName: r.ownerName ?? null,
+    }))
+  if (uncoveredRows.length > 0) {
+    console.log(`[未覆盖原始数据] ${uncoveredRows.length} 行:`, JSON.stringify(uncoveredRows))
   }
 
   return { unmatched, allDictItems: allDictItems.map(d => ({ code: d.code, label: d.label, group: d.group })) }

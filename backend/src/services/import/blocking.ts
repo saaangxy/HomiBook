@@ -118,6 +118,10 @@ export interface UnmatchedCategoryView {
   descriptionContains?: string
   /** 同名跨组:源分类名是字典 code 但不属于当前记录类型的分组(不能直接采用同名 code) */
   sameNameWrongGroup?: boolean
+  /** 仍未命中任何规则的记录数(卡片据此标出「还需补规则」,避免规则看似已配全) */
+  unmatchedRowCount?: number
+  /** 该分类是否有至少一条有效规则(区分「完全没规则」与「规则没覆盖全部行」) */
+  hasRules?: boolean
 }
 
 /**
@@ -131,7 +135,7 @@ export interface UnmatchedCategoryView {
  *  ③ 同一分类 AI 决议只覆盖部分类型时,已覆盖类型保留 AI 条目,未覆盖类型由 ① 的服务端条目展示。
  */
 export function mergeUnmatchedCategoryView(input: {
-  dbUnmatched: { sourceCategory: string; suggestedCode: string | null; types: string[]; sameNameWrongGroup?: boolean }[]
+  dbUnmatched: { sourceCategory: string; suggestedCode: string | null; types: string[]; sameNameWrongGroup?: boolean; unmatchedRowCount?: number; hasRules?: boolean }[]
   categoryResolutions?: {
     sourceCategory: string
     targetCategoryCode: string
@@ -162,6 +166,8 @@ export function mergeUnmatchedCategoryView(input: {
       suggestedCode: ai?.cr.targetCategoryCode ?? uc.suggestedCode,
       types: uc.types,
       ...(uc.sameNameWrongGroup ? { sameNameWrongGroup: true } : {}),
+      ...(uc.unmatchedRowCount ? { unmatchedRowCount: uc.unmatchedRowCount } : {}),
+      ...(uc.hasRules ? { hasRules: true } : {}),
       ...(ai ? {
         aiTargetCode: ai.cr.targetCategoryCode,
         // 多类型未匹配时不传 aiRecordType(否则前端只按一种类型生成条目,又会隐藏其他类型)
@@ -259,6 +265,53 @@ export function findEmptySourceCategoryResolutions<T extends CategoryResolutionL
   return resolutions.filter(r => !(r.sourceCategory || '').trim())
 }
 
+/** 记录类型 → 系统分类字典分组 */
+const GROUP_BY_RECORD_TYPE: Record<string, string> = {
+  EXPENSE: 'transaction_category_expense',
+  INCOME: 'transaction_category_income',
+  TRANSFER: 'transaction_category_transfer',
+}
+
+const GROUP_LABELS: Record<string, string> = {
+  transaction_category_expense: '支出',
+  transaction_category_income: '收入',
+  transaction_category_transfer: '转账',
+}
+
+/**
+ * 找出「目标分类不属于该记录类型分组」的决议。
+ *
+ * 例:支出记录(`recordType=EXPENSE`)把源分类映射到「转账」——「转账」属于转账分组,
+ * 写库会变成「支出记录挂转账分类」。必须在预览渲染前就拒绝并让模型改正,
+ * 否则卡片只能把不合法目标置空,用户看到一堆已选分类却仍报未映射。
+ */
+export function findWrongGroupCategoryResolutions<T extends CategoryResolutionLike & { recordType?: string }>(
+  resolutions: T[],
+  dictItems: { code: string; group: string }[],
+): T[] {
+  const groupOf = new Map(dictItems.map(d => [d.code, d.group]))
+  return resolutions.filter(r => {
+    const expected = r.recordType ? GROUP_BY_RECORD_TYPE[r.recordType] : undefined
+    if (!expected) return false
+    const actual = groupOf.get(r.targetCategoryCode)
+    return !!actual && actual !== expected
+  })
+}
+
+/** 把错误组决议描述成「源→目标(记录类型;目标属于X分组)」,便于模型看懂怎么改 */
+export function describeWrongGroupCategoryResolutions<T extends CategoryResolutionLike & { recordType?: string }>(
+  resolutions: T[],
+  dictItems: { code: string; group: string }[],
+): string {
+  const groupOf = new Map(dictItems.map(d => [d.code, d.group]))
+  return resolutions.map(r => {
+    const actualGroup = groupOf.get(r.targetCategoryCode) || ''
+    const typeLabel = r.recordType || ''
+    const groupLabel = GROUP_LABELS[actualGroup] || actualGroup
+    return `「${r.sourceCategory}」→「${r.targetCategoryCode}」(${typeLabel}; 目标分类属于${groupLabel}分组)`
+  }).join('、')
+}
+
 /**
  * preview_import / confirm_import 共用的映射校验。
  *
@@ -280,7 +333,7 @@ export function validateCategoryResolutions<T extends CategoryResolutionLike>(
   if (genericBad.length > 0) {
     return {
       ok: false,
-      error: `兜底分类不能用无条件规则映射到具体分类：${describeResolutions(genericBad)}。这类分类下的记录互不相关，一条无条件规则会把它们全部误映射。请依据 categorySamples 按交易方/说明分簇，为每条规则补充 payerContains 或 descriptionContains；分不出簇就不要为该分类生成规则。`,
+      error: `兜底分类不能用无条件规则映射到具体分类：${describeResolutions(genericBad)}。这类分类下的记录互不相关，一条无条件规则会把它们全部误映射。请依据 categorySamples/clusters 按交易方/说明分簇，为每条规则补充 payerContains 或 descriptionContains（同一目标可用 a|b 正则合并）；无法细分的簇请落到「其他支出/其他收入」并带条件，不要留空。`,
     }
   }
 

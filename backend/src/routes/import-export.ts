@@ -408,6 +408,8 @@ export async function importExportRoutes(app: FastifyInstance) {
       counts: remapped.counts,
       finalCount: remapped.finalRows.length,
       skippedUnrecognized: remapped.unresolved.unrecognized.length,
+      // 仍有未匹配分类时前台卡片据此自动切到「未匹配分类」页签
+      unmatchedCategoryCount: remapped.unmatchedCategories.length,
     }
   })
 

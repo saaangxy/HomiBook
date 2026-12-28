@@ -2,12 +2,13 @@ import type { ToolDef, ToolContext } from './types.js'
 import { prisma } from '../../../app.js'
 import { checkEnumList, checkEnums, ToolError } from '../security.js'
 import { createAccountsInTx, saveCategoryMappingsInTx, saveAccountMappingsInTx, saveOwnerMappingsInTx, AccountResolver, batchCreateRecordsInTx, refreshBalances } from '../../import/execute.js'
-import { CATEGORY_DICT_GROUPS, findUnknownCategoryCodes, formatDictOptions, validateCategoryResolutions } from '../../import/blocking.js'
+import { CATEGORY_DICT_GROUPS, findUnknownCategoryCodes, findWrongGroupCategoryResolutions, describeWrongGroupCategoryResolutions, formatDictOptions, validateCategoryResolutions } from '../../import/blocking.js'
 import { remapImportRows } from '../../import/remap.js'
 import { consumeImportOverrides, peekImportOverrides } from './index.js'
 import { IMPORT_FILE_MISSING, loadImportFile, parseImportFile } from '../../import/attachment-file.js'
 import { validateMappingParams, type ImportTableMapping } from '../../import/parsers.js'
 import { ACCOUNT_TYPES, ACCOUNT_TYPE_LABELS, IMPORT_AI_SOURCES, RECORD_TYPES } from '@homibook/core'
+import { compactImportModelOutput } from './import-model-result.js'
 
 export const confirmImportTool: ToolDef = {
   name: 'confirm_import',
@@ -18,6 +19,8 @@ export const confirmImportTool: ToolDef = {
   requireConfirm: false,
   // 只有 confirm_preview 才有卡片要确认；执行完的 imported 回执直接返回
   pauseAfter: (_args, result) => (result.success && (result.data as { mode?: string } | undefined)?.mode === 'confirm_preview' ? 'confirm' : null),
+  // 模型只看精简摘要(UI/DB 仍保留完整确认预览结果);避免整批 records 反复进入上下文
+  toModelOutput: ({ output }) => ({ type: 'json', value: compactImportModelOutput('confirm_import', output) }),
   parameters: {
     type: 'object',
     properties: {
@@ -127,11 +130,20 @@ export const confirmImportTool: ToolDef = {
     if (categoryResolutions?.length) {
       const dictItems = await prisma.dictionary.findMany({
         where: { group: { in: [...CATEGORY_DICT_GROUPS] } },
-        select: { code: true, label: true },
+        select: { code: true, label: true, group: true },
       })
       const unknown = findUnknownCategoryCodes(categoryResolutions.map((c: any) => c.targetCategoryCode), new Set(dictItems.map(d => d.code)))
       if (unknown.length > 0) {
         throw new ToolError(`分类编码不存在：${unknown.join('、')}。targetCategoryCode 必须是系统字典里的编码，可选值：${formatDictOptions(dictItems)}`)
+      }
+      // 与 preview_import 同一道校验:目标分类必须属于该记录类型的分组,不满足直接回报模型改
+      const wrongGroup = findWrongGroupCategoryResolutions(categoryResolutions, dictItems)
+      if (wrongGroup.length > 0) {
+        throw new ToolError(
+          `目标分类不属于记录类型分组：${describeWrongGroupCategoryResolutions(wrongGroup, dictItems)}。` +
+          `支出记录只能映射到支出分组分类、收入记录只能映射到收入分组分类、转账记录只能映射到转账分组分类；` +
+          `请改选该类型分组内的合适分类（或去掉 recordType 以不限定类型）。`
+        )
       }
     }
 

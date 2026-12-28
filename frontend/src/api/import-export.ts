@@ -43,6 +43,10 @@ export interface UnmatchedCategory {
   types: string[]  // 该分类在数据中出现的记录类型：INCOME | EXPENSE | TRANSFER
   /** 同名跨组:源分类名是字典 code 但不属于当前记录类型的分组(不能直接采用同名 code) */
   sameNameWrongGroup?: boolean
+  /** 仍未命中任何规则的记录数 */
+  unmatchedRowCount?: number
+  /** 该分类是否已有至少一条有效规则 */
+  hasRules?: boolean
 }
 
 export interface DictEntry {
@@ -253,7 +257,7 @@ export const importExportApi = {
     columnMapping?: Record<string, string>
     typeMapping?: Record<string, string>
     headerRow?: number
-  }): Promise<{ canProceed: boolean; blockReasons: string[]; finalCount: number; skippedUnrecognized: number }> =>
+  }): Promise<{ canProceed: boolean; blockReasons: string[]; finalCount: number; skippedUnrecognized: number; unmatchedCategoryCount?: number }> =>
     api.post('/api/records/import/check', data),
 
   getMappings: (source?: string): Promise<{ mappings: CategoryMapping[] }> => {

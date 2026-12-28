@@ -88,4 +88,26 @@ describe('applyCategoryMappings 同名跨组标记', () => {
     await applyCategoryMappings('alipay', rows)
     expect(rows.map(r => r.mappedCategoryCode)).toEqual(['交通养车', '餐饮', '购物'])
   })
+
+  it('条件规则只覆盖部分行时:未匹配分类带 hasRules 与未命中行数(便于区分「规则未覆盖」与「未映射」)', async () => {
+    mockDictionaryFindMany.mockResolvedValue([
+      { code: '水电燃', label: '水电燃', group: 'transaction_category_expense' },
+    ])
+    mockCategoryMappingFindMany.mockResolvedValue([
+      { sourceCategory: '充值缴费', recordType: 'EXPENSE', payerContains: '', descriptionContains: '天然气', targetCategoryCode: '水电燃' },
+    ])
+    const rows = [
+      row({ categoryCode: '充值缴费', type: 'EXPENSE', remark: '天然气缴费' }),
+      row({ categoryCode: '充值缴费', type: 'EXPENSE', remark: '手机话费' }),
+      row({ categoryCode: '充值缴费', type: 'EXPENSE', remark: '宽带费' }),
+    ]
+    const res = await applyCategoryMappings('alipay', rows)
+    expect(rows.map(r => r.mappedCategoryCode)).toEqual(['水电燃', null, null])
+    expect(res.unmatched).toHaveLength(1)
+    expect(res.unmatched[0]).toMatchObject({
+      sourceCategory: '充值缴费',
+      hasRules: true,
+      unmatchedRowCount: 2,
+    })
+  })
 })

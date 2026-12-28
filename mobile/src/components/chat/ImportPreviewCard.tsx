@@ -92,7 +92,7 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
     () => initAccountResolutions(unmatchedAccounts, aiArgs.accountResolutions),
   );
   // 分类解析规则(可复制成多条,带正则条件与保存开关)
-  interface CategoryResolution { id: string; sourceCategory: string; type: string; targetCode: string; save: boolean; payerContains: string; descriptionContains: string }
+  interface CategoryResolution { id: string; sourceCategory: string; type: string; targetCode: string; save: boolean; payerContains: string; descriptionContains: string; unmatchedRowCount?: number }
   // 每种收支类型一条；UNKNOWN 不建（交给「需手动处理」区块），跨类型建议值会被 dictItems 校验置空
   const [categoryRes, setCategoryRes] = useState<CategoryResolution[]>(() =>
     initCategoryResolutionEntries((data.unmatchedCategories ?? []).filter((uc: any) => !!uc.sourceCategory?.trim()), {
@@ -107,6 +107,7 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
       save: e.save,
       payerContains: e.payerContains,
       descriptionContains: e.descriptionContains,
+      unmatchedRowCount: e.unmatchedRowCount,
     })),
   );
   // 未识别记录的手动指定
@@ -443,7 +444,8 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
       if (!check.canProceed) {
         setConfirmError(check.blockReasons.join('；') || '服务端校验未通过');
         // 未识别行/缺转入账户转账未处理时,把用户带到能处置的 tab
-        if (unresolvedTransfers > 0 || unresolvedOwnerCount > 0 || (check.skippedUnrecognized > 0 && !agreeSkipUnrecognized)) setTab('unrec');
+        if ((check.unmatchedCategoryCount ?? 0) > 0) setTab('categories');
+        else if (unresolvedTransfers > 0 || unresolvedOwnerCount > 0 || (check.skippedUnrecognized > 0 && !agreeSkipUnrecognized)) setTab('unrec');
         setSubmitted(false);
         return;
       }
@@ -602,7 +604,10 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
                     <View key={cr.id} style={{ backgroundColor: colors.muted, borderRadius: 10, padding: 8, gap: 6 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
                         <Text style={{ flex: 1, fontSize: 11, fontWeight: '600' }} numberOfLines={1}>{cr.sourceCategory}</Text>
-                        <Pressable hitSlop={4} onPress={() => setCategoryRes((prev) => [...prev, { ...cr, id: String(prev.length), payerContains: '', descriptionContains: '' }])} style={{ padding: 2 }}>
+                        {cr.unmatchedRowCount ? (
+                          <Text style={{ fontSize: 9.5, color: colors.warning }}>{cr.unmatchedRowCount} 行未覆盖</Text>
+                        ) : null}
+                        <Pressable hitSlop={4} onPress={() => setCategoryRes((prev) => [...prev, { ...cr, id: String(Date.now()), payerContains: '', descriptionContains: '', unmatchedRowCount: undefined }])} style={{ padding: 2 }}>
                           <Copy size={12} color={colors.mutedForeground} />
                         </Pressable>
                         <Pressable hitSlop={4} onPress={() => setCategoryRes((prev) => prev.filter((e) => e.id !== cr.id))} style={{ padding: 2 }}>

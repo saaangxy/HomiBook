@@ -50,6 +50,8 @@ export interface DerivedUnrecognizedAccount {
 export interface CategoryResolutionEntry extends CategoryResolutionDraft {
   sourceCategory: string;
   recordType?: string;
+  /** 该分类仍未命中任何规则的记录数(仅来自服务端未匹配清单的占位条目带值) */
+  unmatchedRowCount?: number;
 }
 
 export interface AccountResolutionPayload {
@@ -165,6 +167,8 @@ export function initCategoryResolutionEntries(
     /** AI 决议的条件正则(有的条目才有):同一源分类+类型可能有多条条件化规则,必须逐条保留 */
     payerContains?: string
     descriptionContains?: string
+    /** 该分类仍未命中任何规则的记录数 */
+    unmatchedRowCount?: number
   }[],
   opts: { saveByDefault: boolean; dictItems?: { code: string; group: string }[] },
 ): CategoryResolutionEntry[] {
@@ -186,6 +190,7 @@ export function initCategoryResolutionEntries(
         save: opts.saveByDefault,
         payerContains: uc.payerContains || '',
         descriptionContains: uc.descriptionContains || '',
+        ...(uc.unmatchedRowCount ? { unmatchedRowCount: uc.unmatchedRowCount } : {}),
       });
     }
   }
