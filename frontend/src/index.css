@@ -5166,3 +5166,192 @@ html:root :is(input, textarea)[data-embedded-input] {
     transform: none;
   }
 }
+
+/* ==================== 流水导入弹窗：步骤切换与导入成功动效 ==================== */
+/* 步骤切换：下一步从右滑入、上一步从左滑入，配合淡入 */
+@keyframes import-step-next {
+  from { opacity: 0; transform: translateX(28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes import-step-prev {
+  from { opacity: 0; transform: translateX(-28px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.import-step-next {
+  animation: import-step-next 0.3s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.import-step-prev {
+  animation: import-step-prev 0.3s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+/* 导入成功：圆徽弹出 + 勾选描边 + 光环扩散 + 星光闪烁 + 文案上浮 */
+@keyframes import-success-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.import-success {
+  animation: import-success-fade 0.3s ease-out;
+}
+@keyframes import-success-badge-pop {
+  0% { transform: scale(0.35); opacity: 0; }
+  65% { transform: scale(1.12); opacity: 1; }
+  100% { transform: scale(1); opacity: 1; }
+}
+.import-success-badge {
+  animation: import-success-badge-pop 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+@keyframes import-success-check-draw {
+  to { stroke-dashoffset: 0; }
+}
+.import-success-path {
+  stroke-dasharray: 40;
+  stroke-dashoffset: 40;
+  animation: import-success-check-draw 0.45s cubic-bezier(0.22, 0.61, 0.36, 1) 0.28s forwards;
+}
+@keyframes import-success-ripple {
+  0% { transform: scale(0.85); opacity: 0.75; }
+  100% { transform: scale(1.7); opacity: 0; }
+}
+.import-success-ring {
+  animation: import-success-ripple 1.6s ease-out infinite;
+}
+.import-success-ring-delay {
+  animation-delay: 0.6s;
+}
+@keyframes import-success-sparkle {
+  0%, 100% { opacity: 0; transform: scale(0.4); }
+  40% { opacity: 0.9; transform: scale(1.2); }
+  70% { opacity: 0.5; transform: scale(0.9); }
+}
+.import-success-sparkle {
+  position: absolute;
+  border-radius: 9999px;
+  background-color: #22c55e;
+  opacity: 0;
+  animation: import-success-sparkle 1.4s ease-in-out infinite;
+}
+.import-success-sparkle-delay {
+  animation-delay: 0.25s;
+}
+.import-success-sparkle-delay-2 {
+  animation-delay: 0.55s;
+}
+@keyframes import-success-text-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.import-success-text {
+  animation: import-success-text-in 0.45s cubic-bezier(0.22, 0.61, 0.36, 1) 0.22s both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .import-step-next,
+  .import-step-prev,
+  .import-success,
+  .import-success-badge,
+  .import-success-ring,
+  .import-success-sparkle,
+  .import-success-text {
+    animation: none;
+  }
+  .import-success-sparkle {
+    opacity: 0.7;
+  }
+  .import-success-path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
+
+/* ==================== 去重 / 平账弹窗：内部页面切换与确认/忽略动效 ==================== */
+/* 内部页面（页签 / 步骤 / 筛选结果）切换：淡入 + 轻微位移 */
+@keyframes rt-page-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.rt-page-in {
+  animation: rt-page-in 0.24s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+@keyframes rt-page-next {
+  from { opacity: 0; transform: translateX(20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+@keyframes rt-page-prev {
+  from { opacity: 0; transform: translateX(-20px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+.rt-page-next {
+  animation: rt-page-next 0.24s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.rt-page-prev {
+  animation: rt-page-prev 0.24s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+
+/* 确认 / 忽略：组卡片光环扩散 + 状态徽章弹出 + 操作区淡入 */
+@keyframes rt-card-confirm {
+  0% { box-shadow: 0 0 0 0 hsl(var(--primary) / 0.38); }
+  100% { box-shadow: 0 0 0 10px hsl(var(--primary) / 0); }
+}
+@keyframes rt-card-ignore {
+  0% { box-shadow: 0 0 0 0 hsl(var(--muted-foreground) / 0.28); }
+  100% { box-shadow: 0 0 0 10px hsl(var(--muted-foreground) / 0); }
+}
+.rt-card-confirm {
+  animation: rt-card-confirm 0.5s ease-out;
+}
+.rt-card-ignore {
+  animation: rt-card-ignore 0.5s ease-out;
+}
+@keyframes rt-status-pop {
+  0% { opacity: 0; transform: scale(0.6); }
+  60% { opacity: 1; transform: scale(1.12); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.rt-status-pop {
+  animation: rt-status-pop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+@keyframes rt-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.rt-fade-in {
+  animation: rt-fade-in 0.22s ease-out;
+}
+
+/* 卡片因确认/忽略等状态变化不再属于当前页签时：先淡出并收起高度，动画结束后再从列表移除 */
+.rt-leave-wrap {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition:
+    grid-template-rows 0.26s cubic-bezier(0.22, 0.61, 0.36, 1),
+    opacity 0.22s ease,
+    transform 0.26s cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+.rt-leave-inner {
+  min-height: 0;
+}
+.rt-leave-wrap.is-leaving {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translateY(-6px) scale(0.985);
+  pointer-events: none;
+}
+.rt-leave-wrap.is-leaving > .rt-leave-inner {
+  overflow: hidden;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rt-page-in,
+  .rt-page-next,
+  .rt-page-prev,
+  .rt-card-confirm,
+  .rt-card-ignore,
+  .rt-status-pop,
+  .rt-fade-in {
+    animation: none;
+  }
+  .rt-leave-wrap {
+    transition: none;
+  }
+  .rt-leave-wrap.is-leaving {
+    display: none;
+  }
+}

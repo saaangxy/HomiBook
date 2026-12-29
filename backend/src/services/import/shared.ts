@@ -459,24 +459,5 @@ export async function applyCategoryMappings(
     return best
   }
 
-  // 诊断日志:只打印未被任何分类规则覆盖的原始行(便于排查规则漏命中)
-  const uncoveredRows = rows
-    .filter(r => r.type !== 'UNKNOWN' && r.categoryCode && r.mappedCategoryCode === null)
-    .map(r => ({
-      rowIndex: r.rowIndex,
-      date: r.date,
-      type: r.type,
-      amount: r.amount,
-      accountName: r.accountName,
-      toAccountName: r.toAccountName,
-      categoryCode: r.categoryCode,
-      payer: r.payer,
-      remark: r.remark,
-      ownerName: r.ownerName ?? null,
-    }))
-  if (uncoveredRows.length > 0) {
-    console.log(`[未覆盖原始数据] ${uncoveredRows.length} 行:`, JSON.stringify(uncoveredRows))
-  }
-
   return { unmatched, allDictItems: allDictItems.map(d => ({ code: d.code, label: d.label, group: d.group })) }
 }

@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Ledger } from '@/types';
 import { createBookApi, fetchBooks } from '@/services/records';
 import { secureGet, secureSet } from '@/services/storage';
@@ -14,6 +14,8 @@ import { registerAccountCache } from '@/stores/account-cache';
 const ledgerKey = (baseUrl: string, account: string) => `homibook.ledger.${baseUrl}.${account || 'default'}`;
 
 const EMPTY_LEDGER: Ledger = { id: '', name: '', icon: '📒', memberCount: 0 };
+/** 稳定空数组:切换会话遮罩旧列表时使用,避免每次渲染创建新引用 */
+const EMPTY_LEDGERS: Ledger[] = [];
 
 interface LedgerStoreValue {
   ledgers: Ledger[];
@@ -33,25 +35,29 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
   const [ledgers, setLedgers] = useState<Ledger[]>([]);
   const [loading, setLoading] = useState(false);
   const [currentLedgerId, setCurrentLedgerId] = useState('');
+  /**
+   * 已加载/正在加载的「服务器+账号」会话标识。
+   * 切换到另一个服务器或账号后,上一会话的 ledgers/currentLedgerId 立即不可见,
+   * 避免在 effect 清理前的首帧把上一个用户的账本 id 暴露给新用户的页面请求。
+   */
+  const [loadedSession, setLoadedSession] = useState('');
   const baseUrl = currentServer?.baseUrl ?? '';
-  const account = username || 'default';
+  // 启动恢复会话时 apiMe 尚未返回,username 暂为空 —— 不能回退成 'default',
+  // 否则会按错误的账号 key 读写账本记忆,并把「最后创建账本」当成默认选择
+  const account = username || '';
+  const sessionKey = baseUrl && account ? `${baseUrl}|${account}` : '';
+  const canLoad = isLoggedIn && !!sessionKey;
 
-  // 保存当前服务器+账号选中的账本
-  const saveLedgerId = (id: string) => {
-    if (baseUrl && id) secureSet(ledgerKey(baseUrl, account), id);
+  // 供异步回调校验:await 期间会话是否已变化(登出 / 切账号 / 切服务器)
+  const sessionKeyRef = useRef(sessionKey);
+  sessionKeyRef.current = sessionKey;
+
+  // 保存当前服务器+账号选中的账本(显式传入 key 归属,避免闭包里拿到过期账号/服务器)
+  const saveLedgerId = (id: string, forBaseUrl = baseUrl, forAccount = account) => {
+    if (forBaseUrl && forAccount && id) void secureSet(ledgerKey(forBaseUrl, forAccount), id);
     // 后台记账(headless)读不到 React 上下文,额外落一份纯 id 供它使用
     void saveAutoBookBookId(id);
   };
-
-  // 登出/切换账号时清空账本,避免残留旧账号的账本 id 导致无权访问
-  useEffect(() => {
-    if (!isLoggedIn) {
-      setLedgers([]);
-      setCurrentLedgerId('');
-      // 后台任务没有账本就不该跑:顺手清掉,避免用旧账号的账本 id 打服务器
-      void saveAutoBookBookId('');
-    }
-  }, [isLoggedIn]);
 
   // 同时注册到统一的账号缓存清理:登出/切账号/换服务器时由 auth 显式调用。
   // 不再只依赖上面那条 effect 的级联 —— records 也靠这一清立即跟着清空(不等 bookId 变化)
@@ -60,6 +66,7 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
       registerAccountCache(() => {
         setLedgers([]);
         setCurrentLedgerId('');
+        setLoadedSession('');
         void saveAutoBookBookId('');
       }),
     [],
@@ -67,9 +74,24 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
 
   // 登录后拉取账本,优先打开该服务器+账号上次使用的账本,否则选第一个
   useEffect(() => {
-    if (!isLoggedIn) return;
+    if (!canLoad) {
+      // 未登录 / 账号信息尚未就绪:清空上一个账号的账本
+      setLedgers([]);
+      setCurrentLedgerId('');
+      setLoadedSession('');
+      setLoading(isLoggedIn);
+      if (!isLoggedIn) {
+        // 后台任务没有账本就不该跑:顺手清掉,避免用旧账号的账本 id 打服务器
+        void saveAutoBookBookId('');
+      }
+      return;
+    }
     let cancelled = false;
-    // 服务器切换(或账号变更)时先清空,避免用旧服务器的账本 id 请求新服务器
+    const forBaseUrl = baseUrl;
+    const forAccount = account;
+    const key = ledgerKey(forBaseUrl, forAccount);
+    // 服务器切换(或账号变更)时先清空并标记新会话,避免用旧服务器/旧账号的账本 id 发请求
+    setLoadedSession(sessionKey);
     setLedgers([]);
     setCurrentLedgerId('');
     setLoading(true);
@@ -82,12 +104,15 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
           setCurrentLedgerId('');
           return;
         }
-        const remembered = baseUrl ? await secureGet(ledgerKey(baseUrl, account)).catch(() => null) : null;
+        const remembered = await secureGet(key).catch(() => null);
+        // 等待存储期间可能已登出/切账号/切服务器:过期回调必须丢弃,
+        // 否则会用上一个用户的账本 id 覆盖当前选择(表现为总落到最后创建账本)
+        if (cancelled) return;
         const rememberedId = remembered && books.some((b) => b.id === remembered) ? remembered : '';
         const finalId = rememberedId || books[0].id;
         setCurrentLedgerId(finalId);
         // 选中后立即保存,切走再切回能恢复该账本
-        saveLedgerId(finalId);
+        saveLedgerId(finalId, forBaseUrl, forAccount);
       })
       .catch(() => {})
       .finally(() => { if (!cancelled) setLoading(false); });
@@ -95,20 +120,29 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoggedIn, baseUrl, account]);
+  }, [canLoad, isLoggedIn, baseUrl, account, sessionKey]);
+
+  // 会话切换后的首帧(effect 尚未执行)也不能暴露旧账号/旧服务器的账本列表与 id
+  const sessionActive = !!sessionKey && loadedSession === sessionKey;
+  const activeLedgers = sessionActive ? ledgers : EMPTY_LEDGERS;
+  const activeLedgerId = sessionActive ? currentLedgerId : '';
+  // 已登录但会话尚未就绪(启动恢复中)同样视作 loading
+  const effectiveLoading = loading || (isLoggedIn && !sessionActive);
 
   const value = useMemo<LedgerStoreValue>(
     () => ({
-      ledgers,
-      loading,
-      currentLedger: ledgers.find((l) => l.id === currentLedgerId) ?? ledgers[0] ?? EMPTY_LEDGER,
+      ledgers: activeLedgers,
+      loading: effectiveLoading,
+      currentLedger: activeLedgers.find((l) => l.id === activeLedgerId) ?? activeLedgers[0] ?? EMPTY_LEDGER,
       switchLedger: (id) => {
         setCurrentLedgerId(id);
         saveLedgerId(id);
       },
       createLedger: async (name) => {
+        const captured = sessionKey;
         await createBookApi(name);
         const books = await fetchBooks().catch(() => []);
+        if (sessionKeyRef.current !== captured) return;
         if (books.length > 0) {
           setLedgers(books);
           setCurrentLedgerId(books[books.length - 1].id);
@@ -116,16 +150,21 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
         }
       },
       refreshLedgers: async () => {
+        const captured = sessionKey;
         const books = await fetchBooks().catch(() => []);
+        if (sessionKeyRef.current !== captured) return;
         setLedgers(books);
         if (books.length > 0) {
-          setCurrentLedgerId((prev) => (books.some((b) => b.id === prev) ? prev : books[0].id));
+          const nextId = books.some((b) => b.id === currentLedgerId) ? currentLedgerId : books[0].id;
+          setCurrentLedgerId(nextId);
+          saveLedgerId(nextId);
         } else {
           setCurrentLedgerId('');
         }
       },
     }),
-    [ledgers, loading, currentLedgerId, baseUrl, account],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [ledgers, loading, currentLedgerId, baseUrl, account, sessionActive, effectiveLoading, sessionKey],
   );
 
   return <LedgerStoreContext.Provider value={value}>{children}</LedgerStoreContext.Provider>;

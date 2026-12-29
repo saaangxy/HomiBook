@@ -63,6 +63,8 @@ const IMPORT_STEP_INDEX: Record<Step, number> = {
   result: 5,
 }
 
+const STEP_ORDER: Step[] = ['source', 'upload', 'columnMapping', 'preview', 'confirm', 'result']
+
 function ImportStepHeader({ title, step }: { title: string; step: Step }) {
   return (
     <DialogHeader className="shrink-0 border-b border-border px-6 py-3 pr-10">
@@ -145,6 +147,8 @@ function TrucCell({ text, title, maxW = 'max-w-[100px]', className = '' }: { tex
 
 export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, onImportComplete }: ImportDialogProps) {
   const [step, setStep] = useState<Step>('source')
+  // 步骤切换方向:决定内容区是从右滑入(下一步)还是从左滑入(上一步)
+  const [stepDir, setStepDir] = useState<'next' | 'prev'>('next')
   const [source, setSource] = useState<string>('alipay')
   const [file, setFile] = useState<File | null>(null)
   const [loading, setLoading] = useState(false)
@@ -254,6 +258,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
 
   const reset = () => {
     setStep('source')
+    setStepDir('next')
     setSource('alipay')
     setFile(null)
     setLoading(false)
@@ -305,6 +310,12 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
     onOpenChange(false)
   }
 
+  /** 按步骤顺序切换并记录方向，供内容区滑入动画区分「下一步 / 上一步」 */
+  const goStep = (next: Step) => {
+    setStepDir(STEP_ORDER.indexOf(next) >= STEP_ORDER.indexOf(step) ? 'next' : 'prev')
+    setStep(next)
+  }
+
   /** 选择 / 拖拽共用:先按来源校验扩展名,再落到同一个 file 状态 */
   const acceptFile = (f: File | undefined) => {
     if (!f) return
@@ -350,7 +361,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
         setCsvTypeValues([])
         setTypeMapping({})
       }
-      setStep('columnMapping')
+      goStep('columnMapping')
     } catch (e) {
       setError(errorMessage(e))
     } finally {
@@ -408,7 +419,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
       setNextExtraId(1)
       setRemovedKeys({})
 
-      setStep('preview')
+      goStep('preview')
     } catch (e) {
       setError(errorMessage(e))
     } finally {
@@ -456,7 +467,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
       }
       setUnrecognizedResolutions(unresRes)
 
-      setStep('preview')
+      goStep('preview')
     } catch (e) {
       setError(errorMessage(e))
     } finally {
@@ -661,7 +672,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
     setFilterType('')
     setFilterCategory('')
     setFilterAccount('')
-    setStep('confirm')
+    goStep('confirm')
   }
 
   /** 唯一标准 = 服务端裁决:未拿到结果或明确不放行都视为阻断 */
@@ -911,7 +922,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
       })
 
       setImportResult({ imported: result.imported, accountsCreated: result.accountsCreated })
-      setStep('result')
+      goStep('result')
     } catch (e) {
       setError(errorMessage(e))
     } finally {
@@ -941,6 +952,11 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
       <DialogTrigger />
       {/* 标题与底部按钮固定，仅中间内容区滚动 */}
       <DialogContent className="max-w-5xl max-h-[90vh] flex flex-col gap-0 overflow-hidden p-0">
+        {/* 按步骤重新挂载内容区：下一步从右滑入、上一步从左滑入 */}
+        <div
+          key={step}
+          className={`flex flex-1 min-h-0 flex-col ${stepDir === 'prev' ? 'import-step-prev' : 'import-step-next'}`}
+        >
         {/* Step 1: 选择来源 */}
         {step === 'source' && (
           <>
@@ -982,7 +998,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
               <Button variant="outline" onClick={handleClose}>取消</Button>
               <Button
                 className="bg-primary hover:bg-primary/90 text-primary-foreground"
-                onClick={() => setStep('upload')}
+                onClick={() => goStep('upload')}
               >
                 下一步 <ArrowRight size={16} />
               </Button>
@@ -1048,7 +1064,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
               </div>
             </div>
             <DialogFooter className="shrink-0 border-t border-border px-6 py-4">
-              <Button variant="outline" onClick={() => setStep('source')}>
+              <Button variant="outline" onClick={() => goStep('source')}>
                 <ArrowLeft size={16} /> 上一步
               </Button>
               <Button
@@ -1286,7 +1302,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
               )}
             </div>
             <DialogFooter className="shrink-0 border-t border-border px-6 py-4">
-              <Button variant="outline" onClick={() => setStep('upload')} disabled={loading}>
+              <Button variant="outline" onClick={() => goStep('upload')} disabled={loading}>
                 <ArrowLeft size={16} /> 上一步
               </Button>
               <Button
@@ -2070,7 +2086,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
               <p className="shrink-0 text-xs text-destructive px-6 py-1">{serverCheck.reasons.join('；')}</p>
             )}
             <DialogFooter className="shrink-0 border-t border-border px-6 py-4">
-              <Button variant="outline" onClick={() => setStep(source === 'csv' ? 'columnMapping' : 'upload')} disabled={loading}>
+              <Button variant="outline" onClick={() => goStep(source === 'csv' ? 'columnMapping' : 'upload')} disabled={loading}>
                 <ArrowLeft size={16} /> 上一步
               </Button>
               <Button
@@ -2357,7 +2373,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                 <p className="shrink-0 text-xs text-amber-600 px-6 py-1">本次将跳过 {serverCheck?.skippedCount ?? 0} 条未识别记录</p>
               ) : null}
               <DialogFooter className="shrink-0 border-t border-border px-6 py-4">
-                <Button variant="outline" onClick={() => setStep('preview')} disabled={loading}>
+                <Button variant="outline" onClick={() => goStep('preview')} disabled={loading}>
                   <ArrowLeft size={16} /> 返回修改
                 </Button>
                 <Button variant="outline" onClick={handleSaveRulesOnly} disabled={loading}>
@@ -2380,17 +2396,39 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
           <>
             <ImportStepHeader title="导入完成" step="result" />
             <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 flex flex-col items-center justify-center gap-4">
-              <div className="w-16 h-16 rounded-full bg-[#22c55e]/10 flex items-center justify-center">
-                <CheckCircle size={36} className="text-[#22c55e]" />
-              </div>
-              {importResult && (
-                <div className="text-center space-y-1">
-                  <p className="text-lg font-semibold">成功导入 {importResult.imported} 条记录</p>
-                  {importResult.accountsCreated > 0 && (
-                    <p className="text-sm text-muted-foreground">同时创建了 {importResult.accountsCreated} 个新账户</p>
-                  )}
+              {/* 成功动效：圆徽弹出 + 勾选描边 + 光环扩散 + 星光闪烁 */}
+              <div className="import-success flex flex-col items-center gap-5 py-2">
+                <div className="relative flex h-28 w-28 items-center justify-center">
+                  <span className="import-success-ring absolute inset-0 rounded-full border-2 border-[#22c55e]/30" />
+                  <span className="import-success-ring import-success-ring-delay absolute inset-0 rounded-full border-2 border-[#22c55e]/20" />
+                  <span className="import-success-sparkle -left-1 top-3 h-2 w-2" />
+                  <span className="import-success-sparkle import-success-sparkle-delay -right-1 top-7 h-1.5 w-1.5" />
+                  <span className="import-success-sparkle import-success-sparkle-delay-2 -left-1 bottom-6 h-1.5 w-1.5" />
+                  <span className="import-success-sparkle import-success-sparkle-delay-2 right-0 bottom-2 h-2 w-2" />
+                  <div className="import-success-badge relative flex h-20 w-20 items-center justify-center rounded-full bg-[#22c55e] text-white shadow-lg shadow-[#22c55e]/30">
+                    <svg
+                      viewBox="0 0 52 52"
+                      className="h-12 w-12"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path className="import-success-path" d="M14 27.5 L22.5 36 L38 18" />
+                    </svg>
+                  </div>
                 </div>
-              )}
+                {importResult && (
+                  <div className="import-success-text text-center space-y-1">
+                    <p className="text-lg font-semibold">成功导入 {importResult.imported} 条记录</p>
+                    {importResult.accountsCreated > 0 && (
+                      <p className="text-sm text-muted-foreground">同时创建了 {importResult.accountsCreated} 个新账户</p>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
             <DialogFooter className="shrink-0 border-t border-border px-6 py-4">
               <Button
@@ -2402,6 +2440,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
             </DialogFooter>
           </>
         )}
+        </div>
       </DialogContent>
     </Dialog>
   )

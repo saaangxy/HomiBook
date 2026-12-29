@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -61,6 +61,11 @@ function parseGroupKey(key: string, fields: DedupMatchFields, accountDisplay: Ma
 /** 冲突选择里「不填」的哨兵值(Select 的 value 必须是字符串) */
 const EMPTY_CHIP = '__empty__'
 
+/** 内部页面切换方向(状态筛选 / 冲突筛选 / 合并删除模式):决定滑入动画方向 */
+const STATUS_ORDER = ['all', 'pending', 'confirmed', 'ignored'] as const
+const GROUP_FILTER_ORDER = ['all', 'clean', 'conflict'] as const
+const MODE_ORDER = ['merge', 'delete'] as const
+
 /** 流水 → core 的合并入参 */
 function toMergeRecord(r: RecordItem): DuplicateMergeRecord {
   return {
@@ -105,6 +110,41 @@ export function DedupDialog({ open, onOpenChange, bookId, onComplete }: DedupDia
   const [groupStates, setGroupStates] = useState<Record<string, GroupStatus>>({})
   /** 状态 tab 筛选 */
   const [statusFilter, setStatusFilter] = useState<'all' | GroupStatus>('all')
+  /** 列表区页面切换动画方向 */
+  const [pageDir, setPageDir] = useState<'next' | 'prev'>('next')
+  /** 因状态变化不再属于当前页签、正在播放移出动画的组 key */
+  const [leavingKeys, setLeavingKeys] = useState<Record<string, boolean>>({})
+  const leaveTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
+
+  /** 清除所有待移除动画计时与标记(切换筛选 / 重新检测 / 关闭时调用) */
+  const clearLeaving = () => {
+    Object.values(leaveTimersRef.current).forEach(clearTimeout)
+    leaveTimersRef.current = {}
+    setLeavingKeys({})
+  }
+  useEffect(() => () => {
+    Object.values(leaveTimersRef.current).forEach(clearTimeout)
+  }, [])
+  /** 标记卡片移出:先保留在列表里播放收起淡出动画,约 280ms 后再真正移除 */
+  const markLeaving = (key: string) => {
+    setLeavingKeys((prev) => (prev[key] ? prev : { ...prev, [key]: true }))
+    const old = leaveTimersRef.current[key]
+    if (old) clearTimeout(old)
+    leaveTimersRef.current[key] = setTimeout(() => {
+      delete leaveTimersRef.current[key]
+      setLeavingKeys((prev) => {
+        if (!prev[key]) return prev
+        const next = { ...prev }
+        delete next[key]
+        return next
+      })
+    }, 280)
+  }
+  /** 修改组状态;若新状态不符合当前状态页签,播放移出动画 */
+  const setGroupStatus = (key: string, next: GroupStatus) => {
+    setGroupStates((prev) => ({ ...prev, [key]: next }))
+    if (statusFilter !== 'all' && statusFilter !== next) markLeaving(key)
+  }
 
   // 处理方式(合并 / 删除)
   const [mode, setMode] = useState<'merge' | 'delete'>('merge')
@@ -147,6 +187,7 @@ export function DedupDialog({ open, onOpenChange, bookId, onComplete }: DedupDia
   }
 
   const handleDetect = async () => {
+    clearLeaving()
     setDetecting(true)
     setError('')
     setDetected(false)
@@ -288,6 +329,8 @@ export function DedupDialog({ open, onOpenChange, bookId, onComplete }: DedupDia
   const visibleGroups = groupFilter === 'all'
     ? statusScoped
     : statusScoped.filter((g) => (groupFilter === 'clean' ? !groupInfo.get(g)?.dirty : !!groupInfo.get(g)?.dirty))
+  // 正在播放移出动画的组仍保留在列表里,动画结束后才真正移除
+  const displayedGroups = groups.filter((g) => visibleGroups.includes(g) || !!leavingKeys[g.key])
 
   const chipValue = (v: string | null | undefined) => (v == null ? EMPTY_CHIP : v)
   // 取该字段的当前选择:**显式选过(含选「不填」= null)一律以选择为准** ——
@@ -356,6 +399,7 @@ export function DedupDialog({ open, onOpenChange, bookId, onComplete }: DedupDia
   }
 
   const reset = () => {
+    clearLeaving()
     setGroups([])
     setTotalDuplicates(0)
     setDetected(false)
@@ -631,7 +675,10 @@ export function DedupDialog({ open, onOpenChange, bookId, onComplete }: DedupDia
                       <Switch
                         checked={mode === 'merge'}
                         onCheckedChange={(v) => {
-                          setMode(v ? 'merge' : 'delete')
+                          const nextMode = v ? 'merge' : 'delete'
+                          clearLeaving()
+                          setPageDir(MODE_ORDER.indexOf(nextMode) >= MODE_ORDER.indexOf(mode) ? 'next' : 'prev')
+                          setMode(nextMode)
                           // 合并与删除语义不同:切模式后所有组退回待处理,避免把「已确认合并」当删除执行
                           setGroupStates((prev) =>
                             Object.fromEntries(Object.keys(prev).map((k) => [k, 'pending' as GroupStatus])),
@@ -670,6 +717,8 @@ export function DedupDialog({ open, onOpenChange, bookId, onComplete }: DedupDia
                         variant={statusFilter === key ? 'default' : 'outline'}
                         className="h-7 text-xs"
                         onClick={() => {
+                          clearLeaving()
+                          setPageDir(STATUS_ORDER.indexOf(key) >= STATUS_ORDER.indexOf(statusFilter) ? 'next' : 'prev')
                           setStatusFilter(key)
                           // 忽略视图不区分冲突,切过去时把二级筛选复位
                           if (key === 'ignored') setGroupFilter('all')
@@ -692,7 +741,11 @@ export function DedupDialog({ open, onOpenChange, bookId, onComplete }: DedupDia
                         return (
                           <button
                             key={key}
-                            onClick={() => setGroupFilter(key)}
+                            onClick={() => {
+                              clearLeaving()
+                              setPageDir(GROUP_FILTER_ORDER.indexOf(key) >= GROUP_FILTER_ORDER.indexOf(groupFilter) ? 'next' : 'prev')
+                              setGroupFilter(key)
+                            }}
                             className={`h-6 px-2 rounded-full text-[11px] border transition-colors ${
                               on
                                 ? 'bg-primary border-primary text-primary-foreground'
@@ -706,12 +759,12 @@ export function DedupDialog({ open, onOpenChange, bookId, onComplete }: DedupDia
                     </div>
                   )}
 
-                  {/* 重复分组 */}
-                  <div className="space-y-4">
-                    {visibleGroups.length === 0 ? (
+                  {/* 重复分组(切换筛选/模式时按方向滑入) */}
+                  <div key={`${statusFilter}|${groupFilter}|${mode}`} className={`space-y-4 ${pageDir === 'next' ? 'rt-page-next' : 'rt-page-prev'}`}>
+                    {displayedGroups.length === 0 ? (
                       <div className="py-8 text-center text-xs text-muted-foreground">当前筛选下没有分组</div>
                     ) : null}
-                    {visibleGroups.map((group) => {
+                    {displayedGroups.map((group) => {
                       const groupIds = group.records.map(r => r.id)
                       const allSelected = groupIds.every(id => selectedIds.has(id))
                       const keyLabels = parseGroupKey(group.key, matchFields, accountDisplay, ownerNames)
@@ -734,7 +787,17 @@ export function DedupDialog({ open, onOpenChange, bookId, onComplete }: DedupDia
                       return (
                         <div
                           key={group.key}
-                          className={`border rounded-lg overflow-hidden ${status === 'confirmed' ? 'border-primary/60' : ''}`}
+                          className={`rt-leave-wrap ${leavingKeys[group.key] ? 'is-leaving' : ''}`}
+                        >
+                        <div className="rt-leave-inner">
+                        <div
+                          className={`border rounded-lg overflow-hidden transition-colors duration-300 ${
+                            status === 'confirmed'
+                              ? 'border-primary/60 rt-card-confirm'
+                              : status === 'ignored'
+                                ? 'border-border/80 bg-muted/20 rt-card-ignore'
+                                : ''
+                          }`}
                         >
                           {/* 组头 */}
                           <div className="flex items-center gap-2 px-3 py-2 bg-muted/50 border-b">
@@ -760,8 +823,8 @@ export function DedupDialog({ open, onOpenChange, bookId, onComplete }: DedupDia
                                   {label}
                                 </Badge>
                               ))}
-                              {status === 'confirmed' && <Badge className="text-[10px]">已确认</Badge>}
-                              {status === 'ignored' && <Badge variant="outline" className="text-[10px]">已忽略</Badge>}
+                              {status === 'confirmed' && <Badge className="text-[10px] rt-status-pop">已确认</Badge>}
+                              {status === 'ignored' && <Badge variant="outline" className="text-[10px] rt-status-pop">已忽略</Badge>}
                             </div>
                           </div>
 
@@ -964,8 +1027,8 @@ export function DedupDialog({ open, onOpenChange, bookId, onComplete }: DedupDia
                             </div>
                           ) : null}
 
-                          {/* 组底操作区:确认 / 忽略放这里,比塞在组头明显得多 */}
-                          <div className={`border-t px-3 py-2 flex items-center gap-2 ${status === 'pending' ? 'bg-card' : 'bg-muted/40'}`}>
+                          {/* 组底操作区:确认 / 忽略放这里,比塞在组头明显得多(状态切换时淡入) */}
+                          <div key={status} className={`border-t px-3 py-2 flex items-center gap-2 rt-fade-in ${status === 'pending' ? 'bg-card' : 'bg-muted/40'}`}>
                             <span className="text-[11px] text-muted-foreground">
                               {status === 'confirmed'
                                 ? '已确认:按当前勾选提交,可取消确认后调整'
@@ -982,7 +1045,7 @@ export function DedupDialog({ open, onOpenChange, bookId, onComplete }: DedupDia
                                     size="sm"
                                     className="h-7 text-xs px-3"
                                     disabled={!ready}
-                                    onClick={() => setGroupStates((p) => ({ ...p, [group.key]: 'confirmed' }))}
+                                    onClick={() => setGroupStatus(group.key, 'confirmed')}
                                   >
                                     确认
                                   </Button>
@@ -990,7 +1053,7 @@ export function DedupDialog({ open, onOpenChange, bookId, onComplete }: DedupDia
                                     size="sm"
                                     variant="outline"
                                     className="h-7 text-xs px-3"
-                                    onClick={() => setGroupStates((p) => ({ ...p, [group.key]: 'ignored' }))}
+                                    onClick={() => setGroupStatus(group.key, 'ignored')}
                                   >
                                     忽略
                                   </Button>
@@ -1000,13 +1063,15 @@ export function DedupDialog({ open, onOpenChange, bookId, onComplete }: DedupDia
                                   size="sm"
                                   variant="outline"
                                   className="h-7 text-xs px-3"
-                                  onClick={() => setGroupStates((p) => ({ ...p, [group.key]: 'pending' }))}
+                                  onClick={() => setGroupStatus(group.key, 'pending')}
                                 >
                                   {status === 'confirmed' ? '取消确认' : '恢复'}
                                 </Button>
                               )}
                             </div>
                           </div>
+                        </div>
+                        </div>
                         </div>
                       )
                     })}

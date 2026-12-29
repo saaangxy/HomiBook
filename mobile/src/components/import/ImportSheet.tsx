@@ -1,8 +1,12 @@
-import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, ScrollView, TextInput, useWindowDimensions, View } from 'react-native';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, ScrollView, TextInput, useWindowDimensions, View, type ViewStyle } from 'react-native';
+import Animated, {
+  Easing, interpolate, useAnimatedProps, useAnimatedStyle, useSharedValue, withDelay, withRepeat, withSpring, withTiming,
+} from 'react-native-reanimated';
+import Svg, { Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Check, CheckCircle2, ChevronDown, FileText } from 'lucide-react-native';
-import { useTheme, alpha, haptics, semanticTypeColor } from '@/theme';
+import { useTheme, alpha, haptics, motion, semanticTypeColor } from '@/theme';
 import { Text } from '@/components/ui/Text';
 import { TextureSurface } from '@/components/ui/TextureSurface';
 import { FormSheet } from '@/components/chrome/FormSheet';
@@ -118,6 +122,120 @@ function OptionPickerSheet({
   );
 }
 
+const STEP_ORDER: Step[] = ['source', 'upload', 'columnMapping', 'preview', 'confirm', 'result'];
+
+/** 步骤切换过渡：按 step 重挂载播放滑入 + 淡入（下一步从右、上一步从左） */
+function StepTransition({ direction, children }: { direction: 'next' | 'prev'; children: ReactNode }) {
+  const progress = useSharedValue(0);
+  useEffect(() => {
+    progress.value = withTiming(1, { duration: motion.duration.slow, easing: motion.easing });
+  }, [progress]);
+  const style = useAnimatedStyle(() => ({
+    opacity: progress.value,
+    transform: [{ translateX: (1 - progress.value) * (direction === 'next' ? 20 : -20) }],
+  }));
+  return <Animated.View style={style}>{children}</Animated.View>;
+}
+
+const AnimatedPath = Animated.createAnimatedComponent(Path);
+
+/** 成功动效里的星光点：错峰闪烁 */
+function SparkleDot({ delay, style }: { delay: number; style: ViewStyle }) {
+  const { colors } = useTheme();
+  const p = useSharedValue(0);
+  useEffect(() => {
+    p.value = withDelay(delay, withRepeat(withTiming(1, { duration: 1300, easing: Easing.inOut(Easing.ease) }), -1, true));
+  }, [delay, p]);
+  const anim = useAnimatedStyle(() => ({
+    opacity: p.value * 0.9,
+    transform: [{ scale: 0.5 + p.value * 0.7 }],
+  }));
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[{ position: 'absolute', width: 6, height: 6, borderRadius: 3, backgroundColor: colors.income }, style, anim]}
+    />
+  );
+}
+
+/** 导入完成成功动效：徽章回弹 + 勾选描边 + 光环扩散 + 星光闪烁 + 文案上浮 */
+function ImportSuccessView({ imported, accountsCreated }: { imported: number; accountsCreated: number }) {
+  const { colors } = useTheme();
+  const badge = useSharedValue(0);
+  const check = useSharedValue(40);
+  const ring = useSharedValue(0);
+  const ringDelay = useSharedValue(0);
+  const text = useSharedValue(0);
+
+  useEffect(() => {
+    badge.value = withSpring(1, motion.spring.bouncy);
+    check.value = withDelay(260, withTiming(0, { duration: 420, easing: motion.easing }));
+    text.value = withDelay(220, withTiming(1, { duration: 420, easing: motion.easing }));
+    ring.value = withRepeat(withTiming(1, { duration: 1600, easing: Easing.out(Easing.quad) }), -1, false);
+    ringDelay.value = withDelay(600, withRepeat(withTiming(1, { duration: 1600, easing: Easing.out(Easing.quad) }), -1, false));
+  }, [badge, check, ring, ringDelay, text]);
+
+  const badgeStyle = useAnimatedStyle(() => ({
+    opacity: Math.min(1, badge.value * 1.5),
+    transform: [{ scale: badge.value }],
+  }));
+  const ringStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(ring.value, [0, 0.15, 1], [0, 0.7, 0]),
+    transform: [{ scale: interpolate(ring.value, [0, 1], [0.85, 1.7]) }],
+  }));
+  const ringDelayStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(ringDelay.value, [0, 0.15, 1], [0, 0.5, 0]),
+    transform: [{ scale: interpolate(ringDelay.value, [0, 1], [0.85, 1.7]) }],
+  }));
+  const textStyle = useAnimatedStyle(() => ({
+    opacity: text.value,
+    transform: [{ translateY: (1 - text.value) * 10 }],
+  }));
+  const checkProps = useAnimatedProps(() => ({ strokeDashoffset: check.value }));
+
+  return (
+    <View style={{ alignItems: 'center', paddingVertical: 40 }}>
+      <View style={{ width: 112, height: 112, alignItems: 'center', justifyContent: 'center', marginBottom: 8 }}>
+        <Animated.View style={[{ position: 'absolute', width: 96, height: 96, borderRadius: 48, borderWidth: 2, borderColor: alpha(colors.income, 0.4) }, ringStyle]} />
+        <Animated.View style={[{ position: 'absolute', width: 96, height: 96, borderRadius: 48, borderWidth: 2, borderColor: alpha(colors.income, 0.25) }, ringDelayStyle]} />
+        <SparkleDot delay={0} style={{ left: 4, top: 14 }} />
+        <SparkleDot delay={300} style={{ right: 2, top: 30, width: 5, height: 5, borderRadius: 2.5 }} />
+        <SparkleDot delay={550} style={{ left: 10, bottom: 20, width: 5, height: 5, borderRadius: 2.5 }} />
+        <SparkleDot delay={550} style={{ right: 8, bottom: 8 }} />
+        <Animated.View
+          style={[
+            {
+              width: 72, height: 72, borderRadius: 36, backgroundColor: colors.income,
+              alignItems: 'center', justifyContent: 'center',
+              shadowColor: colors.income, shadowOpacity: 0.35, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 5,
+            },
+            badgeStyle,
+          ]}
+        >
+          <Svg width={40} height={40} viewBox="0 0 52 52">
+            <AnimatedPath
+              d="M14 27.5 L22.5 36 L38 18"
+              stroke="#ffffff"
+              strokeWidth={5}
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              fill="none"
+              strokeDasharray={[40, 40]}
+              animatedProps={checkProps}
+            />
+          </Svg>
+        </Animated.View>
+      </View>
+      <Animated.View style={[{ alignItems: 'center' }, textStyle]}>
+        <Text style={{ fontSize: 17, fontWeight: '700' }}>成功导入 {imported} 条记录</Text>
+        {accountsCreated > 0 ? (
+          <Text variant="muted" style={{ fontSize: 13, marginTop: 6 }}>同时创建了 {accountsCreated} 个新账户</Text>
+        ) : null}
+      </Animated.View>
+    </View>
+  );
+}
+
 interface ImportSheetProps {
   visible: boolean;
   onClose: () => void;
@@ -179,6 +297,8 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
   const scrollMaxHeight = Math.max(220, windowHeight - insets.top - insets.bottom - 210);
 
   const [step, setStep] = useState<Step>('source');
+  // 步骤切换方向:决定内容区是从右滑入(下一步)还是从左滑入(上一步)
+  const [stepDir, setStepDir] = useState<'next' | 'prev'>('next');
   const [source, setSource] = useState<ImportSource>('alipay');
   const [file, setFile] = useState<PickedFile | null>(null);
   const [loading, setLoading] = useState(false);
@@ -261,6 +381,7 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
 
   const reset = () => {
     setStep('source');
+    setStepDir('next');
     setSource('alipay');
     setFile(null);
     setLoading(false);
@@ -294,6 +415,12 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
     onClose();
   };
 
+  /** 按步骤顺序切换并记录方向，供内容区滑入动画区分「下一步 / 上一步」 */
+  const goStep = (next: Step) => {
+    setStepDir(STEP_ORDER.indexOf(next) >= STEP_ORDER.indexOf(step) ? 'next' : 'prev');
+    setStep(next);
+  };
+
   const pickFile = async () => {
     const DocumentPicker = await import('expo-document-picker');
     // 不按 MIME 过滤(说明见 services/import.ts:isBillFile):Android SAF 对 CSV 报的 MIME
@@ -321,7 +448,7 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
     // 切换来源重新进入上传步骤时,清空上一次选择的文件
     setFile(null);
     setError('');
-    setStep('upload');
+    goStep('upload');
     await haptics.tap();
   };
 
@@ -355,7 +482,7 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
       } else {
         setTypeMapping({});
       }
-      setStep('columnMapping');
+      goStep('columnMapping');
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -377,7 +504,7 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
         fixedType: source === 'csv' && fixedType ? fixedType : undefined,
       });
       applyPreview(result);
-      setStep('preview');
+      goStep('preview');
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -409,7 +536,7 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
     if (!visible || !presetPreview) return;
     setSource(presetPreview.source as ImportSource);
     applyPreview(presetPreview.preview);
-    setStep('preview');
+    goStep('preview');
   }, [visible, presetPreview]);
 
   // 切换归属人后:已选的已有账户/新建账户归属切换到该归属人名下
@@ -675,7 +802,7 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
   /** 「下一步」:服务端裁决通过才进入第二步 */
   const goConfirm = async () => {
     if (!(await runServerCheck())) return;
-    setStep('confirm');
+    goStep('confirm');
     await haptics.tap();
   };
 
@@ -886,7 +1013,7 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
     try {
       const result = await confirmImport(payload);
       setImportResult(result);
-      setStep('result');
+      goStep('result');
       await haptics.success();
       notifyPageRefresh();
       onImported?.(result);
@@ -1086,6 +1213,7 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
   return (
     <>
       <FormSheet visible={visible} title={STEP_TITLE[step]} onClose={handleClose}>
+        <StepTransition key={step} direction={stepDir}>
         <ScrollView style={{ maxHeight: scrollMaxHeight }} contentContainerStyle={{ paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
           {error ? (
             <View style={{ padding: 10, borderRadius: 10, backgroundColor: alpha(colors.expense, 0.1), marginBottom: 12 }}>
@@ -1836,17 +1964,10 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
 
           {/* ── Step 6: 结果 ── */}
           {step === 'result' && importResult ? (
-            <View style={{ alignItems: 'center', paddingVertical: 40 }}>
-              <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: alpha(colors.income, 0.12), alignItems: 'center', justifyContent: 'center', marginBottom: 14 }}>
-                <CheckCircle2 size={34} color={colors.income} />
-              </View>
-              <Text style={{ fontSize: 17, fontWeight: '700' }}>成功导入 {importResult.imported} 条记录</Text>
-              {importResult.accountsCreated > 0 ? (
-                <Text variant="muted" style={{ fontSize: 13, marginTop: 6 }}>同时创建了 {importResult.accountsCreated} 个新账户</Text>
-              ) : null}
-            </View>
+            <ImportSuccessView imported={importResult.imported} accountsCreated={importResult.accountsCreated} />
           ) : null}
         </ScrollView>
+        </StepTransition>
 
         {/* 底部按钮区(纵向):复核提示独占一行 —— 此前提示与按钮同处 flexDirection:'row' 容器,
             服务端返回的长文案会把「上一步/下一步」挤到 0 宽(表现为「报错后按钮消失」) */}
@@ -1875,7 +1996,7 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
               <Pressable
                 onPress={() => {
                   setError('');
-                  setStep(step === 'confirm' ? 'preview' : step === 'preview' ? (source === 'csv' ? 'columnMapping' : 'upload') : step === 'columnMapping' ? 'upload' : 'source');
+                  goStep(step === 'confirm' ? 'preview' : step === 'preview' ? (source === 'csv' ? 'columnMapping' : 'upload') : step === 'columnMapping' ? 'upload' : 'source');
                 }}
                 style={{ flex: 1, height: 46, borderRadius: palette.radius.button, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' }}
               >

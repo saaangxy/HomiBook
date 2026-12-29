@@ -552,10 +552,6 @@ export function VoiceSettings() {
         </div>
       )}
 
-      <p className="text-center text-xs text-muted-foreground leading-relaxed">
-        识别结果会填入输入框，可修改后再发送。
-      </p>
-
       {/* ==================== 弹窗：新增/编辑云配置 ==================== */}
       <Dialog open={dialogOpen} onOpenChange={(open) => { setDialogOpen(open); if (!open) setEditing(null) }}>
         <DialogContent>

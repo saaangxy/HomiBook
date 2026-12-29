@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, } from '@/components/ui/dialog'
@@ -45,6 +45,11 @@ const WINDOW_OPTIONS = [
 
 const fmt = (v: number) => v.toFixed(2)
 
+/** 内部页面切换方向(页签 / 自动配对步骤 / 状态筛选):决定滑入动画方向 */
+const TAB_ORDER = ['auto', 'manual'] as const
+const STEP_ORDER = ['filter', 'result'] as const
+const STATUS_ORDER = ['all', 'pending', 'confirmed', 'ignored'] as const
+
 /**
  * 平账组卡片:自动配对与手动配对共用。
  * 一处改动两处生效,避免两个 Tab 的展示样式漂移。
@@ -73,7 +78,15 @@ function OffsetGroupCard({
   ]
 
   return (
-    <div className="border rounded-lg overflow-hidden">
+    <div
+      className={`border rounded-lg overflow-hidden transition-colors duration-300 ${
+        confirmed
+          ? 'border-primary/60 rt-card-confirm'
+          : ignored
+            ? 'border-border/80 bg-muted/20 rt-card-ignore'
+            : ''
+      }`}
+    >
       {/* 组头 */}
       <div className="flex items-center gap-2 px-3 py-2 bg-muted/50 border-b">
         <span className="text-xs text-muted-foreground">#{index + 1}</span>
@@ -84,7 +97,8 @@ function OffsetGroupCard({
         {group.spanDays > 0 && (
           <Badge variant="outline" className="text-[10px] py-0 px-1.5">跨 {group.spanDays} 天</Badge>
         )}
-        {confirmed && <Badge className="text-[10px] ml-auto">已确认</Badge>}
+        {confirmed && <Badge className="text-[10px] ml-auto rt-status-pop">已确认</Badge>}
+        {ignored && <Badge variant="outline" className="text-[10px] ml-auto rt-status-pop">已忽略</Badge>}
       </div>
 
       {/* 组内流水:每条一行、每字段一列 */}
@@ -105,7 +119,7 @@ function OffsetGroupCard({
           </TableHeader>
           <TableBody>
             {list.map(({ r, dir }) => (
-              <TableRow key={r.id} className={confirmed ? 'bg-primary/5' : ''}>
+              <TableRow key={r.id} className={`transition-colors duration-300 ${confirmed ? 'bg-primary/5' : ignored ? 'bg-muted/30' : ''}`}>
                 <TableCell className="text-xs py-1.5 whitespace-nowrap text-muted-foreground">
                   {new Date(r.date).toLocaleDateString('zh-CN')}
                 </TableCell>
@@ -147,8 +161,11 @@ function OffsetGroupCard({
         </Table>
       </div>
 
-      {/* 组底操作区 */}
-      <div className="border-t bg-muted/40 px-3 py-2 flex items-center gap-2">
+      {/* 组底操作区(状态切换时淡入) */}
+      <div
+        key={confirmed ? 'confirmed' : ignored ? 'ignored' : 'pending'}
+        className="border-t bg-muted/40 px-3 py-2 flex items-center gap-2 rt-fade-in"
+      >
         <span className="um-strike text-[11px] text-muted-foreground" data-struck={struck ? '' : undefined}>{note}</span>
         <div className="ml-auto flex gap-1.5">{actions}</div>
       </div>
@@ -159,6 +176,15 @@ function OffsetGroupCard({
 export function OffsetDialog({ open, onOpenChange, bookId, accounts, categories, onComplete }: OffsetDialogProps) {
   const multiOwner = isMultiOwnerAccounts(accounts)
   const [tab, setTab] = useState<'auto' | 'manual'>('auto')
+  /** 内部页面切换动画方向(页签 / 自动配对步骤) */
+  const [viewDir, setViewDir] = useState<'next' | 'prev'>('next')
+  /** 结果页状态 tab:全部 / 待处理 / 已平账 / 已忽略 */
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'confirmed' | 'ignored'>('all')
+  /** 状态筛选切换动画方向 */
+  const [statusDir, setStatusDir] = useState<'next' | 'prev'>('next')
+  /** 因状态变化不再属于当前页签、正在播放移出动画的组 key */
+  const [leavingKeys, setLeavingKeys] = useState<Record<string, boolean>>({})
+  const leaveTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
@@ -197,6 +223,45 @@ export function OffsetDialog({ open, onOpenChange, bookId, accounts, categories,
   /** 待保存的组:保存时与自动配对的「已确认」组合并提交 */
   const [staged, setStaged] = useState<OffsetGroupDTO[]>([])
 
+  const switchTab = (next: 'auto' | 'manual') => {
+    setViewDir(TAB_ORDER.indexOf(next) >= TAB_ORDER.indexOf(tab) ? 'next' : 'prev')
+    setTab(next)
+  }
+  const goStep = (next: 'filter' | 'result') => {
+    setViewDir(STEP_ORDER.indexOf(next) >= STEP_ORDER.indexOf(step) ? 'next' : 'prev')
+    setStep(next)
+  }
+
+  /** 清除所有待移除动画计时与标记(切换筛选 / 重新匹配时调用) */
+  const clearLeaving = () => {
+    Object.values(leaveTimersRef.current).forEach(clearTimeout)
+    leaveTimersRef.current = {}
+    setLeavingKeys({})
+  }
+  useEffect(() => () => {
+    Object.values(leaveTimersRef.current).forEach(clearTimeout)
+  }, [])
+  /** 标记卡片移出:先保留在列表里播放收起淡出动画,约 280ms 后再真正移除 */
+  const markLeaving = (key: string) => {
+    setLeavingKeys((prev) => (prev[key] ? prev : { ...prev, [key]: true }))
+    const old = leaveTimersRef.current[key]
+    if (old) clearTimeout(old)
+    leaveTimersRef.current[key] = setTimeout(() => {
+      delete leaveTimersRef.current[key]
+      setLeavingKeys((prev) => {
+        if (!prev[key]) return prev
+        const next = { ...prev }
+        delete next[key]
+        return next
+      })
+    }, 280)
+  }
+  /** 修改组状态;若新状态不符合当前状态页签,播放移出动画 */
+  const setGroupState = (key: string, next: GroupState) => {
+    setState((prev) => ({ ...prev, [key]: next }))
+    if (statusFilter !== 'all' && statusFilter !== next) markLeaving(key)
+  }
+
   const filterPayload = () => ({
     bookId,
     dateFrom: optionalText(dateFrom),
@@ -220,10 +285,11 @@ export function OffsetDialog({ open, onOpenChange, bookId, accounts, categories,
         sameOwner,
         minRemarkSimilarity: similarity ? Number(similarity) / 100 : undefined,
       })
+      clearLeaving()
       setGroups(res.groups)
       setTruncated(res.truncated)
       setState(Object.fromEntries(res.groups.map((g) => [g.key, 'pending' as GroupState])))
-      setStep('result')
+      goStep('result')
     } catch (e) {
       setError(errorMessage(e))
     } finally {
@@ -290,8 +356,6 @@ export function OffsetDialog({ open, onOpenChange, bookId, accounts, categories,
 
   const confirmedGroups = groups.filter((g) => state[g.key] === 'confirmed')
 
-  /** 结果页状态 tab:全部 / 待处理 / 已平账 / 已忽略 */
-  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'confirmed' | 'ignored'>('all')
   const counts = useMemo(() => {
     const c = { pending: 0, confirmed: 0, ignored: 0 }
     for (const g of groups) {
@@ -305,6 +369,8 @@ export function OffsetDialog({ open, onOpenChange, bookId, accounts, categories,
   const visibleGroups = groups.filter(
     (g) => statusFilter === 'all' || (state[g.key] ?? 'pending') === statusFilter,
   )
+  // 正在播放移出动画的组仍保留在列表里,动画结束后才真正移除
+  const displayedGroups = groups.filter((g) => visibleGroups.includes(g) || !!leavingKeys[g.key])
 
   const save = async () => {
     const ids = new Set<string>()
@@ -342,10 +408,10 @@ export function OffsetDialog({ open, onOpenChange, bookId, accounts, categories,
         </DialogHeader>
 
         <div className="flex gap-2 border-b pb-2">
-          <Button size="sm" variant={tab === 'auto' ? 'default' : 'ghost'} onClick={() => setTab('auto')} className="text-xs h-8">
+          <Button size="sm" variant={tab === 'auto' ? 'default' : 'ghost'} onClick={() => switchTab('auto')} className="text-xs h-8">
             自动配对
           </Button>
-          <Button size="sm" variant={tab === 'manual' ? 'default' : 'ghost'} onClick={() => setTab('manual')} className="text-xs h-8">
+          <Button size="sm" variant={tab === 'manual' ? 'default' : 'ghost'} onClick={() => switchTab('manual')} className="text-xs h-8">
             手动配对
           </Button>
         </div>
@@ -353,6 +419,8 @@ export function OffsetDialog({ open, onOpenChange, bookId, accounts, categories,
         {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
 
         <div className="flex-1 overflow-y-auto py-2">
+        {/* 页面切换:按方向滑入淡入(自动/手动页签、筛选 ↔ 结果步骤) */}
+        <div key={`${tab}:${step}`} className={viewDir === 'next' ? 'rt-page-next' : 'rt-page-prev'}>
           {/* ================= 自动配对:筛选 ================= */}
           {tab === 'auto' && step === 'filter' && (
             <div className="space-y-4">
@@ -471,71 +539,81 @@ export function OffsetDialog({ open, onOpenChange, bookId, accounts, categories,
                     size="sm"
                     variant={statusFilter === t.key ? 'default' : 'outline'}
                     className="h-7 text-xs"
-                    onClick={() => setStatusFilter(t.key)}
+                    onClick={() => {
+                      clearLeaving()
+                      setStatusDir(STATUS_ORDER.indexOf(t.key) >= STATUS_ORDER.indexOf(statusFilter) ? 'next' : 'prev')
+                      setStatusFilter(t.key)
+                    }}
                   >
                     {t.label} ({t.count})
                   </Button>
                 ))}
               </div>
 
-              <div className="space-y-4">
-                {visibleGroups.length === 0 && (
+              <div key={statusFilter} className={`space-y-4 ${statusDir === 'next' ? 'rt-page-next' : 'rt-page-prev'}`}>
+                {displayedGroups.length === 0 && (
                   <div className="py-8 text-center text-xs text-muted-foreground">
                     {statusFilter === 'ignored' ? '没有已忽略的组' : '没有找到可配对的收支记录'}
                   </div>
                 )}
-                {visibleGroups.map((g, gi) => {
+                {displayedGroups.map((g, gi) => {
                   const current = state[g.key] ?? 'pending'
                   const confirmed = current === 'confirmed'
                   const ignored = current === 'ignored'
                   const count = g.income.length + g.expense.length
                   return (
-                    <OffsetGroupCard
+                    <div
                       key={g.key}
-                      group={g}
-                      index={gi}
-                      confirmed={confirmed}
-                      ignored={ignored}
-                      accountName={accountName}
-                      note={
-                        ignored
-                          ? '已忽略:本组不会保存,可点「恢复」重新处理'
-                          : confirmed
-                            ? '已确认:保存后这些记录不再计入收支统计'
-                            : `确认后这 ${count} 条记录都不再计入收支统计`
-                      }
-                      actions={
-                        ignored ? (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-7 text-xs"
-                            onClick={() => setState((p) => ({ ...p, [g.key]: 'pending' }))}
-                          >
-                            恢复
-                          </Button>
-                        ) : (
-                          <>
-                            <Button
-                              size="sm"
-                              variant={confirmed ? 'default' : 'outline'}
-                              className="h-7 text-xs"
-                              onClick={() => setState((p) => ({ ...p, [g.key]: confirmed ? 'pending' : 'confirmed' }))}
-                            >
-                              {confirmed ? '取消确认' : '确认平账'}
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              className="h-7 text-xs text-muted-foreground"
-                              onClick={() => setState((p) => ({ ...p, [g.key]: 'ignored' }))}
-                            >
-                              忽略
-                            </Button>
-                          </>
-                        )
-                      }
-                    />
+                      className={`rt-leave-wrap ${leavingKeys[g.key] ? 'is-leaving' : ''}`}
+                    >
+                      <div className="rt-leave-inner">
+                        <OffsetGroupCard
+                          group={g}
+                          index={gi}
+                          confirmed={confirmed}
+                          ignored={ignored}
+                          accountName={accountName}
+                          note={
+                            ignored
+                              ? '已忽略:本组不会保存,可点「恢复」重新处理'
+                              : confirmed
+                                ? '已确认:保存后这些记录不再计入收支统计'
+                                : `确认后这 ${count} 条记录都不再计入收支统计`
+                          }
+                          actions={
+                            ignored ? (
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 text-xs"
+                                onClick={() => setGroupState(g.key, 'pending')}
+                              >
+                                恢复
+                              </Button>
+                            ) : (
+                              <>
+                                <Button
+                                  size="sm"
+                                  variant={confirmed ? 'default' : 'outline'}
+                                  className="h-7 text-xs"
+                                  onClick={() => setGroupState(g.key, confirmed ? 'pending' : 'confirmed')}
+                                >
+                                  {confirmed ? '取消确认' : '确认平账'}
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  className="h-7 text-xs text-muted-foreground"
+                                  onClick={() => setGroupState(g.key, 'ignored')}
+                                >
+                                  忽略
+                                </Button>
+                              </>
+                            )
+                          }
+                        />
+                      </div>
+                    </div>
                   )
                 })}
               </div>
@@ -795,6 +873,7 @@ export function OffsetDialog({ open, onOpenChange, bookId, accounts, categories,
             </div>
           )}
         </div>
+        </div>
 
         <DialogFooter className="gap-2">
           {tab === 'auto' && step === 'result' && (
@@ -802,7 +881,7 @@ export function OffsetDialog({ open, onOpenChange, bookId, accounts, categories,
               variant="outline"
               size="sm"
               className="text-xs mr-auto"
-              onClick={() => setStep('filter')}
+              onClick={() => goStep('filter')}
             >
               返回筛选
             </Button>

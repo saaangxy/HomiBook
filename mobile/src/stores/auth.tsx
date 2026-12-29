@@ -130,12 +130,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const me = await authService.apiLogin(account, password);
       // 登录成功后把账号密码写回服务器配置,便于下次选服务器一键登录
       await authService.bindServerCredential(serverId, { account, password });
+      // 服务器与登录态同一批更新:避免出现「新账号 + 旧服务器 baseUrl」的中间态,
+      // 否则 LedgerProvider 会按错的「服务器+账号」key 读写账本记忆
+      const [list, cur] = await Promise.all([authService.fetchServers(), authService.getCurrentServer()]);
+      setServers(list);
+      setCurrentServer(cur);
       setUser(me);
       setIsLoggedIn(true);
       syncTheme(me.theme);
-      await refreshServers();
     },
-    [refreshServers, syncTheme],
+    [syncTheme],
   );
 
   const loginWithApiKey = useCallback(
@@ -145,12 +149,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const me = await authService.verifyApiKey(key);
       // 登录成功后把 API Key 写回服务器配置
       await authService.bindServerCredential(serverId, { apiKey: key });
+      const [list, cur] = await Promise.all([authService.fetchServers(), authService.getCurrentServer()]);
+      setServers(list);
+      setCurrentServer(cur);
       setUser(me);
       setIsLoggedIn(true);
       syncTheme(me.theme);
-      await refreshServers();
     },
-    [refreshServers, syncTheme],
+    [syncTheme],
   );
 
   const logout = useCallback(async () => {
@@ -171,34 +177,50 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const quickLogin = useCallback(
     async (id: string): Promise<{ ok: boolean; error?: string }> => {
       try {
-        clearAccountCaches(); // 一键登录同样是换账号上下文:先清掉上一个账号的聊天
-        await authService.switchServer(id);
-        await refreshServers();
         const server = servers.find((s) => s.id === id);
         if (!server) return { ok: false, error: '服务器不存在' };
+        const hasCred = !!(server.apiKey || (server.account && server.password));
+        clearAccountCaches(); // 一键登录同样是换账号上下文:先清掉上一个账号的账本/聊天
+        // 不在切换中途刷新 currentServer:否则会出现「新服务器 baseUrl + 旧账号」的中间态,
+        // LedgerProvider 会用旧账号的令牌/账本上下文请求新服务器。服务器与登录态改为末尾同批更新
+        await authService.switchServer(id);
+        if (!hasCred) {
+          // 无完整凭证:退出旧账号会话(旧凭据对新服务器无效),交给登录页手动登录
+          await authService.apiLogout().catch(() => {});
+          const [list, cur] = await Promise.all([authService.fetchServers(), authService.getCurrentServer()]);
+          setServers(list);
+          setCurrentServer(cur);
+          setUser(null);
+          setIsLoggedIn(false);
+          return { ok: false, error: '该服务器未配置账号密码或 API Key,请手动登录' };
+        }
         // 优先 API Key,其次账号+密码
-        if (server.apiKey) {
-          const me = await authService.verifyApiKey(server.apiKey);
-          setUser(me);
-          setIsLoggedIn(true);
-          syncTheme(me.theme);
-          await refreshServers();
-          return { ok: true };
-        }
-        if (server.account && server.password) {
-          const me = await authService.apiLogin(server.account, server.password);
-          setUser(me);
-          setIsLoggedIn(true);
-          syncTheme(me.theme);
-          await refreshServers();
-          return { ok: true };
-        }
-        return { ok: false, error: '该服务器未配置账号密码或 API Key,请手动登录' };
+        const me = server.apiKey
+          ? await authService.verifyApiKey(server.apiKey)
+          : await authService.apiLogin(server.account!, server.password!);
+        const [list, cur] = await Promise.all([authService.fetchServers(), authService.getCurrentServer()]);
+        setServers(list);
+        setCurrentServer(cur);
+        setUser(me);
+        setIsLoggedIn(true);
+        syncTheme(me.theme);
+        return { ok: true };
       } catch (e: any) {
+        // 切换服务器后认证失败:旧会话与已切换的服务器不匹配,清掉登录态与旧凭据
+        clearAccountCaches();
+        await authService.apiLogout().catch(() => {});
+        const [list, cur] = await Promise.all([
+          authService.fetchServers().catch(() => []),
+          authService.getCurrentServer().catch(() => null),
+        ]);
+        setServers(list);
+        setCurrentServer(cur);
+        setUser(null);
+        setIsLoggedIn(false);
         return { ok: false, error: e?.message ?? '登录失败' };
       }
     },
-    [refreshServers, servers, syncTheme],
+    [servers, syncTheme],
   );
 
   const addServer = useCallback(async (name: string, baseUrl: string, cred?: ServerCredential) => {

@@ -720,10 +720,6 @@ function VoiceSettingsContent() {
             </Card>
           </FadeInView>
         )}
-
-        <Text variant="muted" style={{ fontSize: 11.5, textAlign: 'center', lineHeight: 17 }}>
-          识别结果会填入输入框，可修改后再发送。
-        </Text>
       </View>
     </Screen>
   );
