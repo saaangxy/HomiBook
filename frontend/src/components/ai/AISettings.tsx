@@ -1,9 +1,9 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react'
 import dayjs from 'dayjs'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Spinner } from '@/components/ui/spinner'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
@@ -23,12 +23,14 @@ import {
   Zap,
   Search,
   Sparkles,
+  GripVertical,
 } from 'lucide-react'
+import { cn } from '@/lib/utils'
 import {
   fetchAIConfig, updateAIConfig, fetchProviders, fetchProviderModels,
   fetchProviderConfigs, createProviderConfig, updateProviderConfig, deleteProviderConfig, copyProviderConfig,
   testProviderConnection, fetchTools,
-  fetchSearchEngine, updateSearchEngine,
+  fetchSearchSettings, updateSearchSettings, updateMyDeepseekConfig,
   type ProviderInfo, type UserProviderConfig, type ToolInfo,
 } from '@/api/chat'
 import { Switch } from '@/components/ui/switch'
@@ -44,11 +46,15 @@ const LANGUAGES = [
   { value: 'en', label: 'English' },
 ]
 
-const SEARCH_ENGINES = [
-  { value: 'bing', label: 'Bing' },
-  { value: 'baidu', label: '百度' },
-  { value: 'google', label: 'Google' },
-]
+const SEARCH_ENGINE_LABELS: Record<string, string> = {
+  deepseek: 'DeepSeek',
+  baidu: '百度',
+  '360': '360',
+  bing: 'Bing',
+}
+const DEFAULT_SEARCH_ENGINES = ['deepseek', 'baidu', '360', 'bing']
+/** 搜索顺序列表行高（h-10）与间距（space-y-1.5），拖拽换位按固定步长计算 */
+const ENGINE_ROW_STEP = 40 + 6
 
 /** 设置项内的分段选项卡（带滑动选中指示器） */
 function ChoiceTabs({
@@ -107,7 +113,23 @@ export function AIAssistantSettings() {
   const [disabledTools, setDisabledTools] = useState<string[]>([])
 
   // ---------- 搜索引擎 ----------
-  const [searchEngine, setSearchEngine] = useState('bing')
+  const [searchEngines, setSearchEngines] = useState<string[]>(DEFAULT_SEARCH_ENGINES)
+  const [deepseekConfigId, setDeepseekConfigId] = useState('')
+  const [myDeepseekConfigId, setMyDeepseekConfigId] = useState('')
+  /** 拖拽中的行：offsetY 为相对当前槽位的位移 */
+  const [draggingEngine, setDraggingEngine] = useState<{ id: string; offsetY: number } | null>(null)
+  const searchEnginesRef = useRef(searchEngines)
+  searchEnginesRef.current = searchEngines
+  const engineRowRefs = useRef<Map<string, HTMLDivElement>>(new Map())
+  const enginePrevRectsRef = useRef<Map<string, DOMRect> | null>(null)
+  const engineDragRef = useRef<{
+    id: string
+    pointerId: number
+    startY: number
+    startIndex: number
+    currentIndex: number
+    beforeOrder: string[]
+  } | null>(null)
 
   // ---------- 弹窗 ----------
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -143,13 +165,13 @@ export function AIAssistantSettings() {
   const loadAll = async () => {
     setLoading(true)
     try {
-      const [prefs, providerList, configList, toolGroupList, engine] = await Promise.all([
+      const [prefs, providerList, configList, toolGroupList, engineSettings] = await Promise.all([
         fetchAIConfig(),
         fetchProviders(),
         fetchProviderConfigs(),
         fetchTools(),
-        // 搜索引擎是服务端级设置:非管理员不展示该项,也就不必拉取
-        isAdmin ? fetchSearchEngine() : Promise.resolve('bing'),
+        // 普通用户也需要拉取自己的 DeepSeek 搜索配置；全局部分仅管理员可见可改
+        fetchSearchSettings(),
       ])
       setSimpleConfigId(prefs.simpleProviderConfigId)
       setSimpleModel(prefs.simpleModel)
@@ -165,11 +187,121 @@ export function AIAssistantSettings() {
       setConfigs(configList)
       setToolGroups(toolGroupList)
       setDisabledTools(prefs.disabledTools || [])
-      setSearchEngine(engine)
+      setSearchEngines(engineSettings.engines)
+      setDeepseekConfigId(engineSettings.deepseekConfigId || '')
+      setMyDeepseekConfigId(engineSettings.myDeepseekConfigId || '')
     } catch {
       // ignore
     } finally {
       setLoading(false)
+    }
+  }
+
+  // ==================== 搜索引擎顺序 ====================
+  // 拖拽换位后的 FLIP 动画：非拖拽行从旧位置平滑滑到新位置
+  useLayoutEffect(() => {
+    const prev = enginePrevRectsRef.current
+    if (!prev) return
+    enginePrevRectsRef.current = null
+    const dragId = engineDragRef.current?.id
+    for (const [id, el] of engineRowRefs.current) {
+      if (id === dragId) continue
+      const before = prev.get(id)
+      if (!before) continue
+      const delta = before.top - el.getBoundingClientRect().top
+      if (Math.abs(delta) < 0.5) continue
+      el.animate(
+        [{ transform: `translateY(${delta}px)` }, { transform: 'translateY(0)' }],
+        { duration: 200, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' },
+      )
+    }
+  }, [searchEngines])
+
+  const startEngineDrag = (e: React.PointerEvent<HTMLDivElement>, id: string) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return
+    e.preventDefault()
+    const list = searchEnginesRef.current
+    const startIndex = list.indexOf(id)
+    if (startIndex < 0) return
+    engineDragRef.current = {
+      id,
+      pointerId: e.pointerId,
+      startY: e.clientY,
+      startIndex,
+      currentIndex: startIndex,
+      beforeOrder: [...list],
+    }
+    setDraggingEngine({ id, offsetY: 0 })
+
+    const onPointerMove = (ev: PointerEvent) => {
+      const info = engineDragRef.current
+      if (!info || ev.pointerId !== info.pointerId) return
+      const dy = ev.clientY - info.startY
+      const len = searchEnginesRef.current.length
+      const desired = Math.max(0, Math.min(len - 1, Math.round((info.startIndex * ENGINE_ROW_STEP + dy) / ENGINE_ROW_STEP)))
+      if (desired !== info.currentIndex) {
+        // 重排前记录各行旧位置，渲染后由 useLayoutEffect 做 FLIP 动画
+        const rects = new Map<string, DOMRect>()
+        for (const [rid, el] of engineRowRefs.current) rects.set(rid, el.getBoundingClientRect())
+        enginePrevRectsRef.current = rects
+        const next = [...searchEnginesRef.current]
+        const [moved] = next.splice(info.currentIndex, 1)
+        next.splice(desired, 0, moved)
+        info.currentIndex = desired
+        searchEnginesRef.current = next
+        setSearchEngines(next)
+      }
+      setDraggingEngine({
+        id,
+        offsetY: info.startIndex * ENGINE_ROW_STEP + dy - info.currentIndex * ENGINE_ROW_STEP,
+      })
+    }
+
+    const finish = async (ev: PointerEvent) => {
+      const info = engineDragRef.current
+      if (!info || ev.pointerId !== info.pointerId) return
+      engineDragRef.current = null
+      window.removeEventListener('pointermove', onPointerMove)
+      window.removeEventListener('pointerup', finish)
+      window.removeEventListener('pointercancel', finish)
+      setDraggingEngine(null)
+      const next = searchEnginesRef.current
+      if (next.join('|') === info.beforeOrder.join('|')) return
+      try {
+        await updateSearchSettings({ engines: [...next] })
+      } catch {
+        enginePrevRectsRef.current = null
+        searchEnginesRef.current = info.beforeOrder
+        setSearchEngines(info.beforeOrder)
+        toast.error('搜索引擎顺序保存失败')
+      }
+    }
+
+    window.addEventListener('pointermove', onPointerMove)
+    window.addEventListener('pointerup', finish)
+    window.addEventListener('pointercancel', finish)
+  }
+
+  const handleChangeDeepseekConfig = async (configId: string) => {
+    const prev = deepseekConfigId
+    setDeepseekConfigId(configId)
+    try {
+      await updateSearchSettings({ deepseekConfigId: configId })
+      toast.success('全站默认 DeepSeek 搜索配置已保存')
+    } catch {
+      setDeepseekConfigId(prev)
+      toast.error('全站默认 DeepSeek 搜索配置保存失败')
+    }
+  }
+
+  const handleChangeMyDeepseekConfig = async (configId: string) => {
+    const prev = myDeepseekConfigId
+    setMyDeepseekConfigId(configId)
+    try {
+      await updateMyDeepseekConfig(configId)
+    } catch {
+      setMyDeepseekConfigId(prev)
+      toast.error('DeepSeek 搜索配置保存失败')
     }
   }
 
@@ -400,6 +532,55 @@ export function AIAssistantSettings() {
   /** 配置下拉展示名：区分「公开」与「来自他人公开（只读）」 */
   const getConfigOptionLabel = (c: UserProviderConfig) =>
     `${c.name || getProviderLabel(c.provider)}${c.isOwner === false ? `（${c.ownerName || '他人'}公开）` : c.shared ? '（公开）' : ''}`
+
+  const deepseekConfigs = configs.filter((c) => c.provider === 'deepseek')
+
+  const deepseekGlobalLabel = (() => {
+    if (!deepseekConfigId) return ''
+    const c = deepseekConfigs.find((x) => x.id === deepseekConfigId)
+    return c ? getConfigOptionLabel(c) : '配置已失效'
+  })()
+
+  /**
+   * DeepSeek 搜索配置下拉：
+   * - 个人层：跟随全局（清空个人选择）或直接选一条 DeepSeek 配置；
+   * - 管理员在同一个下拉底部可设置全站默认配置。
+   */
+  const renderDeepseekConfigSelect = (triggerClassName = 'h-8 w-52 px-2.5 text-xs') => (
+    <Select
+      value={myDeepseekConfigId ? `p:${myDeepseekConfigId}` : '__follow_global__'}
+      onValueChange={(v) => {
+        if (v === '__follow_global__') { void handleChangeMyDeepseekConfig(''); return }
+        if (v.startsWith('p:')) { void handleChangeMyDeepseekConfig(v.slice(2)); return }
+        if (v.startsWith('g:')) { void handleChangeDeepseekConfig(v === 'g:__auto__' ? '' : v.slice(2)) }
+      }}
+    >
+      <SelectTrigger className={triggerClassName}>
+        <SelectValue placeholder="使用全局配置" />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectGroup>
+          <SelectLabel className="text-xs">我的配置</SelectLabel>
+          <SelectItem value="__follow_global__">使用全局配置{deepseekGlobalLabel ? `（${deepseekGlobalLabel}）` : '（自动匹配）'}</SelectItem>
+          {deepseekConfigs.map((c) => (
+            <SelectItem key={c.id} value={`p:${c.id}`}>{getConfigOptionLabel(c)}</SelectItem>
+          ))}
+        </SelectGroup>
+        {isAdmin && (
+          <>
+            <SelectSeparator />
+            <SelectGroup>
+              <SelectLabel className="text-xs">全站默认配置（管理员）</SelectLabel>
+              <SelectItem value="g:__auto__">不指定（自动匹配用户可用配置）</SelectItem>
+              {deepseekConfigs.map((c) => (
+                <SelectItem key={c.id} value={`g:${c.id}`}>{getConfigOptionLabel(c)}</SelectItem>
+              ))}
+            </SelectGroup>
+          </>
+        )}
+      </SelectContent>
+    </Select>
+  )
 
   const getProviderDefaultBaseURL = (providerValue: string) => {
     return providers.find((p) => p.value === providerValue)?.defaultBaseURL || ''
@@ -641,8 +822,7 @@ export function AIAssistantSettings() {
           </AccordionContent>
         </AccordionItem>
 
-        {/* 网络搜索(服务端级:影响所有用户,仅管理员可改) */}
-        {isAdmin && (
+        {/* 网络搜索：引擎顺序仅管理员可改；DeepSeek 配置为当前用户的个人选择 */}
         <AccordionItem value="search-engine" className="border rounded-lg">
           <AccordionTrigger className="px-4 py-3 text-sm font-semibold hover:no-underline">
             <div className="flex items-center gap-2">
@@ -651,24 +831,70 @@ export function AIAssistantSettings() {
             </div>
           </AccordionTrigger>
           <AccordionContent className="px-4 pb-4 pt-1">
-            <div className="flex flex-wrap items-center gap-3">
-              <Label className="text-xs shrink-0">搜索引擎</Label>
-              <div className="w-60">
-                <ChoiceTabs
-                  value={searchEngine}
-                  options={SEARCH_ENGINES}
-                  onChange={async (v) => {
-                    setSearchEngine(v)
-                    try { await updateSearchEngine(v) } catch { /* ignore */ }
-                  }}
-                />
-              </div>
-              <span className="text-xs text-muted-foreground">AI 助手搜索信息时使用的引擎</span>
+            <div className="flex items-start gap-3">
+              {isAdmin ? (
+                <>
+                  <Label className="text-xs shrink-0 pt-2">搜索引擎</Label>
+                  <div className="w-[26rem] space-y-1.5">
+                    {searchEngines.map((id, idx) => {
+                      const dragging = draggingEngine?.id === id
+                      return (
+                        <div
+                          key={id}
+                          ref={(el) => {
+                            if (el) engineRowRefs.current.set(id, el)
+                            else engineRowRefs.current.delete(id)
+                          }}
+                          className={cn(
+                            'relative flex h-10 select-none items-center justify-between rounded-md border px-3 text-xs',
+                            dragging ? 'z-10 border-primary/50 bg-background shadow-md' : 'bg-background',
+                          )}
+                          style={
+                            dragging
+                              ? {
+                                  transform: `translateY(${draggingEngine.offsetY}px) scale(1.02)`,
+                                  transition: 'box-shadow 150ms, border-color 150ms, background-color 150ms',
+                                  willChange: 'transform',
+                                }
+                              : { transition: 'border-color 150ms, background-color 150ms' }
+                          }
+                        >
+                          <span className="flex shrink-0 items-center gap-2">
+                            <span className="w-4 text-muted-foreground">{idx + 1}</span>
+                            {SEARCH_ENGINE_LABELS[id] || id}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            {id === 'deepseek' && renderDeepseekConfigSelect()}
+                            <div
+                              className={cn(
+                                'flex h-7 w-7 items-center justify-center rounded-md',
+                                dragging
+                                  ? 'cursor-grabbing text-foreground'
+                                  : 'cursor-grab text-muted-foreground hover:bg-muted hover:text-foreground',
+                              )}
+                              style={{ touchAction: 'none' }}
+                              onPointerDown={(e) => startEngineDrag(e, id)}
+                              title="拖动调整顺序"
+                            >
+                              <GripVertical size={14} />
+                            </div>
+                          </div>
+                        </div>
+                      )
+                    })}
+                  </div>
+                  <span className="pt-2 text-xs text-muted-foreground">按住手柄拖动调整顺序，失败按顺序向下调用；</span>
+                </>
+              ) : (
+                <>
+                  <Label className="text-xs shrink-0 pt-2">DeepSeek 搜索配置</Label>
+                  <div className="w-72">{renderDeepseekConfigSelect('')}</div>
+                  <span className="pt-2 text-xs text-muted-foreground">跟随全局时使用管理员默认配置，未指定则自动匹配你可用且最早创建的 DeepSeek 配置</span>
+                </>
+              )}
             </div>
           </AccordionContent>
         </AccordionItem>
-
-        )}
 
         {/* 助手个性化（名称 / 称呼 / 提示词注入 / 招呼语 / 快捷短语） */}
         <AccordionItem value="assistant-profile" className="border rounded-lg">

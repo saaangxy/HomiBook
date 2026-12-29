@@ -6,6 +6,13 @@ import {ALL_PROVIDERS, createModel, DEFAULT_BASE_URLS, type ProviderType} from '
 import {loadUserProviderConfig} from '../services/ai/security.js'
 import {TOOL_GROUPS} from '../services/ai/tools/index.js'
 import {
+  DEEPSEEK_USER_CONFIG_KEY_PREFIX,
+  getConfiguredDeepseekConfigId,
+  getConfiguredSearchOrder,
+  getConfiguredUserDeepseekConfigId,
+  SEARCH_ENGINE_IDS,
+} from '../services/ai/tools/web-search.js'
+import {
   createProviderConfigSchema,
   updateAIConfigSchema,
   updateProviderConfigSchema
@@ -198,6 +205,16 @@ export async function aiConfigRoutes(app: FastifyInstance) {
     if (!existing || existing.userId !== userId) return reply.status(404).send({ message: '配置不存在' })
 
     await prisma.userProviderConfig.delete({ where: { id } })
+
+    // 清理指向该配置的 DeepSeek 搜索配置（全局 + 用户个人），避免悬空引用
+    await prisma.systemConfig.deleteMany({ where: { key: 'search_deepseek_config_id', value: id } })
+    const userSearchRefs = await prisma.systemConfig.findMany({
+      where: { key: { startsWith: DEEPSEEK_USER_CONFIG_KEY_PREFIX }, value: id },
+      select: { key: true },
+    })
+    if (userSearchRefs.length) {
+      await prisma.systemConfig.deleteMany({ where: { key: { in: userSearchRefs.map((r) => r.key) } } })
+    }
 
     const refs = await prisma.userAIConfig.findMany({
       where: {
@@ -556,23 +573,96 @@ export async function aiConfigRoutes(app: FastifyInstance) {
     return { success: true, baseURL, isCustom: true }
   })
 
-  // 搜索引擎配置
-  app.get('/search-engine', async () => {
-    const row = await prisma.systemConfig.findUnique({ where: { key: 'search_engine' } })
-    return { engine: row?.value || 'bing' }
+  // 搜索引擎配置：全局部分（回退顺序 + DeepSeek 默认配置，仅管理员可改）+ 当前用户个人的 DeepSeek 配置选择
+  app.get('/search-engine', async (req) => {
+    const userId = (req as any).user.id as string
+    const [engines, deepseekConfigId, myDeepseekConfigId] = await Promise.all([
+      getConfiguredSearchOrder(),
+      getConfiguredDeepseekConfigId(),
+      getConfiguredUserDeepseekConfigId(userId),
+    ])
+    return { engines, deepseekConfigId, myDeepseekConfigId }
   })
 
-  // 服务端全局配置(systemConfig.search_engine),影响所有用户 → 仅管理员可改
   app.post('/search-engine', { onRequest: [authenticate, requireAdmin] }, async (req, reply) => {
-    const { engine } = req.body as { engine?: string }
-    const valid = ['bing', 'baidu', 'google']
-    if (!engine || !valid.includes(engine)) return reply.status(400).send({ message: '无效的搜索引擎' }
-    )
-    await prisma.systemConfig.upsert({
-      where: { key: 'search_engine' },
-      create: { key: 'search_engine', value: engine },
-      update: { value: engine },
-    })
-    return { success: true, engine }
+    const body = (req.body ?? {}) as { engines?: unknown; deepseekConfigId?: unknown }
+    if (body.engines === undefined && body.deepseekConfigId === undefined) {
+      return reply.status(400).send({ message: '缺少配置项' })
+    }
+
+    if (body.engines !== undefined) {
+      const engines = body.engines
+      // 必须是全部引擎的一个排列，避免漏配后调用方拿不到完整顺序
+      const valid = Array.isArray(engines)
+        && engines.length === SEARCH_ENGINE_IDS.length
+        && new Set(engines).size === engines.length
+        && engines.every((id) => (SEARCH_ENGINE_IDS as readonly string[]).includes(id as string))
+      if (!valid) return reply.status(400).send({ message: '无效的搜索引擎顺序' })
+      const list = engines as string[]
+      await prisma.systemConfig.upsert({
+        where: { key: 'search_engines' },
+        create: { key: 'search_engines', value: JSON.stringify(list) },
+        update: { value: JSON.stringify(list) },
+      })
+      // 清理旧的单选配置，避免后续读取歧义
+      await prisma.systemConfig.deleteMany({ where: { key: 'search_engine' } })
+    }
+
+    if (body.deepseekConfigId !== undefined) {
+      const raw = body.deepseekConfigId
+      if (raw !== null && typeof raw !== 'string') {
+        return reply.status(400).send({ message: '无效的 DeepSeek 搜索配置' })
+      }
+      const configId = (raw ?? '').trim()
+      if (configId) {
+        const userId = (req as any).user.id as string
+        // 仅允许选择自己的或公开的 DeepSeek 配置
+        const cfg = await prisma.userProviderConfig.findFirst({
+          where: { id: configId, provider: 'deepseek', OR: [{ userId }, { shared: true }] },
+        })
+        if (!cfg) return reply.status(400).send({ message: '无效的 DeepSeek 搜索配置' })
+        await prisma.systemConfig.upsert({
+          where: { key: 'search_deepseek_config_id' },
+          create: { key: 'search_deepseek_config_id', value: configId },
+          update: { value: configId },
+        })
+      } else {
+        await prisma.systemConfig.deleteMany({ where: { key: 'search_deepseek_config_id' } })
+      }
+    }
+
+    const [engines, deepseekConfigId] = await Promise.all([
+      getConfiguredSearchOrder(),
+      getConfiguredDeepseekConfigId(),
+    ])
+    return { success: true, engines, deepseekConfigId }
+  })
+
+  // 用户个人选择 DeepSeek 搜索配置（优先于管理员全局配置；不传/空字符串 = 取消个人选择）
+  app.post('/search-engine/my-deepseek', async (req, reply) => {
+    const body = (req.body ?? {}) as { deepseekConfigId?: unknown }
+    const raw = body.deepseekConfigId
+    if (raw !== undefined && raw !== null && typeof raw !== 'string') {
+      return reply.status(400).send({ message: '无效的 DeepSeek 搜索配置' })
+    }
+    const userId = (req as any).user.id as string
+    const configId = (raw ?? '').trim()
+    const key = `${DEEPSEEK_USER_CONFIG_KEY_PREFIX}${userId}`
+
+    if (configId) {
+      // 仅允许选择自己的或公开的 DeepSeek 配置
+      const cfg = await prisma.userProviderConfig.findFirst({
+        where: { id: configId, provider: 'deepseek', OR: [{ userId }, { shared: true }] },
+      })
+      if (!cfg) return reply.status(400).send({ message: '无效的 DeepSeek 搜索配置' })
+      await prisma.systemConfig.upsert({
+        where: { key },
+        create: { key, value: configId },
+        update: { value: configId },
+      })
+    } else {
+      await prisma.systemConfig.deleteMany({ where: { key } })
+    }
+    return { success: true, myDeepseekConfigId: configId }
   })
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Pressable, ScrollView, View } from 'react-native';
-import { Pencil, Plus, Sparkles, Trash2, Zap } from 'lucide-react-native';
+import { ActivityIndicator, Animated, KeyboardAvoidingView, LayoutAnimation, Modal, PanResponder, Pressable, ScrollView, View } from 'react-native';
+import { ChevronDown, GripVertical, Pencil, Plus, Sparkles, Trash2, Zap } from 'lucide-react-native';
 import { useTheme, glassCardStyle } from '@/theme';
 import { Text } from '@/components/ui/Text';
 import {
@@ -18,11 +18,15 @@ const LANGUAGES = [
   { value: 'en', label: 'English' },
 ];
 
-const ENGINES = [
-  { value: 'bing', label: 'Bing' },
-  { value: 'baidu', label: '百度' },
-  { value: 'google', label: 'Google' },
-];
+const ENGINE_LABELS: Record<string, string> = {
+  deepseek: 'DeepSeek',
+  baidu: '百度',
+  '360': '360',
+  bing: 'Bing',
+};
+const DEFAULT_SEARCH_ENGINES = ['deepseek', 'baidu', '360', 'bing'];
+/** 搜索顺序列表行高（44）与间距（6），拖拽换位按固定步长计算 */
+const ENGINE_ROW_STEP = 44 + 6;
 
 const BOOL_OPTIONS = [
   { value: 'false', label: '关闭' },
@@ -68,7 +72,18 @@ export function AIAssistantSettings() {
   const [providers, setProviders] = useState<ProviderInfo[]>([]);
   const [toolGroups, setToolGroups] = useState<{ label: string; tools: ToolInfo[] }[]>([]);
   const [disabledTools, setDisabledTools] = useState<string[]>([]);
-  const [engine, setEngine] = useState('bing');
+  const [engines, setEngines] = useState<string[]>(DEFAULT_SEARCH_ENGINES);
+  const [myDeepseekConfigId, setMyDeepseekConfigId] = useState('');
+  const [myDeepseekPickOpen, setMyDeepseekPickOpen] = useState(false);
+  // 拖拽排序状态
+  const enginesRef = useRef<string[]>(engines);
+  enginesRef.current = engines;
+  const [dragEngineId, setDragEngineId] = useState<string | null>(null);
+  const [engineDropIndex, setEngineDropIndex] = useState<number | null>(null);
+  const dragY = useRef(new Animated.Value(0)).current;
+  const lift = useRef(new Animated.Value(0)).current;
+  const engineDragMetaRef = useRef<{ id: string; startIndex: number; targetIndex: number; before: string[] } | null>(null);
+  const enginePanRespondersRef = useRef<Map<string, ReturnType<typeof PanResponder.create>>>(new Map());
   /** 助手个性化（与 Web 端同一份后端配置） */
   const [profile, setProfile] = useState({
     name: '',
@@ -91,13 +106,13 @@ export function AIAssistantSettings() {
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [prefs, providerList, configList, toolGroupList, eng, assistant] = await Promise.all([
+      const [prefs, providerList, configList, toolGroupList, engineSettings, assistant] = await Promise.all([
         aiAdminApi.fetchAIConfig(),
         aiAdminApi.fetchProviders(),
         aiAdminApi.fetchProviderConfigs(),
         aiAdminApi.fetchTools(),
-        // 搜索引擎是服务端级设置:非管理员不展示该项,也就不必拉取
-        isAdmin ? aiAdminApi.fetchSearchEngine() : Promise.resolve('bing'),
+        // 普通用户也需要拉取自己的 DeepSeek 搜索配置；全局部分仅管理员可见可改
+        aiAdminApi.fetchSearchSettings(),
         fetchAssistantProfile(),
       ]);
       setCfg({
@@ -113,7 +128,8 @@ export function AIAssistantSettings() {
       setConfigs(configList);
       setToolGroups(toolGroupList);
       setDisabledTools(prefs.disabledTools || []);
-      setEngine(eng);
+      setEngines(engineSettings.engines);
+      setMyDeepseekConfigId(engineSettings.myDeepseekConfigId || '');
       setProfile({
         name: assistant.name || '',
         userAddress: assistant.userAddress || '',
@@ -129,6 +145,98 @@ export function AIAssistantSettings() {
   }, [isAdmin]);
 
   useEffect(() => { load(); }, [load]);
+
+  // ── 搜索引擎拖拽排序 ──
+  const finishEngineDrag = () => {
+    const meta = engineDragMetaRef.current;
+    if (!meta) return;
+    engineDragMetaRef.current = null;
+    const { startIndex, targetIndex, before } = meta;
+    // 先让拖拽项滑到目标槽位，再落位重排（其余行用 LayoutAnimation 平滑让位）
+    Animated.timing(dragY, {
+      toValue: (targetIndex - startIndex) * ENGINE_ROW_STEP,
+      duration: 150,
+      useNativeDriver: false,
+    }).start(() => {
+      if (targetIndex !== startIndex) {
+        LayoutAnimation.configureNext(LayoutAnimation.Presets.easeInEaseOut);
+        const next = [...before];
+        const [moved] = next.splice(startIndex, 1);
+        next.splice(targetIndex, 0, moved);
+        enginesRef.current = next;
+        setEngines(next);
+        aiAdminApi.updateSearchSettings({ engines: next }).catch((e: any) => {
+          enginesRef.current = before;
+          setEngines(before);
+          showToast(`保存失败: ${e?.message ?? '未知错误'}`);
+        });
+      }
+      dragY.setValue(0);
+      Animated.spring(lift, { toValue: 0, useNativeDriver: false }).start();
+      setDragEngineId(null);
+      setEngineDropIndex(null);
+    });
+  };
+
+  const createEnginePanResponder = (id: string) => {
+    let responder = enginePanRespondersRef.current.get(id);
+    if (responder) return responder;
+    responder = PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderTerminationRequest: () => false,
+      onPanResponderGrant: () => {
+        const list = enginesRef.current;
+        const index = list.indexOf(id);
+        if (index < 0) return;
+        engineDragMetaRef.current = { id, startIndex: index, targetIndex: index, before: [...list] };
+        dragY.setValue(0);
+        lift.setValue(0);
+        setDragEngineId(id);
+        setEngineDropIndex(index);
+        Animated.spring(lift, { toValue: 1, useNativeDriver: false, speed: 24, bounciness: 6 }).start();
+      },
+      onPanResponderMove: (_evt, gesture) => {
+        const meta = engineDragMetaRef.current;
+        if (!meta) return;
+        dragY.setValue(gesture.dy);
+        const len = enginesRef.current.length;
+        const target = Math.max(0, Math.min(len - 1, Math.round((meta.startIndex * ENGINE_ROW_STEP + gesture.dy) / ENGINE_ROW_STEP)));
+        if (target !== meta.targetIndex) {
+          meta.targetIndex = target;
+          setEngineDropIndex(target);
+        }
+      },
+      onPanResponderRelease: () => finishEngineDrag(),
+      onPanResponderTerminate: () => finishEngineDrag(),
+    });
+    enginePanRespondersRef.current.set(id, responder);
+    return responder;
+  };
+
+  const selectMyDeepseekConfig = async (value: string) => {
+    if (value.startsWith('g:')) {
+      setMyDeepseekPickOpen(false);
+      const id = value === 'g:__auto__' ? '' : value.slice(2);
+      try {
+        await aiAdminApi.updateSearchSettings({ deepseekConfigId: id });
+        showToast('全站默认配置已保存');
+      } catch (e: any) {
+        showToast(`保存失败: ${e?.message ?? '未知错误'}`);
+      }
+      return;
+    }
+    const id = value === '__follow_global__' ? '' : value.replace(/^p:/, '');
+    const prev = myDeepseekConfigId;
+    setMyDeepseekConfigId(id);
+    setMyDeepseekPickOpen(false);
+    try {
+      await aiAdminApi.updateMyDeepseekConfig(id);
+    } catch (e: any) {
+      setMyDeepseekConfigId(prev);
+      showToast(`保存失败: ${e?.message ?? '未知错误'}`);
+    }
+  };
 
   const providerLabel = (v: string) => providers.find((p) => p.value === v)?.label ?? v;
   const defaultBaseURL = (v: string) => providers.find((p) => p.value === v)?.defaultBaseURL ?? '';
@@ -338,6 +446,32 @@ export function AIAssistantSettings() {
     label: `${c.name || providerLabel(c.provider)}${c.isOwner === false ? `（${c.ownerName || '他人'}公开）` : c.shared ? '（公开）' : ''}`,
   }));
   const noneOption = [{ value: '__none__', label: '未选择' }];
+  const deepseekConfigChoices = configs
+    .filter((c) => c.provider === 'deepseek')
+    .map((c) => ({
+      id: c.id,
+      label: `${c.name || providerLabel(c.provider)}${c.isOwner === false ? `（${c.ownerName || '他人'}公开）` : c.shared ? '（公开）' : ''}`,
+    }));
+  const deepseekOptions = [
+    { value: '__follow_global__', label: '使用全局配置（跟随管理员默认）' },
+    ...deepseekConfigChoices.map((c) => ({ value: `p:${c.id}`, label: c.label })),
+    ...(isAdmin
+      ? [
+          { value: 'g:__auto__', label: '【全站默认】不指定（自动匹配用户可用配置）' },
+          ...deepseekConfigChoices.map((c) => ({ value: `g:${c.id}`, label: `【全站默认】${c.label}` })),
+        ]
+      : []),
+  ];
+  const deepseekConfigShortLabel = (id: string) => {
+    if (!id) return '全局';
+    const c = configs.find((x) => x.id === id);
+    return c ? (c.name || providerLabel(c.provider)) : '全局';
+  };
+  const deepseekConfigLabel = (id: string) => {
+    if (!id) return '使用全局配置（跟随管理员默认）';
+    const c = deepseekConfigChoices.find((x) => x.id === id);
+    return c ? c.label : '使用全局配置（跟随管理员默认）';
+  };
 
   return (
     <View style={{ gap: 14 }}>
@@ -442,25 +576,87 @@ export function AIAssistantSettings() {
         )}
       </View>
 
-      {/* 网络搜索(服务端级:影响所有用户,仅管理员可改) */}
+      {/* 网络搜索：全局顺序/默认配置仅管理员可改；个人 DeepSeek 配置所有用户可选 */}
       {isAdmin && (
-        <FieldRow label="搜索引擎" desc="AI 助手搜索信息时使用的引擎">
-          <View style={{ width: 170 }}>
-            <Chips
-              options={ENGINES}
-              value={engine}
-              onChange={async (v) => {
-                const prev = engine;
-                setEngine(v);
-                try {
-                  await aiAdminApi.updateSearchEngine(v);
-                } catch (e: any) {
-                  setEngine(prev);
-                  showToast(`保存失败: ${e?.message ?? '未知错误'}`);
-                }
-              }}
-            />
+        <FieldRow label="搜索引擎" desc="按住手柄拖动调整顺序，失败自动回退；DeepSeek 右侧可选个人配置，弹窗底部可设置全站默认">
+          <View style={{ width: 220, gap: 6 }}>
+            {engines.map((id, idx) => {
+              const isDragging = dragEngineId === id;
+              const isDropTarget = engineDropIndex === idx;
+              return (
+                <Animated.View
+                  key={id}
+                  style={[
+                    {
+                      flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+                      height: 44, borderWidth: 1, borderRadius: 10,
+                      paddingHorizontal: 10, backgroundColor: colors.elevated,
+                      borderColor: isDragging || isDropTarget ? colors.primary : colors.border,
+                      zIndex: isDragging ? 10 : 1,
+                      elevation: isDragging ? 6 : 0,
+                      shadowColor: '#000',
+                      shadowOpacity: isDragging ? 0.18 : 0,
+                      shadowRadius: isDragging ? 8 : 0,
+                      shadowOffset: { width: 0, height: isDragging ? 4 : 0 },
+                    },
+                    isDragging
+                      ? {
+                          transform: [
+                            { translateY: dragY },
+                            { scale: lift.interpolate({ inputRange: [0, 1], outputRange: [1, 1.03] }) },
+                          ],
+                        }
+                      : null,
+                  ]}
+                >
+                  <Text numberOfLines={1} style={{ fontSize: 12.5, color: colors.foreground, flexShrink: 1 }}>
+                    {idx + 1}. {ENGINE_LABELS[id] ?? id}
+                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                    {id === 'deepseek' && (
+                      <Pressable
+                        onPress={() => setMyDeepseekPickOpen(true)}
+                        hitSlop={4}
+                        style={{
+                          flexDirection: 'row', alignItems: 'center', gap: 2, maxWidth: 94,
+                          borderWidth: 1, borderColor: colors.border, borderRadius: 7,
+                          paddingHorizontal: 6, paddingVertical: 4, backgroundColor: colors.background,
+                        }}
+                      >
+                        <Text numberOfLines={1} style={{ fontSize: 11, color: colors.foreground, maxWidth: 68 }}>
+                          {deepseekConfigShortLabel(myDeepseekConfigId)}
+                        </Text>
+                        <ChevronDown size={12} color={colors.mutedForeground} />
+                      </Pressable>
+                    )}
+                    <View
+                      {...createEnginePanResponder(id).panHandlers}
+                      style={{ padding: 6 }}
+                    >
+                      <GripVertical size={16} color={isDragging ? colors.primary : colors.mutedForeground} />
+                    </View>
+                  </View>
+                </Animated.View>
+              );
+            })}
           </View>
+        </FieldRow>
+      )}
+      {!isAdmin && (
+        <FieldRow label="DeepSeek 搜索配置" desc="跟随全局时使用管理员默认配置，未指定则自动匹配你可用且最早创建的 DeepSeek 配置">
+          <Pressable
+            onPress={() => setMyDeepseekPickOpen(true)}
+            style={{
+              width: 220, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+              borderWidth: 1, borderColor: colors.border, borderRadius: 10,
+              paddingHorizontal: 10, paddingVertical: 8, backgroundColor: colors.elevated,
+            }}
+          >
+            <Text numberOfLines={1} style={{ fontSize: 12.5, color: colors.foreground, flex: 1 }}>
+              {deepseekConfigLabel(myDeepseekConfigId)}
+            </Text>
+            <ChevronDown size={14} color={colors.mutedForeground} />
+          </Pressable>
         </FieldRow>
       )}
 
@@ -541,6 +737,16 @@ export function AIAssistantSettings() {
         value={slotPick ? (cfg[slotPick] ?? '__none__') : undefined}
         onClose={() => setSlotPick(null)}
         onSelect={(v) => { if (slotPick) setCfg((s) => ({ ...s, [slotPick]: v === '__none__' ? null : v })); }}
+      />
+
+      {/* DeepSeek 搜索配置选择 */}
+      <OptionModal
+        visible={myDeepseekPickOpen}
+        title="DeepSeek 搜索配置"
+        options={deepseekOptions}
+        value={myDeepseekConfigId ? `p:${myDeepseekConfigId}` : '__follow_global__'}
+        onClose={() => setMyDeepseekPickOpen(false)}
+        onSelect={selectMyDeepseekConfig}
       />
 
       {/* 模型配置编辑弹窗 */}

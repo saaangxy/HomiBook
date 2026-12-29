@@ -265,13 +265,22 @@ export async function testProviderConnection(data: { provider: string; apiKey: s
 }
 
 // ---- 搜索引擎配置 ----
-export async function fetchSearchEngine() {
-  const res = await api.get<{ engine: string }>(`${BASE}/search-engine`)
-  return res.engine
+export interface SearchEngineSettings {
+  engines: string[]
+  deepseekConfigId: string
+  myDeepseekConfigId: string
 }
 
-export async function updateSearchEngine(engine: string) {
-  return api.post<{ success: boolean; engine: string }>(`${BASE}/search-engine`, { engine })
+export async function fetchSearchSettings() {
+  return api.get<SearchEngineSettings>(`${BASE}/search-engine`)
+}
+
+export async function updateSearchSettings(data: { engines?: string[]; deepseekConfigId?: string }) {
+  return api.post<{ success: boolean } & SearchEngineSettings>(`${BASE}/search-engine`, data)
+}
+
+export async function updateMyDeepseekConfig(configId: string) {
+  return api.post<{ success: boolean; myDeepseekConfigId: string }>(`${BASE}/search-engine/my-deepseek`, { deepseekConfigId: configId })
 }
 
 // SSE 事件帧 → 聊天事件(core consumeSSEStream 负责分帧/多行 data/[DONE],与 mobile 同源)

@@ -168,8 +168,9 @@ export const aiAdminApi = {
     return http.get<{ models: string[] }>(`${AI_BASE}/providers/models?${q}`).then((r) => r.models);
   },
   fetchTools: () => http.get<{ groups: { label: string; tools: ToolInfo[] }[] }>(`${AI_BASE}/tools`).then((r) => r.groups),
-  fetchSearchEngine: () => http.get<{ engine: string }>(`${AI_BASE}/search-engine`).then((r) => r.engine),
-  updateSearchEngine: (engine: string) => http.post(`${AI_BASE}/search-engine`, { engine }),
+  fetchSearchSettings: () => http.get<{ engines: string[]; deepseekConfigId: string; myDeepseekConfigId: string }>(`${AI_BASE}/search-engine`),
+  updateSearchSettings: (data: { engines?: string[]; deepseekConfigId?: string }) => http.post(`${AI_BASE}/search-engine`, data),
+  updateMyDeepseekConfig: (deepseekConfigId: string) => http.post(`${AI_BASE}/search-engine/my-deepseek`, { deepseekConfigId }),
 };
 
 // ── AI 记忆 ──
