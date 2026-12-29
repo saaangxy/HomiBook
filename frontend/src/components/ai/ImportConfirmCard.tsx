@@ -30,6 +30,17 @@ interface ConfirmRecord {
   payer?: string | null
   remark?: string
   tags?: string[]
+  /** 账单归属人列原始名(通用表格含归属人列时有值) */
+  ownerName?: string | null
+  /** 预览阶段已解析的逐行归属人成员 id;空表示回退默认归属人 */
+  ownerId?: string | null
+}
+
+interface OwnerAssignment {
+  sourceOwnerName: string
+  targetOwnerId: string | null
+  targetOwnerName: string | null
+  rowCount: number
 }
 
 interface AccountToCreate {
@@ -60,6 +71,8 @@ interface ConfirmPreviewData {
   }
   ownerId: string
   owners: Owner[]
+  /** 预览阶段按行解析出的归属人映射汇总(账单归属人名 → 成员 / 默认归属人) */
+  ownerAssignments?: OwnerAssignment[]
   accountBookId: string
   /** 服务端裁决(remapImportRows):false 时不可导入 */
   canProceed?: boolean
@@ -113,6 +126,13 @@ export function ImportConfirmCard({ data, toolCallId }: Props) {
 
   // 服务端裁决不可继续时不提交(否则 confirm_import 执行阶段会抛错,模型只得重走预览 → 循环)
   const blocked = data.canProceed === false
+  const ownerAssignments = data.ownerAssignments ?? []
+  const ownerNameById = new Map(data.owners.map(o => [o.id, o.name]))
+  const defaultOwnerName = ownerNameById.get(ownerId) || '默认归属人'
+  // 有归属人列/归属人映射时展示「归属人」列,避免只看到固定归属人下拉而误以为按行映射失效
+  const hasOwnerInfo = ownerAssignments.length > 0 || data.records.some(r => r.ownerName || r.ownerId)
+  const recordOwnerLabel = (r: ConfirmRecord) =>
+    r.ownerId ? (ownerNameById.get(r.ownerId) || r.ownerId) : defaultOwnerName
 
   const handleConfirm = () => {
     if (blocked) return
@@ -157,21 +177,47 @@ export function ImportConfirmCard({ data, toolCallId }: Props) {
         </div>
       )}
 
-      {/* 归属人选择 */}
-      <div className="flex items-center gap-2 text-xs">
-        <span className="text-muted-foreground shrink-0">归属人:</span>
-        <Select value={ownerId} onValueChange={setOwnerId}>
-          <SelectTrigger className="h-7 text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {data.owners.map((o) => (
-              <SelectItem key={o.id} value={o.id}>
-                {o.name}
-              </SelectItem>
+      {/* 归属人:已有按行映射时展示映射汇总,下拉仅作为默认归属人(不覆盖前面映射的规则) */}
+      {ownerAssignments.length > 0 && (
+        <div className="text-xs space-y-1">
+          <div className="text-muted-foreground font-medium">归属人映射（来自预览设置，按行写入记录）</div>
+          <div className="rounded-md border border-border bg-muted/30 divide-y divide-border">
+            {ownerAssignments.map((a, i) => (
+              <div key={i} className="flex items-center gap-2 px-2 py-1">
+                <span className="font-medium truncate">{a.sourceOwnerName}</span>
+                <span className="text-muted-foreground">→</span>
+                <span className={a.targetOwnerId ? 'text-foreground' : 'text-muted-foreground'}>
+                  {a.targetOwnerName || '默认归属人'}
+                </span>
+                <span className="text-muted-foreground/70 ml-auto shrink-0">{a.rowCount} 条</span>
+              </div>
             ))}
-          </SelectContent>
-        </Select>
+          </div>
+        </div>
+      )}
+      <div className="space-y-1">
+        <div className="flex items-center gap-2 text-xs">
+          <span className="text-muted-foreground shrink-0">
+            {ownerAssignments.length > 0 ? '默认归属人:' : '归属人:'}
+          </span>
+          <Select value={ownerId} onValueChange={setOwnerId}>
+            <SelectTrigger className="h-7 text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {data.owners.map((o) => (
+                <SelectItem key={o.id} value={o.id}>
+                  {o.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {ownerAssignments.length > 0 && (
+          <div className="text-[10px] text-muted-foreground">
+            仅用于未指定归属人的记录与新建账户，不会覆盖上方映射
+          </div>
+        )}
       </div>
 
       {/* 记录表格（全量展示，容器内滚动） */}
@@ -189,6 +235,7 @@ export function ImportConfirmCard({ data, toolCallId }: Props) {
                 <TableHead className="text-[10px] px-1.5 py-1">交易方</TableHead>
                 <TableHead className="text-[10px] px-1.5 py-1">原始分类</TableHead>
                 <TableHead className="text-[10px] px-1.5 py-1">系统分类</TableHead>
+                {hasOwnerInfo && <TableHead className="text-[10px] px-1.5 py-1">归属人</TableHead>}
                 <TableHead className="text-[10px] px-1.5 py-1">备注</TableHead>
               </TableRow>
             </TableHeader>
@@ -214,6 +261,11 @@ export function ImportConfirmCard({ data, toolCallId }: Props) {
                   <TableCell className="text-[10px] px-1.5 py-0.5 max-w-20 truncate">
                     {r.mappedCategoryLabel || r.mappedCategoryCode || '-'}
                   </TableCell>
+                  {hasOwnerInfo && (
+                    <TableCell className="text-[10px] px-1.5 py-0.5 max-w-20 truncate">
+                      {recordOwnerLabel(r)}
+                    </TableCell>
+                  )}
                   <TableCell className="text-[10px] px-1.5 py-0.5 text-muted-foreground max-w-24 truncate">{r.remark || '-'}</TableCell>
                 </TableRow>
               ))}

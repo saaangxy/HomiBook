@@ -308,7 +308,7 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
     const asset = result.assets[0];
     const name = asset.name || 'bill.csv';
     if (!isBillFile(name)) {
-      setError(`不支持的格式「${name}」:请选择 CSV / XLS / XLSX 格式的账单文件`);
+      setError(`不支持的格式「${name}」:请选择 CSV / XLS / XLSX / PDF 格式的账单文件`);
       return null;
     }
     return { uri: asset.uri, name, size: asset.size ?? 0 };
@@ -348,10 +348,12 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
       setCsvHeaders(headers);
       setCsvSampleRows(result.sampleRows);
       setCsvTotalRows(result.totalRows);
-      const detected = autoDetectColumns(result.headers);
+      const detected = (result.columnMapping as Partial<Record<ImportColumnField, string>> | undefined) ?? autoDetectColumns(result.headers);
       setColumnMapping(detected);
       if (detected.type) {
-        setTypeMapping(autoDetectTypeMapping(detectTypeValues(detected.type, result.sampleRows)) as Record<string, string>);
+        setTypeMapping((result.typeMapping as Record<string, string> | undefined) ?? autoDetectTypeMapping(detectTypeValues(detected.type, result.sampleRows)) as Record<string, string>);
+      } else {
+        setTypeMapping({});
       }
       setStep('columnMapping');
     } catch (e: any) {
@@ -900,7 +902,9 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
   const pickerOptions: { value: string; label: string; group?: string }[] = (() => {
     if (!picker) return [];
     if (picker.kind === 'column') {
-      return csvHeaders.map((h) => ({ value: h, label: h }));
+      const field = IMPORT_COLUMN_FIELDS.find((f) => f.key === picker.key);
+      const options = csvHeaders.map((h) => ({ value: h, label: h }));
+      return field?.required ? options : [{ value: '__none__', label: '不映射' }, ...options];
     }
     if (picker.kind === 'acct-type') {
       return Object.entries(ACCOUNT_TYPE_LABELS).map(([k, v]) => ({ value: k, label: v as string }));
@@ -980,7 +984,16 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
     if (!picker) return;
     const key = picker.key;
     if (picker.kind === 'column' && key) {
-      setColumnMapping((p) => ({ ...p, [key as ImportColumnField]: value }));
+      setColumnMapping((p) => {
+        const next = { ...p };
+        if (value === '__none__') delete next[key as ImportColumnField];
+        else next[key as ImportColumnField] = value;
+        return next;
+      });
+      if (key === 'type') {
+        if (value === '__none__') setTypeMapping({});
+        else setTypeMapping(autoDetectTypeMapping(detectTypeValues(value, csvSampleRows)) as Record<string, string>);
+      }
     } else if (picker.kind === 'type-value' && key) {
       setTypeMapping((p) => ({ ...p, [key]: value }));
     } else if (picker.kind === 'acct-type' && key) {
@@ -1138,8 +1151,8 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
                   </>
                 ) : (
                   <>
-                    <Text style={{ fontSize: 13, fontWeight: '600' }}>点击选择{source === 'wechat' ? ' Excel' : source === 'csv' ? ' CSV / Excel' : ' CSV'} 文件</Text>
-                    <Text variant="muted" style={{ fontSize: 11, marginTop: 4 }}>支持 {source === 'wechat' ? '.xlsx' : source === 'csv' ? '.csv / .xls / .xlsx' : '.csv'} 格式,最大 10MB</Text>
+                    <Text style={{ fontSize: 13, fontWeight: '600' }}>点击选择{source === 'wechat' ? ' Excel' : source === 'csv' ? ' CSV / Excel / PDF' : ' CSV'} 文件</Text>
+                    <Text variant="muted" style={{ fontSize: 11, marginTop: 4 }}>支持 {source === 'wechat' ? '.xlsx' : source === 'csv' ? '.csv / .xls / .xlsx / .pdf' : '.csv'} 格式,最大 10MB</Text>
                   </>
                 )}
               </Pressable>
@@ -1437,13 +1450,26 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
                     const typeLabel = IMPORT_TYPE_LABELS[type as keyof typeof IMPORT_TYPE_LABELS] ?? type;
                     const typeColor = semanticTypeColor(colors, type, colors.mutedForeground);
                     return (
-                      <View key={key} style={{ padding: 10, borderRadius: 12, backgroundColor: colors.muted, marginBottom: 8 }}>
+                      <View key={key} style={{ padding: 10, borderRadius: 12, backgroundColor: (uc.unmatchedRowCount ?? 0) > 0 ? alpha(colors.warning, 0.08) : colors.muted, borderWidth: (uc.unmatchedRowCount ?? 0) > 0 ? 1 : 0, borderColor: (uc.unmatchedRowCount ?? 0) > 0 ? colors.warning : 'transparent', marginBottom: 8 }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 6 }}>
                           <Text style={{ fontSize: 13, fontWeight: '600', flex: 1 }} numberOfLines={1}>{uc.sourceCategory}</Text>
+                          {(uc.unmatchedRowCount ?? 0) > 0 && (
+                            <Text style={{ fontSize: 10, color: colors.warning }}>{uc.unmatchedRowCount} 行未覆盖</Text>
+                          )}
                           <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: alpha(typeColor, 0.12) }}>
                             <Text style={{ fontSize: 10, color: typeColor }}>{typeLabel}</Text>
                           </View>
                         </View>
+                        {(uc.unmatchedRowCount ?? 0) > 0 && uc.hasRules && (
+                          <Text style={{ fontSize: 10, color: colors.warning, marginBottom: 6 }}>
+                            已有映射规则但未覆盖该分类的全部行，请补充兜底规则或调整条件
+                          </Text>
+                        )}
+                        {uc.sameNameWrongGroup && (
+                          <Text style={{ fontSize: 10, color: colors.warning, marginBottom: 6 }}>
+                            同名分类不在当前收支类型分组，请重新选择目标分类
+                          </Text>
+                        )}
                         <View style={{ gap: 6, marginBottom: 6 }}>
                           <TextInput
                             value={cr?.payerContains ?? ''}
@@ -1919,7 +1945,7 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
       {/* 归属人选择(preview→confirm 阶段) */}
       <OptionPickerSheet
         visible={picker?.kind === 'owner'}
-        title="选择归属人"
+        title={ownerNames.length > 0 ? '选择默认归属人' : '选择归属人'}
         options={pickerOptions}
         onClose={() => setPicker(null)}
         onSelect={onPickerSelect}
@@ -1982,14 +2008,24 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
           </View>
         ) : null}
 
-        {/* 归属人 */}
-        <Text variant="muted" style={{ fontSize: 12, marginBottom: 6 }}>归属人</Text>
-        <Pressable onPress={() => setPicker({ kind: 'owner' })} style={{ ...pickerBtnStyle, marginBottom: 14, paddingVertical: 12 }}>
+        {/* 归属人:有归属人列映射时仅作为默认归属人(不覆盖预览阶段按行映射) */}
+        <Text variant="muted" style={{ fontSize: 12, marginBottom: 6 }}>
+          {ownerNames.length > 0 ? '默认归属人' : '归属人'}
+        </Text>
+        <Pressable
+          onPress={() => setPicker({ kind: 'owner' })}
+          style={{ ...pickerBtnStyle, marginBottom: ownerNames.length > 0 ? 4 : 14, paddingVertical: 12 }}
+        >
           <Text style={{ fontSize: 13, flex: 1 }}>
             {selectedOwnerId === '__self__' ? '本人(默认)' : bookMembers.find((m) => m.userId === selectedOwnerId)?.name ?? selectedOwnerId}
           </Text>
           <ChevronDown size={14} color={colors.mutedForeground} />
         </Pressable>
+        {ownerNames.length > 0 && (
+          <Text variant="muted" style={{ fontSize: 10, marginBottom: 14 }}>
+            仅用于未指定归属人的记录与新建账户，不会覆盖预览阶段设置的归属人映射
+          </Text>
+        )}
 
         {/* 收支概览 */}
         <View style={{ flexDirection: 'row', gap: 8, marginBottom: 14 }}>

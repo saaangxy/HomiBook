@@ -115,6 +115,10 @@ interface UnmatchedCategoryRow {
   id?: number
   sourceCategory: string
   types: string[]
+  /** 仍未命中任何规则的记录数 / 该分类是否已有规则(提示"规则未覆盖全部行") */
+  unmatchedRowCount?: number
+  hasRules?: boolean
+  sameNameWrongGroup?: boolean
 }
 
 /** 剥掉确认页展示字段(_accountName / _toAccountName):只给记录列表看,不进提交给后端的 payload */
@@ -304,9 +308,9 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
   /** 选择 / 拖拽共用:先按来源校验扩展名,再落到同一个 file 状态 */
   const acceptFile = (f: File | undefined) => {
     if (!f) return
-    const okExt = source === 'wechat' ? /\.xlsx?$/i : source === 'csv' ? /\.(csv|xlsx?)$/i : /\.csv$/i
+    const okExt = source === 'wechat' ? /\.xlsx?$/i : source === 'csv' ? /\.(csv|xlsx?|pdf)$/i : /\.csv$/i
     if (!okExt.test(f.name)) {
-      setError(`请选择 ${source === 'wechat' ? '.xlsx' : source === 'csv' ? '.csv / .xls / .xlsx' : '.csv'} 文件`)
+      setError(`请选择 ${source === 'wechat' ? '.xlsx' : source === 'csv' ? '.csv / .xls / .xlsx / .pdf' : '.csv'} 文件`)
       return
     }
     setError('')
@@ -335,12 +339,16 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
       setCsvHeaders(result.headers.filter(h => h !== ''))
       setCsvSampleData(result.sampleRows)
       setCsvTotalRows(result.totalRows)
-      const detected = autoDetectColumns(result.headers)
+      // 优先采用服务端 autoSuggestedMapping(与 AI analyze 同口径:伪类型列不给 type 建议、余额列不当 account)
+      const detected: Record<string, string> = (result.columnMapping as Record<string, string> | undefined) ?? (autoDetectColumns(result.headers) as Record<string, string>)
       setColumnMapping(detected)
       if (detected.type) {
         const typeVals = detectTypeValues(detected.type, result.sampleRows)
         setCsvTypeValues(typeVals)
-        setTypeMapping(autoDetectTypeMapping(typeVals) as Record<string, string>)
+        setTypeMapping((result.typeMapping as Record<string, string> | undefined) ?? autoDetectTypeMapping(typeVals) as Record<string, string>)
+      } else {
+        setCsvTypeValues([])
+        setTypeMapping({})
       }
       setStep('columnMapping')
     } catch (e) {
@@ -943,7 +951,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                 { key: 'alipay', label: '支付宝', desc: '支持支付宝交易明细导出CSV (.csv)', disabled: false },
                 { key: 'wechat', label: '微信', desc: '支持微信支付账单导出Excel (.xlsx)', disabled: false },
                 { key: 'jd', label: '京东', desc: '支持京东交易流水导出CSV (.csv)', disabled: false },
-                { key: 'csv', label: '其他文件', desc: '支持 CSV / Excel 文件，需手动配置列映射', disabled: false },
+                { key: 'csv', label: '其他文件', desc: '支持 CSV / Excel / PDF 文件（PDF 需为文字层表格），需配置列映射', disabled: false },
               ].map(item => (
                 <button
                   key={item.key}
@@ -995,7 +1003,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
               <input
                 ref={fileInputRef}
                 type="file"
-                accept={source === 'wechat' ? '.xlsx' : source === 'csv' ? '.csv,.xls,.xlsx' : '.csv'}
+                accept={source === 'wechat' ? '.xlsx' : source === 'csv' ? '.csv,.xls,.xlsx,.pdf' : '.csv'}
                 onChange={handleFileChange}
                 className="hidden"
               />
@@ -1033,8 +1041,8 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                 ) : (
                   <div className="flex flex-col items-center gap-2">
                     <Upload size={32} className="text-muted-foreground" />
-                    <p className="text-sm font-medium">点击选择或拖拽 {source === 'wechat' ? 'Excel' : source === 'csv' ? 'CSV / Excel' : 'CSV'} 文件到此处</p>
-                    <p className="text-xs text-muted-foreground">支持 {source === 'wechat' ? '.xlsx' : source === 'csv' ? '.csv / .xls / .xlsx' : '.csv'} 格式，最大 10MB</p>
+                    <p className="text-sm font-medium">点击选择或拖拽 {source === 'wechat' ? 'Excel' : source === 'csv' ? 'CSV / Excel / PDF' : 'CSV'} 文件到此处</p>
+                    <p className="text-xs text-muted-foreground">支持 {source === 'wechat' ? '.xlsx' : source === 'csv' ? '.csv / .xls / .xlsx / .pdf' : '.csv'} 格式，最大 10MB</p>
                   </div>
                 )}
               </div>
@@ -1102,12 +1110,15 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                       setCsvHeaders(result.headers.filter(h => h !== ''))
                       setCsvSampleData(result.sampleRows)
                       setCsvTotalRows(result.totalRows)
-                      const detected = autoDetectColumns(result.headers)
+                      const detected: Record<string, string> = (result.columnMapping as Record<string, string> | undefined) ?? (autoDetectColumns(result.headers) as Record<string, string>)
                       setColumnMapping(detected)
                       if (detected.type) {
                         const typeVals = detectTypeValues(detected.type, result.sampleRows)
                         setCsvTypeValues(typeVals)
-                        setTypeMapping(autoDetectTypeMapping(typeVals) as Record<string, string>)
+                        setTypeMapping((result.typeMapping as Record<string, string> | undefined) ?? autoDetectTypeMapping(typeVals) as Record<string, string>)
+                      } else {
+                        setCsvTypeValues([])
+                        setTypeMapping({})
                       }
                     } catch (e) {
                       setError(errorMessage(e))
@@ -1128,7 +1139,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                     <TableHeader>
                       <TableRow className="bg-muted/50 hover:bg-muted/50">
                         <TableHead className="text-xs py-2 w-28">系统字段</TableHead>
-                        <TableHead className="text-xs py-2">CSV 列名</TableHead>
+                        <TableHead className="text-xs py-2">文件列名</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -1143,23 +1154,31 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                               value={columnMapping[field.key] || ''}
                               onValueChange={(v) => {
                                 const newMapping = { ...columnMapping }
-                                if (v === '') {
+                                if (v === '' || v === '__none__') {
                                   delete newMapping[field.key]
                                 } else {
                                   newMapping[field.key] = v
                                 }
                                 setColumnMapping(newMapping)
-                                if (field.key === 'type' && v) {
-                                  const typeVals = detectTypeValues(v, csvSampleData)
-                                  setCsvTypeValues(typeVals)
-                                  setTypeMapping(autoDetectTypeMapping(typeVals) as Record<string, string>)
+                                if (field.key === 'type') {
+                                  if (v && v !== '__none__') {
+                                    const typeVals = detectTypeValues(v, csvSampleData)
+                                    setCsvTypeValues(typeVals)
+                                    setTypeMapping(autoDetectTypeMapping(typeVals) as Record<string, string>)
+                                  } else {
+                                    setCsvTypeValues([])
+                                    setTypeMapping({})
+                                  }
                                 }
                               }}
                             >
                               <SelectTrigger className="h-8 text-xs w-full bg-background">
-                                <SelectValue placeholder="选择 CSV 列..." />
+                                <SelectValue placeholder="选择列..." />
                               </SelectTrigger>
                               <SelectContent className="bg-card border-border max-h-56">
+                                {!field.required && (
+                                  <SelectItem value="__none__" className="text-xs text-muted-foreground">不映射</SelectItem>
+                                )}
                                 {csvHeaders.map(h => (
                                   <SelectItem key={h} value={h} className="text-xs">{h}</SelectItem>
                                 ))}
@@ -1204,7 +1223,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                 <div>
                   <p className="text-sm font-medium mb-2">收支类型值映射</p>
                   <p className="text-xs text-muted-foreground mb-2">
-                    将CSV中"{columnMapping.type}"列的值映射到系统收支类型
+                    将文件中"{columnMapping.type}"列的值映射到系统收支类型
                   </p>
                   <div className="space-y-2">
                     {csvTypeValues.map(csvVal => (
@@ -1507,8 +1526,18 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                               [compositeKey]: { ...cr, targetCode: cr?.targetCode ?? '', save: cr?.save ?? false, payerContains: cr?.payerContains ?? '', descriptionContains: cr?.descriptionContains ?? '', ...patch },
                             })
                             return (
-                            <div key={compositeKey} className="flex items-center gap-2 p-3 rounded-lg bg-muted/50 flex-wrap">
+                            <div key={compositeKey} className={`flex items-center gap-2 p-3 rounded-lg flex-wrap ${(uc.unmatchedRowCount ?? 0) > 0 ? 'bg-orange-500/10 border border-orange-500/40' : 'bg-muted/50'}`}>
                               <span className="text-sm min-w-[72px]">{uc.sourceCategory}</span>
+                              {(uc.unmatchedRowCount ?? 0) > 0 && (
+                                <Badge variant="outline" className="text-[10px] border-orange-500/60 text-orange-500" title={uc.hasRules ? '已有映射规则但未覆盖该分类的全部行，请补充兜底规则或调整条件' : undefined}>
+                                  {uc.unmatchedRowCount} 行未覆盖{uc.hasRules ? ' · 已有规则未覆盖全部' : ''}
+                                </Badge>
+                              )}
+                              {uc.sameNameWrongGroup && (
+                                <Badge variant="outline" className="text-[10px] border-orange-500/60 text-orange-500">
+                                  同名分类不在当前收支类型分组，请重新选择目标分类
+                                </Badge>
+                              )}
                               <Input
                                 placeholder="交易方正则"
                                 value={cr?.payerContains || ''}
@@ -2104,22 +2133,31 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                   </div>
                 )}
 
-                {/* 归属人选择 */}
-                <div className="flex items-center gap-3 mb-4">
-                  <span className="text-sm font-medium whitespace-nowrap">归属人：</span>
-                  <Select value={selectedOwnerId} onValueChange={handleOwnerChange}>
-                    <SelectTrigger className="h-8 text-xs w-48">
-                      <SelectValue placeholder="本人（默认）" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="__self__" className="text-xs">本人（默认）</SelectItem>
-                      {bookMembers.map(m => (
-                        <SelectItem key={m.userId} value={m.userId} className="text-xs">
-                          {m.user.nickname || m.user.email}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                {/* 归属人选择:有归属人列映射时仅作为默认归属人(不覆盖预览阶段按行映射) */}
+                <div className="space-y-1 mb-4">
+                  <div className="flex items-center gap-3">
+                    <span className="text-sm font-medium whitespace-nowrap">
+                      {ownerNames.length > 0 ? '默认归属人：' : '归属人：'}
+                    </span>
+                    <Select value={selectedOwnerId} onValueChange={handleOwnerChange}>
+                      <SelectTrigger className="h-8 text-xs w-48">
+                        <SelectValue placeholder="本人（默认）" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="__self__" className="text-xs">本人（默认）</SelectItem>
+                        {bookMembers.map(m => (
+                          <SelectItem key={m.userId} value={m.userId} className="text-xs">
+                            {m.user.nickname || m.user.email}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  {ownerNames.length > 0 && (
+                    <p className="text-xs text-muted-foreground">
+                      仅用于未指定归属人的记录与新建账户，不会覆盖预览阶段设置的归属人映射
+                    </p>
+                  )}
                 </div>
 
                 {/* 流水概览 */}

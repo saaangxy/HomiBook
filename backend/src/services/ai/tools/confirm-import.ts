@@ -259,6 +259,33 @@ export const confirmImportTool: ToolDef = {
     })
     const bookOwnerId = bookOwner?.owner.id
 
+    // 归属人展示用:成员 id → 昵称/邮箱
+    const ownerNameMap = new Map<string, string>()
+    if (bookOwner) ownerNameMap.set(bookOwner.owner.id, bookOwner.owner.nickname || bookOwner.owner.email)
+    for (const m of members) {
+      if (!ownerNameMap.has(m.user.id)) ownerNameMap.set(m.user.id, m.user.nickname || m.user.email)
+    }
+    // 预览阶段设置的归属人映射汇总(账单归属人名 → 成员 / 默认归属人 + 行数),供确认卡展示,
+    // 避免只显示一个固定归属人下拉让人误以为会覆盖按行映射
+    const ownerAssignmentMap = new Map<string, { sourceOwnerName: string; targetOwnerId: string | null; targetOwnerName: string | null; rowCount: number }>()
+    for (const r of normalRecords) {
+      const sourceOwnerName = (r.ownerName || '').trim()
+      if (!sourceOwnerName) continue
+      const targetOwnerId = r.ownerId || null
+      const key = `${sourceOwnerName}\u0000${targetOwnerId || ''}`
+      const existing = ownerAssignmentMap.get(key)
+      if (existing) existing.rowCount += 1
+      else {
+        ownerAssignmentMap.set(key, {
+          sourceOwnerName,
+          targetOwnerId,
+          targetOwnerName: targetOwnerId ? (ownerNameMap.get(targetOwnerId) || targetOwnerId) : null,
+          rowCount: 1,
+        })
+      }
+    }
+    const ownerAssignments = [...ownerAssignmentMap.values()]
+
     const formatDate = (d: string) => {
       try {
         const dt = new Date(d)
@@ -324,6 +351,7 @@ export const confirmImportTool: ToolDef = {
           accountsToCreate: accountCreations.length,
         },
         ownerId: effectiveOwnerId,
+        ownerAssignments,
         // 服务端裁决:直接采用 remapImportRows 的结论(与 /import/preview 同一口径),不再自己判一遍
         canProceed: remapped.canProceed,
         blockReasons,

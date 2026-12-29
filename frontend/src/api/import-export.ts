@@ -120,6 +120,9 @@ export interface CsvAnalyzeResult {
   headers: string[]
   sampleRows: Record<string, string>[]
   totalRows: number
+  /** 服务端自动列映射建议(与 AI analyze 同口径,如不把 Transaction Type 当收支类型) */
+  columnMapping?: Record<string, string>
+  typeMapping?: Record<string, string>
 }
 
 // 导入确认结果

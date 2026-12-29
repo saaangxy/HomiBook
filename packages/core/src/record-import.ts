@@ -47,7 +47,7 @@ export const IMPORT_SOURCE_DEFS: ImportSourceDef[] = [
   { key: 'alipay', label: '支付宝', description: '支持支付宝交易明细导出CSV', accept: ['csv'] },
   { key: 'wechat', label: '微信', description: '支持微信支付账单导出Excel', accept: ['xlsx'] },
   { key: 'jd', label: '京东', description: '支持京东交易流水导出CSV', accept: ['csv'] },
-  { key: 'csv', label: '其他文件', description: '支持 CSV / Excel 文件,需手动配置列映射', accept: ['csv', 'xls', 'xlsx'] },
+  { key: 'csv', label: '其他文件', description: '支持 CSV / Excel / PDF 文件(PDF 需为文字层表格),需配置列映射', accept: ['csv', 'xls', 'xlsx', 'pdf'] },
 ];
 
 /**

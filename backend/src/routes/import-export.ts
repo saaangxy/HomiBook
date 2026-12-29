@@ -9,7 +9,7 @@ import { zSchema } from '../lib/schema-helpers.js'
 import { dateKey } from '../lib/date-time.js'
 import type { ParsedRow } from '../services/import/shared.js'
 import { toImportPreviewRow } from '../services/import/pipeline.js'
-import { buildValidAccountRefs, CATEGORY_DICT_GROUPS, validateImportRecords } from '../services/import/blocking.js'
+import { buildValidAccountRefs, CATEGORY_DICT_GROUPS, validateImportRecords, validateCategoryResolutions } from '../services/import/blocking.js'
 import { remapImportRows } from '../services/import/remap.js'
 import { loadImportFile, parseImportFile } from '../services/import/attachment-file.js'
 import { normalizeAccountMappings, normalizeCategoryMappings, normalizeCondition } from '../services/import/mapping-normalize.js'
@@ -198,7 +198,15 @@ export async function importExportRoutes(app: FastifyInstance) {
     try {
       const analysis = await analyzeGenericTable(buffer, data.filename, headerRow)
       const encoding = isExcel || isPdf ? 'utf-8' : detectEncoding(buffer)
-      return { encoding, headers: analysis.headers, sampleRows: analysis.sampleRows, totalRows: analysis.totalRows }
+      return {
+        encoding,
+        headers: analysis.headers,
+        sampleRows: analysis.sampleRows,
+        totalRows: analysis.totalRows,
+        // 与 AI analyze 共用同一份自动列映射建议(含伪类型列剔除/余额列剔除/日期时间分列等)
+        columnMapping: analysis.autoSuggestedMapping.columnMapping,
+        typeMapping: analysis.autoSuggestedMapping.typeMapping,
+      }
     } catch (e: any) {
       const msg = e?.message || '解析失败'
       return reply.status(400).send({ message: isExcel && !/^[\u4e00-\u9fa5]/.test(msg) ? `Excel解析失败: ${msg}` : msg })
@@ -290,6 +298,10 @@ export async function importExportRoutes(app: FastifyInstance) {
       ownerResolutions: remapFields.data.ownerResolutions,
     })
 
+    // 分类决议合法性校验(与 AI preview_import/confirm_import 同口径):空源分类 / 兜底类无条件 / 自映射
+    const categoryCheck = validateCategoryResolutions(remapFields.data.categoryResolutions ?? [])
+    const categoryBlockReasons = categoryCheck.ok ? [] : [categoryCheck.error!]
+
     // 分离正常记录和无法自动识别的记录
     const normalRecords = parseResult.rows.filter(r => r.type !== 'UNKNOWN')
 
@@ -321,8 +333,8 @@ export async function importExportRoutes(app: FastifyInstance) {
       unresolved: remapped.unresolved,
       counts: remapped.counts,
       // 服务端唯一裁决:客户端直接采用(不再自行判定口径)
-      canProceed: remapped.canProceed,
-      blockReasons: remapped.blockReasons,
+      canProceed: remapped.canProceed && categoryCheck.ok,
+      blockReasons: [...remapped.blockReasons, ...categoryBlockReasons],
       stats: {
         totalRows: parseResult.rows.length + parseResult.errors.length,
         parsedRows: normalRecords.length,
@@ -398,9 +410,10 @@ export async function importExportRoutes(app: FastifyInstance) {
       ownerResolutions: body.ownerResolutions,
     })
 
+    const categoryCheck = validateCategoryResolutions(body.categoryResolutions ?? [])
     return {
-      canProceed: remapped.canProceed,
-      blockReasons: remapped.blockReasons,
+      canProceed: remapped.canProceed && categoryCheck.ok,
+      blockReasons: categoryCheck.ok ? remapped.blockReasons : [...remapped.blockReasons, categoryCheck.error!],
       counts: remapped.counts,
       finalCount: remapped.finalRows.length,
       skippedUnrecognized: remapped.unresolved.unrecognized.length,

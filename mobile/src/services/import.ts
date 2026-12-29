@@ -124,6 +124,9 @@ export interface CsvAnalyzeResult {
   headers: string[];
   sampleRows: Record<string, string>[];
   totalRows: number;
+  /** 服务端自动列映射建议(与 AI analyze 同口径) */
+  columnMapping?: Record<string, string>;
+  typeMapping?: Record<string, string>;
 }
 
 export interface ImportConfirmPayload {

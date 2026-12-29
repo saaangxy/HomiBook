@@ -591,6 +591,16 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
             </View>
           );
         }
+        const confirmOwners = (data.owners || []) as { id: string; name: string }[];
+        const confirmOwnerNameMap = new Map(confirmOwners.map((o) => [o.id, o.name]));
+        const ownerAssignments = (data.ownerAssignments || []) as { sourceOwnerName: string; targetOwnerId: string | null; targetOwnerName: string | null; rowCount: number }[];
+        const effectiveConfirmOwnerId = confirmOwnerId || data.ownerId;
+        const defaultOwnerLabel = confirmOwnerNameMap.get(effectiveConfirmOwnerId) || '默认归属人';
+        const hasOwnerInfo = ownerAssignments.length > 0 || (data.records || []).some((r: any) => r.ownerName || r.ownerId);
+        const recordOwnerLabel = (r: any) => (r.ownerId ? (confirmOwnerNameMap.get(r.ownerId) || r.ownerId) : defaultOwnerLabel);
+        const recordColumns = ['日期', '类型', '金额', '账户', '目标账户', '交易方', '原始分类', '系统分类']
+          .concat(hasOwnerInfo ? ['归属人'] : [])
+          .concat(['备注']);
         return (
           <View style={{ marginTop: 2, gap: 8 }}>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
@@ -603,23 +613,44 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
                   </View>
                 ))}
             </View>
-            {/* 归属人选择(多成员账本) */}
+            {/* 预览阶段设置的归属人映射汇总(按行写入,不会被下方默认归属人覆盖) */}
+            {ownerAssignments.length > 0 && (
+              <View style={{ borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.muted, paddingHorizontal: 8, paddingVertical: 5, gap: 4 }}>
+                <Text style={{ fontSize: 10.5, fontWeight: '600', color: colors.mutedForeground }}>归属人映射（来自预览设置，按行写入记录）</Text>
+                {ownerAssignments.map((a, i) => (
+                  <View key={i} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '600', flexShrink: 1 }} numberOfLines={1}>{a.sourceOwnerName}</Text>
+                    <Text style={{ fontSize: 10.5, color: colors.mutedForeground }}>→</Text>
+                    <Text style={{ fontSize: 11, color: a.targetOwnerId ? colors.foreground : colors.mutedForeground, flex: 1 }} numberOfLines={1}>
+                      {a.targetOwnerName || '默认归属人'}
+                    </Text>
+                    <Text style={{ fontSize: 10, color: colors.mutedForeground }}>{a.rowCount} 条</Text>
+                  </View>
+                ))}
+              </View>
+            )}
+            {/* 归属人选择(多成员账本):有映射时仅作为「默认归属人」 */}
             {(data.owners?.length ?? 0) > 1 && (
-              <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-                <Text style={{ fontSize: 11, color: colors.mutedForeground }}>归属人:</Text>
-                {(data.owners as { id: string; name: string }[]).map((o) => {
-                  const active = (confirmOwnerId || data.ownerId) === o.id;
-                  return (
-                    <Pressable key={o.id} onPress={() => setConfirmOwnerId(o.id)} style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1, borderColor: active ? colors.primary : colors.border, backgroundColor: active ? alpha(colors.primary, 0.12) : colors.card }}>
-                      <Text style={{ fontSize: 10.5, color: active ? colors.primary : colors.foreground }}>{o.name}</Text>
-                    </Pressable>
-                  );
-                })}
+              <View style={{ gap: 3 }}>
+                <View style={{ flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                  <Text style={{ fontSize: 11, color: colors.mutedForeground }}>{ownerAssignments.length > 0 ? '默认归属人:' : '归属人:'}</Text>
+                  {confirmOwners.map((o) => {
+                    const active = effectiveConfirmOwnerId === o.id;
+                    return (
+                      <Pressable key={o.id} onPress={() => setConfirmOwnerId(o.id)} style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, borderWidth: 1, borderColor: active ? colors.primary : colors.border, backgroundColor: active ? alpha(colors.primary, 0.12) : colors.card }}>
+                        <Text style={{ fontSize: 10.5, color: active ? colors.primary : colors.foreground }}>{o.name}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+                {ownerAssignments.length > 0 && (
+                  <Text style={{ fontSize: 9.5, color: colors.mutedForeground }}>仅用于未指定归属人的记录与新建账户，不会覆盖上方映射</Text>
+                )}
               </View>
             )}
             {data.records?.length > 0 && (
               <MiniTable
-                columns={['日期', '类型', '金额', '账户', '目标账户', '交易方', '原始分类', '系统分类', '备注']}
+                columns={recordColumns}
                 rows={data.records.map((r: any) => [
                   r.date,
                   typeLabel(r.type),
@@ -631,8 +662,7 @@ export function ToolCard({ toolCall, bookId, stale }: { toolCall: ToolCallEntry;
                   // 原始分类 = 账单里的源分类;系统分类 = 实际写入的分类(与手动向导确认页同口径)
                   r.categoryLabel || r.categoryCode || '-',
                   r.mappedCategoryLabel || r.mappedCategoryCode || '-',
-                  r.remark || '-',
-                ])}
+                ].concat(hasOwnerInfo ? [recordOwnerLabel(r)] : []).concat([r.remark || '-']))}
                 maxHeight={220}
               />
             )}

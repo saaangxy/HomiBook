@@ -1488,7 +1488,7 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
       {/* 导入弹窗:自定义来源选择(对齐 web DropdownMenu),选择后打开系统文件选择器 */}
       <FormSheet visible={importSheetOpen} title="导入账单" onClose={() => setImportSheetOpen(false)}>
         <Text style={{ fontSize: 12, color: colors.mutedForeground, marginBottom: 12 }}>
-          选择账单来源，支持导出的 CSV / XLS / XLSX 文件
+          选择账单来源，其他文件支持 CSV / Excel / PDF（PDF 需为文字层表格）
         </Text>
         <View style={{ gap: 8 }}>
           {IMPORT_AI_SOURCES.map((src) => {
