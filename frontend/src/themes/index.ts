@@ -1,3 +1,11 @@
+export type ThemeMotionName = 'none' | 'float' | 'bob' | 'sway' | 'pulse' | 'spin' | 'sparkle'
+
+export interface ThemeMotion {
+  animation: ThemeMotionName
+  duration?: number
+  delay?: number
+}
+
 export interface ThemeDecoration {
   image: string
   position: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'top-center'
@@ -5,6 +13,10 @@ export interface ThemeDecoration {
   offsetY?: number
   size?: number
   opacity?: number
+  /** 装饰图循环动效 */
+  animation?: ThemeMotionName
+  duration?: number
+  delay?: number
 }
 
 export interface ThemeSlots {
@@ -33,6 +45,13 @@ export interface ThemeSlots {
   headerBanner?: string
   /** 固定装饰图 */
   decorations?: ThemeDecoration[]
+  /** 元素循环动效：hero 首页主视觉 / banner 顶部横幅 / empty 空状态插画 / cardArt 卡片插画 */
+  motions?: {
+    hero?: ThemeMotion
+    banner?: ThemeMotion
+    empty?: ThemeMotion
+    cardArt?: ThemeMotion
+  }
 }
 
 export interface Theme {

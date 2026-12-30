@@ -69,6 +69,81 @@ function TabItem({ meta, active, onPress }: { meta: TabMeta; active: boolean; on
   );
 }
 
+/** 分离式底栏的单个 Tab：激活时图标弹跳放大 + 上浮 */
+function SeparatedTabButton({
+  meta,
+  active,
+  tabBar,
+  colors,
+  palette,
+  barRadius,
+  onPress,
+}: {
+  meta: TabMeta;
+  active: boolean;
+  tabBar: NonNullable<NonNullable<ReturnType<typeof useTheme>['palette']['slots']>['tabBar']>;
+  colors: ReturnType<typeof useTheme>['colors'];
+  palette: ReturnType<typeof useTheme>['palette'];
+  barRadius: number;
+  onPress: () => void;
+}) {
+  const progress = useSharedValue(active ? 1 : 0);
+  useEffect(() => {
+    progress.value = withSpring(active ? 1 : 0, motion.spring.bouncy);
+  }, [active, progress]);
+  const iconStyle = useAnimatedStyle(() => ({
+    transform: [
+      { scale: interpolate(progress.value, [0, 1], [1, 1.14]) },
+      { translateY: interpolate(progress.value, [0, 1], [0, -2]) },
+    ],
+  }));
+  const perTab = tabBar.tabColors?.[meta.iconKey];
+  const bg = active
+    ? (perTab?.activeBackground ?? tabBar.activeBackground ?? tabBar.buttonBackground ?? colors.card)
+    : (perTab?.background ?? tabBar.buttonBackground ?? colors.card);
+  const fg = active
+    ? (perTab?.activeForeground ?? tabBar.activeForeground ?? tabBar.foreground ?? colors.foreground)
+    : (perTab?.foreground ?? tabBar.foreground ?? colors.foreground);
+  const bd = active
+    ? (perTab?.activeBorder ?? tabBar.activeBorder ?? tabBar.border ?? colors.border)
+    : (perTab?.border ?? tabBar.border ?? colors.border);
+  const Icon = meta.icon;
+  const slotIcon = palette.slots?.iconSet?.[meta.iconKey];
+  return (
+    <Pressable
+      onPress={onPress}
+      style={{
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        gap: 3,
+        paddingVertical: 7,
+        paddingHorizontal: 4,
+        borderRadius: barRadius,
+        borderWidth: 2,
+        borderColor: bd,
+        backgroundColor: bg,
+        shadowColor: palette.colors.foreground,
+        shadowOpacity: 0.28,
+        shadowRadius: 0,
+        shadowOffset: { width: 2, height: 2 },
+        elevation: 3,
+      }}
+    >
+      <Animated.View style={iconStyle}>
+        {slotIcon ? (
+          <ExpoImage source={slotIcon} style={{ width: 22, height: 22, opacity: active ? 1 : 0.88 }} contentFit="contain" />
+        ) : (
+          <Icon size={20} color={fg} strokeWidth={active ? 2.2 : 1.8} />
+        )}
+      </Animated.View>
+      <Text style={{ fontSize: 10, color: fg, fontWeight: active ? '700' : '500' }} numberOfLines={1}>
+        {meta.label}
+      </Text>
+    </Pressable>
+  );
+}
+
 // 自定义底部导航:4 Tab + 中央悬浮渐变 FAB(记一笔);圆角/阴影随主题
 export function MobileTabBar({ state, navigation }: { state: { index: number; routes: { name: string }[] }; navigation: { navigate: (n: string) => void } }) {
   const { colors, palette, sidebar } = useTheme();
@@ -135,56 +210,21 @@ export function MobileTabBar({ state, navigation }: { state: { index: number; ro
   const tabBar = palette.slots?.tabBar;
   if (tabBar?.variant === 'separated') {
     const barRadius = tabBar.radius ?? 12;
-    const renderSeparatedTab = (meta: TabMeta) => {
-      const active = !!actives[meta.name];
-      const perTab = tabBar.tabColors?.[meta.iconKey];
-      const bg = active
-        ? (perTab?.activeBackground ?? tabBar.activeBackground ?? tabBar.buttonBackground ?? colors.card)
-        : (perTab?.background ?? tabBar.buttonBackground ?? colors.card);
-      const fg = active
-        ? (perTab?.activeForeground ?? tabBar.activeForeground ?? tabBar.foreground ?? colors.foreground)
-        : (perTab?.foreground ?? tabBar.foreground ?? colors.foreground);
-      const bd = active
-        ? (perTab?.activeBorder ?? tabBar.activeBorder ?? tabBar.border ?? colors.border)
-        : (perTab?.border ?? tabBar.border ?? colors.border);
-      const Icon = meta.icon;
-      const slotIcon = palette.slots?.iconSet?.[meta.iconKey];
-      return (
-        <Pressable
-          key={meta.name}
-          onPress={() => {
-            haptics.tap();
-            navigation.navigate(meta.name);
-          }}
-          style={{
-            flex: 1,
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 3,
-            paddingVertical: 7,
-            paddingHorizontal: 4,
-            borderRadius: barRadius,
-            borderWidth: 2,
-            borderColor: bd,
-            backgroundColor: bg,
-            shadowColor: palette.colors.foreground,
-            shadowOpacity: 0.28,
-            shadowRadius: 0,
-            shadowOffset: { width: 2, height: 2 },
-            elevation: 3,
-          }}
-        >
-          {slotIcon ? (
-            <ExpoImage source={slotIcon} style={{ width: 22, height: 22, opacity: active ? 1 : 0.88 }} contentFit="contain" />
-          ) : (
-            <Icon size={20} color={fg} strokeWidth={active ? 2.2 : 1.8} />
-          )}
-          <Text style={{ fontSize: 10, color: fg, fontWeight: active ? '700' : '500' }} numberOfLines={1}>
-            {meta.label}
-          </Text>
-        </Pressable>
-      );
-    };
+    const renderSeparatedTab = (meta: TabMeta) => (
+      <SeparatedTabButton
+        key={meta.name}
+        meta={meta}
+        active={!!actives[meta.name]}
+        tabBar={tabBar}
+        colors={colors}
+        palette={palette}
+        barRadius={barRadius}
+        onPress={() => {
+          haptics.tap();
+          navigation.navigate(meta.name);
+        }}
+      />
+    );
     const fabIcon = palette.slots?.iconSet?.fab;
     return (
       <View

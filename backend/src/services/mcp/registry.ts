@@ -225,7 +225,7 @@ const THEME_WRITE_TOOLS: McpToolMeta[] = [
             },
             slots: {
               type: 'object',
-              description: '主题插槽：{ homeHero?, homeBannerText?, emptyState?, headerBanner?, categoryIcons?, iconSet?（功能图标名→图标路径）, statCardColors?（收入/支出/结余/账户卡片底色）, cardIllustrations?（卡片 key→插画路径）, decorations?（固定装饰图数组） }',
+              description: '主题插槽：{ homeHero?, homeBannerText?, emptyState?, headerBanner?, categoryIcons?, iconSet?（功能图标名→图标路径）, statCardColors?（收入/支出/结余/账户卡片底色）, cardIllustrations?（卡片 key→插画路径）, decorations?（固定装饰图数组，支持 animation/duration/delay 循环动效）, motions?（hero/banner/empty/cardArt 元素动效）, tabBar?（移动端底栏样式） }',
             },
           },
         },
@@ -246,7 +246,7 @@ const THEME_WRITE_TOOLS: McpToolMeta[] = [
             sidebar: { type: 'object', description: '侧栏色组：{ background, foreground, primary, primaryForeground, accent, accentForeground, border }' },
             slots: {
               type: 'object',
-              description: '主题插槽：{ homeHero?, homeBannerText?, emptyState?, headerBanner?, categoryIcons?, iconSet?, statCardColors?, cardIllustrations?, decorations? }（图片均为 assets/ 下相对路径）',
+              description: '主题插槽：{ homeHero?, homeBannerText?, emptyState?, headerBanner?, categoryIcons?, iconSet?, statCardColors?, cardIllustrations?, decorations?（含 animation/duration/delay 循环动效）, motions?（hero/banner/empty/cardArt 元素动效）, tabBar? }（图片均为 assets/ 下相对路径）',
             },
             assets: {
               type: 'array',

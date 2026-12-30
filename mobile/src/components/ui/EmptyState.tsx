@@ -6,6 +6,7 @@ import { useTheme } from '@/theme';
 import { Text } from '@/components/ui/Text';
 import { Button } from '@/components/ui/Button';
 import { useAppearStyle } from '@/components/ui/useAppearAnimation';
+import { MotionView } from '@/components/ui/MotionView';
 
 interface EmptyStateProps {
   /** 大图标(emoji 或自定义节点;后续可替换为主题 SVG 插画) */
@@ -28,7 +29,13 @@ export function EmptyState({ icon, title, description, actionLabel, onAction }: 
     <View style={{ alignItems: 'center', paddingVertical: 48, paddingHorizontal: 32 }}>
       <Animated.View style={iconAnim}>
         {themeEmpty ? (
-          <ExpoImage source={themeEmpty} style={{ width: 96, height: 96 }} contentFit="contain" />
+          <MotionView
+            animation={palette.slots?.motions?.empty?.animation}
+            duration={palette.slots?.motions?.empty?.duration}
+            delay={palette.slots?.motions?.empty?.delay}
+          >
+            <ExpoImage source={themeEmpty} style={{ width: 96, height: 96 }} contentFit="contain" />
+          </MotionView>
         ) : typeof icon === 'string' ? (
           <Text style={{ fontSize: 56, textAlign: 'center' }}>{icon}</Text>
         ) : (

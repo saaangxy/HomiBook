@@ -17,18 +17,40 @@ import { cn } from '@/lib/utils'
 import { useBookStore } from '../stores/book'
 import { useThemeContext } from '@/components/ThemeProvider'
 import { ThemeIcon } from '@/components/ThemeIcon'
+import type { ThemeMotionName } from '@/themes'
+
+const MOTION_DURATION: Record<Exclude<ThemeMotionName, 'none'>, number> = {
+  float: 2400,
+  bob: 2200,
+  sway: 2600,
+  pulse: 1600,
+  spin: 6000,
+  sparkle: 1800,
+}
+
+/** 主题元素循环动效 → 内联 animation 样式（Web 侧用 index.css 中的 hb-motion-* keyframes 实现） */
+function motionStyle(animation?: ThemeMotionName, duration?: number, delay?: number): React.CSSProperties {
+  if (!animation || animation === 'none') return {}
+  const ms = duration ?? MOTION_DURATION[animation]
+  const easing = animation === 'spin' ? 'linear' : 'ease-in-out'
+  return {
+    animation: `hb-motion-${animation} ${ms}ms ${easing} ${delay ?? 0}ms infinite`,
+    transformOrigin: 'center',
+  }
+}
 
 /** 主题卡片插画（slots.cardIllustrations[cardKey]）：渲染在卡片右下角 */
 function ThemeCardArt({ cardKey }: { cardKey: string }) {
   const { theme } = useThemeContext()
   const src = theme.slots?.cardIllustrations?.[cardKey]
   if (!src) return null
+  const motion = theme.slots?.motions?.cardArt
   return (
     <img
       src={src}
       alt=""
       className="pointer-events-none absolute bottom-3 right-4 z-10 h-16 w-16 object-contain"
-      style={{ imageRendering: 'pixelated' }}
+      style={{ imageRendering: 'pixelated', ...motionStyle(motion?.animation, motion?.duration, motion?.delay) }}
     />
   )
 }
@@ -287,21 +309,26 @@ export function HomePage() {
   return (
     // 单卡级排序:所有卡片是同一个 grid 的子项,靠 style.order 控制位置
     <div className="grid auto-rows-min grid-cols-1 items-start gap-6 md:grid-cols-2">
-      {/* 主题固定装饰图（slots.decorations） */}
+      {/* 主题固定装饰图（slots.decorations）：外层负责定位与偏移，内层图片做循环动效 */}
       {theme.slots?.decorations?.map((d, i) => (
-        <img
+        <div
           key={`theme-deco-${i}`}
-          src={d.image}
-          alt=""
-          className={`pointer-events-none fixed z-30 object-contain ${decoPosClass(d.position)}`}
+          className={`pointer-events-none fixed z-30 ${decoPosClass(d.position)}`}
           style={{
             width: d.size ?? 48,
             height: d.size ?? 48,
             opacity: d.opacity ?? 1,
-            imageRendering: 'pixelated',
             transform: `translate(${d.offsetX ?? 0}px, ${d.offsetY ?? 0}px)`,
           }}
-        />
+        >
+          <img
+            src={d.image}
+            alt=""
+            className="h-full w-full object-contain"
+            data-hb-motion={d.animation && d.animation !== 'none' ? d.animation : undefined}
+            style={{ imageRendering: 'pixelated', ...motionStyle(d.animation, d.duration, d.delay) }}
+          />
+        </div>
       ))}
       {/* 主题顶部横幅（slots.headerBanner） */}
       {theme.slots?.headerBanner && (
@@ -310,7 +337,10 @@ export function HomePage() {
             src={theme.slots.headerBanner}
             alt=""
             className="h-32 w-full rounded-2xl object-cover"
-            style={{ imageRendering: 'pixelated' }}
+            style={{
+              imageRendering: 'pixelated',
+              ...motionStyle(theme.slots.motions?.banner?.animation, theme.slots.motions?.banner?.duration, theme.slots.motions?.banner?.delay),
+            }}
           />
         </div>
       )}
@@ -318,7 +348,12 @@ export function HomePage() {
       {(theme.slots?.homeHero || theme.slots?.homeBannerText) && (
         <div className="flex items-center gap-4 rounded-2xl border border-border bg-card px-5 py-4 md:col-span-2">
           {theme.slots?.homeHero && (
-            <img src={theme.slots.homeHero} alt="" className="h-24 w-24 shrink-0 object-contain" />
+            <img
+              src={theme.slots.homeHero}
+              alt=""
+              className="h-24 w-24 shrink-0 object-contain"
+              style={motionStyle(theme.slots.motions?.hero?.animation, theme.slots.motions?.hero?.duration, theme.slots.motions?.hero?.delay)}
+            />
           )}
           {theme.slots?.homeBannerText && (
             <p className="whitespace-pre-line text-sm font-semibold leading-relaxed">{theme.slots.homeBannerText}</p>
@@ -774,7 +809,12 @@ export function HomePage() {
             {categoryStats.length === 0 ? (
               theme.slots?.emptyState ? (
                 <div className="flex flex-col items-center py-4">
-                  <img src={theme.slots.emptyState} alt="" className="h-20 w-20 object-contain" />
+                  <img
+                    src={theme.slots.emptyState}
+                    alt=""
+                    className="h-20 w-20 object-contain"
+                    style={motionStyle(theme.slots.motions?.empty?.animation, theme.slots.motions?.empty?.duration, theme.slots.motions?.empty?.delay)}
+                  />
                   <p className="pt-1 text-center text-xs text-muted-foreground">本月还没有支出</p>
                 </div>
               ) : (
@@ -842,7 +882,12 @@ export function HomePage() {
           {recentRecords.length === 0 ? (
             theme.slots?.emptyState ? (
               <div className="flex flex-col items-center py-4">
-                <img src={theme.slots.emptyState} alt="" className="h-20 w-20 object-contain" />
+                <img
+                  src={theme.slots.emptyState}
+                  alt=""
+                  className="h-20 w-20 object-contain"
+                  style={motionStyle(theme.slots.motions?.empty?.animation, theme.slots.motions?.empty?.duration, theme.slots.motions?.empty?.delay)}
+                />
                 <p className="pt-1 text-center text-xs text-muted-foreground">还没有流水</p>
               </div>
             ) : (

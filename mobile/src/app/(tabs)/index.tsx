@@ -12,6 +12,7 @@ import { Card } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
 import { Text } from '@/components/ui/Text';
 import { FadeInView } from '@/components/FadeInView';
+import { MotionView } from '@/components/ui/MotionView';
 import { LoadingState } from '@/components/ui/LoadingState';
 import { Collapse } from '@/components/ui/Collapse';
 import { fetchBudgets, fetchGroupSummary, type GroupSummaryItem } from '@/services/records';
@@ -252,24 +253,39 @@ export default function HomeScreen() {
   return (
     <Screen scroll tabInset refreshing={refreshing} onRefresh={onRefresh}>
       <View className="px-5 pt-4" style={{ position: 'relative' }}>
-        {/* 主题固定装饰图（slots.decorations） */}
+        {/* 主题固定装饰图（slots.decorations）：支持循环动效（animation/duration/delay） */}
         {palette.slots?.decorations?.map((d, i) => (
-          <ExpoImage key={`deco-${i}`} source={d.image} style={decoStyle(d)} contentFit="contain" pointerEvents="none" />
+          <MotionView key={`deco-${i}`} animation={d.animation} duration={d.duration} delay={d.delay} style={decoStyle(d)}>
+            <ExpoImage source={d.image} style={{ width: '100%', height: '100%' }} contentFit="contain" pointerEvents="none" />
+          </MotionView>
         ))}
         {/* 主题顶部横幅（slots.headerBanner） */}
         {palette.slots?.headerBanner ? (
-          <ExpoImage
-            source={palette.slots.headerBanner}
-            style={{ width: '100%', height: 116, marginBottom: 12, borderRadius: palette.radius.card }}
-            contentFit="cover"
-          />
+          <MotionView
+            animation={palette.slots.motions?.banner?.animation}
+            duration={palette.slots.motions?.banner?.duration}
+            delay={palette.slots.motions?.banner?.delay}
+            style={{ marginBottom: 12 }}
+          >
+            <ExpoImage
+              source={palette.slots.headerBanner}
+              style={{ width: '100%', height: 116, borderRadius: palette.radius.card }}
+              contentFit="cover"
+            />
+          </MotionView>
         ) : null}
         {/* 主题插槽：首页主视觉插画 + 气泡文案（自定义主题通过 slots 提供） */}
         {(palette.slots?.homeHero || palette.slots?.homeBannerText) ? (
           <FadeInView>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 }}>
               {palette.slots?.homeHero ? (
-                <ExpoImage source={palette.slots.homeHero} style={{ width: 92, height: 92 }} contentFit="contain" />
+                <MotionView
+                  animation={palette.slots.motions?.hero?.animation}
+                  duration={palette.slots.motions?.hero?.duration}
+                  delay={palette.slots.motions?.hero?.delay}
+                >
+                  <ExpoImage source={palette.slots.homeHero} style={{ width: 92, height: 92 }} contentFit="contain" />
+                </MotionView>
               ) : null}
               {palette.slots?.homeBannerText ? (
                 <View style={{ flex: 1, paddingHorizontal: 14, paddingVertical: 10, borderRadius: palette.radius.card, borderWidth: 2, borderColor: colors.border, backgroundColor: colors.card }}>
@@ -393,12 +409,19 @@ export default function HomeScreen() {
             <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: heroScrim }]} />
             {/* 主题卡片插画（slots.cardIllustrations.hero）：如现金流宝箱 */}
             {palette.slots?.cardIllustrations?.hero ? (
-              <ExpoImage
-                source={palette.slots.cardIllustrations.hero}
+              <MotionView
+                animation={palette.slots.motions?.cardArt?.animation}
+                duration={palette.slots.motions?.cardArt?.duration}
+                delay={palette.slots.motions?.cardArt?.delay}
                 style={{ position: 'absolute', right: 8, bottom: 6, width: 68, height: 68, opacity: 0.96 }}
-                contentFit="contain"
-                pointerEvents="none"
-              />
+              >
+                <ExpoImage
+                  source={palette.slots.cardIllustrations.hero}
+                  style={{ width: '100%', height: '100%' }}
+                  contentFit="contain"
+                  pointerEvents="none"
+                />
+              </MotionView>
             ) : null}
           </Card>
         </FadeInView>

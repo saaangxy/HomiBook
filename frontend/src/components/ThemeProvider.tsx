@@ -169,6 +169,7 @@ function customItemToTheme(item: CustomThemeItem): Theme | null {
         ...(rawSlots.decorations
           ? { decorations: rawSlots.decorations.map((d) => ({ ...d, image: assetUrl(d.image)! })) }
           : {}),
+        ...(rawSlots.motions ? { motions: rawSlots.motions } : {}),
       }
     : undefined
   return {

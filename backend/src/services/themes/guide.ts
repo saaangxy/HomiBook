@@ -125,7 +125,8 @@ button[class~="bg-primary"] {
 - \`statCardColors\`：语义卡片配色 \`{ income?, expense?, net?, accounts?, foreground?, mutedForeground? }\`，值为颜色字符串，用于给收入/支出/结余/账户卡片设置不同底色（移动端用于首页收支面板）。
 - \`cardIllustrations\`：卡片插画映射，键为卡片 key（\`hero\`、\`accounts\`、\`budget\`、\`trend\`、\`category\`、\`recent\` 等），值为插画路径，渲染在对应卡片右下角。
 - \`headerBanner\`：首页顶部横幅图片路径（通栏显示）。
-- \`decorations\`：固定装饰图数组（最多 8 项）：\`[{ "image": "coin.png", "position": "top-right"|"top-left"|"bottom-right"|"bottom-left"|"top-center", "offsetX"?: -400~2000, "offsetY"?: -400~2000, "size"?: 8~400, "opacity"?: 0~1 }]\`，用于任意位置的小装饰（金币、星星等）。
+- \`decorations\`：固定装饰图数组（最多 8 项）：\`[{ "image": "coin.png", "position": "top-right"|"top-left"|"bottom-right"|"bottom-left"|"top-center", "offsetX"?: -400~2000, "offsetY"?: -400~2000, "size"?: 8~400, "opacity"?: 0~1, "animation"?: "none"|"float"|"bob"|"sway"|"pulse"|"spin"|"sparkle", "duration"?: 200~20000, "delay"?: 0~10000 }]\`，用于任意位置的小装饰（金币、星星等）；\`animation\` 为循环动效（float 上下漂浮 / bob 上下微晃 / sway 左右摇摆 / pulse 呼吸缩放 / spin 旋转 / sparkle 闪烁），\`duration\` 为单次周期毫秒，\`delay\` 为起始延迟毫秒。
+- \`motions\`：元素循环动效：\`{ "hero"?: { "animation": "...", "duration"?: 200~20000, "delay"?: 0~10000 }, "banner"?: {...}, "empty"?: {...}, "cardArt"?: {...} }\`，分别作用于首页主视觉插画、顶部横幅、空状态插画与卡片插画；\`animation\` 取值与 decorations 相同。系统会自动遵循「减少动态效果」偏好。
 
 ### assets/（可选，Web 与移动端共用）
 

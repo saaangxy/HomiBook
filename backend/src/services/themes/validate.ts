@@ -34,6 +34,14 @@ export interface ThemeTabBarDef {
   tabColors?: Record<string, ThemeTabColorDef>
 }
 
+export type ThemeMotionName = 'none' | 'float' | 'bob' | 'sway' | 'pulse' | 'spin' | 'sparkle'
+
+export interface ThemeMotionDef {
+  animation: ThemeMotionName
+  duration?: number
+  delay?: number
+}
+
 export interface ThemeDecorationDef {
   image: string
   position: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'top-center'
@@ -41,6 +49,10 @@ export interface ThemeDecorationDef {
   offsetY?: number
   size?: number
   opacity?: number
+  /** 装饰图循环动效：float 上下漂浮 / bob 上下微晃 / sway 左右摇摆 / pulse 呼吸缩放 / spin 旋转 / sparkle 闪烁 */
+  animation?: ThemeMotionName
+  duration?: number
+  delay?: number
 }
 
 /** 主题插槽：首页主视觉、气泡文案、空状态插画、分类图标/功能图标映射、语义卡片配色、卡片插画、顶部横幅与装饰（图片值为 assets/ 下相对路径） */
@@ -68,6 +80,13 @@ export interface ThemeSlotsDef {
   decorations?: ThemeDecorationDef[]
   /** 底部导航栏样式（移动端）：separated 为分离式按钮 */
   tabBar?: ThemeTabBarDef
+  /** 元素循环动效：hero 首页主视觉 / banner 顶部横幅 / empty 空状态插画 / cardArt 卡片插画 */
+  motions?: {
+    hero?: ThemeMotionDef
+    banner?: ThemeMotionDef
+    empty?: ThemeMotionDef
+    cardArt?: ThemeMotionDef
+  }
 }
 
 /** Web 端主题定义（theme.json 规范化后，vars 已按 mode 继承补全） */
@@ -173,6 +192,24 @@ function readFontFamily(value: unknown, label: string): string {
   return font
 }
 
+const MOTION_NAMES = ['none', 'float', 'bob', 'sway', 'pulse', 'spin', 'sparkle'] as const
+
+/** 校验循环动效定义（animation 必填，duration 200-20000ms，delay 0-10000ms） */
+function parseMotion(raw: Record<string, unknown>, label: string, optionalAnimation = false): ThemeMotionDef | undefined {
+  const animation = raw.animation
+  if (animation === undefined) {
+    if (optionalAnimation) return undefined
+    fail(`${label} 的 animation 必填`)
+  }
+  if (!MOTION_NAMES.includes(animation as ThemeMotionName)) {
+    fail(`${label} 的 animation 必须是 ${MOTION_NAMES.join('/')} 之一`)
+  }
+  const out: ThemeMotionDef = { animation: animation as ThemeMotionName }
+  if (raw.duration !== undefined) out.duration = readNumber(raw.duration, `${label} 的 duration`, 200, 20000)
+  if (raw.delay !== undefined) out.delay = readNumber(raw.delay, `${label} 的 delay`, 0, 10000)
+  return out
+}
+
 /** 校验主题插槽（theme.json / mobile.json 共用） */
 export function parseThemeSlots(raw: unknown, label: string): ThemeSlotsDef | undefined {
   if (raw === undefined || raw === null) return undefined
@@ -248,9 +285,27 @@ export function parseThemeSlots(raw: unknown, label: string): ThemeSlotsDef | un
       if (deco.offsetY !== undefined) entry.offsetY = readNumber(deco.offsetY, `${label} 的 decorations.offsetY`, -400, 2000)
       if (deco.size !== undefined) entry.size = readNumber(deco.size, `${label} 的 decorations.size`, 8, 400)
       if (deco.opacity !== undefined) entry.opacity = readNumber(deco.opacity, `${label} 的 decorations.opacity`, 0, 1)
+      const motion = parseMotion(deco, `${label} 的 decorations 元素`, true)
+      if (motion?.animation) entry.animation = motion.animation
+      if (motion?.duration !== undefined) entry.duration = motion.duration
+      if (motion?.delay !== undefined) entry.delay = motion.delay
       list.push(entry)
     }
     if (list.length > 0) slots.decorations = list
+  }
+  if (obj.motions !== undefined) {
+    const rawMotions = expectObject(obj.motions, `${label} 的 motions`)
+    const keys = ['hero', 'banner', 'empty', 'cardArt'] as const
+    const motions: NonNullable<ThemeSlotsDef['motions']> = {}
+    for (const key of Object.keys(rawMotions)) {
+      if (!(keys as readonly string[]).includes(key)) fail(`${label} 的 motions 包含未知字段：${key}`)
+    }
+    for (const key of keys) {
+      if (rawMotions[key] === undefined) continue
+      const motion = parseMotion(expectObject(rawMotions[key], `${label} 的 motions.${key}`), `${label} 的 motions.${key}`)
+      if (motion) motions[key] = motion
+    }
+    if (Object.keys(motions).length > 0) slots.motions = motions
   }
   if (obj.tabBar !== undefined) {
     const bar = expectObject(obj.tabBar, `${label} 的 tabBar`)

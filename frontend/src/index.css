@@ -5385,3 +5385,34 @@ html:root :is(input, textarea)[data-embedded-input] {
     animation: none !important;
   }
 }
+
+/* ==================== 主题元素循环动效（slots.decorations / motions） ==================== */
+@keyframes hb-motion-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+@keyframes hb-motion-bob {
+  0%, 100% { transform: translateY(0) rotate(-2deg); }
+  50% { transform: translateY(-4px) rotate(2deg); }
+}
+@keyframes hb-motion-sway {
+  0%, 100% { transform: rotate(-5deg); }
+  50% { transform: rotate(5deg); }
+}
+@keyframes hb-motion-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+@keyframes hb-motion-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+@keyframes hb-motion-sparkle {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.92); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-hb-motion] {
+    animation: none !important;
+  }
+}

@@ -32,7 +32,16 @@ export interface CustomWebThemeDef {
       offsetY?: number
       size?: number
       opacity?: number
+      animation?: 'none' | 'float' | 'bob' | 'sway' | 'pulse' | 'spin' | 'sparkle'
+      duration?: number
+      delay?: number
     }>
+    motions?: {
+      hero?: { animation: 'none' | 'float' | 'bob' | 'sway' | 'pulse' | 'spin' | 'sparkle'; duration?: number; delay?: number }
+      banner?: { animation: 'none' | 'float' | 'bob' | 'sway' | 'pulse' | 'spin' | 'sparkle'; duration?: number; delay?: number }
+      empty?: { animation: 'none' | 'float' | 'bob' | 'sway' | 'pulse' | 'spin' | 'sparkle'; duration?: number; delay?: number }
+      cardArt?: { animation: 'none' | 'float' | 'bob' | 'sway' | 'pulse' | 'spin' | 'sparkle'; duration?: number; delay?: number }
+    }
   }
 }
 

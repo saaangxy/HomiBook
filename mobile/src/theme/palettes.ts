@@ -115,6 +115,14 @@ export interface ThemeDecor {
 
 export type ThemeDecorationPosition = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'top-center';
 
+export type ThemeMotionName = 'none' | 'float' | 'bob' | 'sway' | 'pulse' | 'spin' | 'sparkle';
+
+export interface ThemeMotion {
+  animation: ThemeMotionName;
+  duration?: number;
+  delay?: number;
+}
+
 export interface ThemeDecoration {
   image: number | { uri: string };
   position: ThemeDecorationPosition;
@@ -122,6 +130,9 @@ export interface ThemeDecoration {
   offsetY?: number;
   size?: number;
   opacity?: number;
+  animation?: ThemeMotionName;
+  duration?: number;
+  delay?: number;
 }
 
 export interface ThemeStatCardColors {
@@ -170,6 +181,12 @@ export interface ThemeSlots {
   headerBanner?: number | { uri: string };
   decorations?: ThemeDecoration[];
   tabBar?: ThemeTabBar;
+  motions?: {
+    hero?: ThemeMotion;
+    banner?: ThemeMotion;
+    empty?: ThemeMotion;
+    cardArt?: ThemeMotion;
+  };
 }
 
 export interface Palette {
@@ -908,8 +925,14 @@ export interface CustomMobileThemeDef {
     statCardColors?: ThemeStatCardColors;
     cardIllustrations?: Record<string, string>;
     headerBanner?: string;
-    decorations?: Array<{ image: string; position: ThemeDecorationPosition; offsetX?: number; offsetY?: number; size?: number; opacity?: number }>;
+    decorations?: Array<{ image: string; position: ThemeDecorationPosition; offsetX?: number; offsetY?: number; size?: number; opacity?: number; animation?: ThemeMotionName; duration?: number; delay?: number }>;
     tabBar?: ThemeTabBar;
+    motions?: {
+      hero?: ThemeMotion;
+      banner?: ThemeMotion;
+      empty?: ThemeMotion;
+      cardArt?: ThemeMotion;
+    };
   };
 }
 
@@ -950,6 +973,7 @@ function buildCustomPalette(id: string, def: CustomMobileThemeDef): Palette {
           ? { decorations: rawSlots.decorations.map((d) => ({ ...d, image: { uri: d.image } })) }
           : {}),
         ...(rawSlots.tabBar ? { tabBar: rawSlots.tabBar } : {}),
+        ...(rawSlots.motions ? { motions: rawSlots.motions } : {}),
       }
     : undefined;
   return {
