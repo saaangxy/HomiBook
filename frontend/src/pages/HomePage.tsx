@@ -229,11 +229,12 @@ export function HomePage() {
    * 排序属性。
    * viewTransitionName 让浏览器在 startViewTransition 期间自动做位移动画(原生 FLIP),
    * 比手动 getBoundingClientRect + transform 更稳,也不违反 react-compiler 的规则。
+   * 仅排序模式下声明：否则主题切换的 View Transition 会把卡片提升为独立顶层组，盖在弹窗之上。
    */
   const blockProps = (key: string) => ({
     style: {
       order: cardOrder.indexOf(key),
-      viewTransitionName: `home-card-${key}`,
+      ...(sortMode ? { viewTransitionName: `home-card-${key}` } : {}),
     },
     onDragEnter: () => onCardEnter(key),
     onDragOver: (e: React.DragEvent) => e.preventDefault(),

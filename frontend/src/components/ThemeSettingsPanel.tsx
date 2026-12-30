@@ -139,7 +139,7 @@ export function ThemeSettingsPanel() {
               </span>
             </h3>
             <p className="mt-0.5 text-xs text-muted-foreground">
-              从 Grabient 精选配色中为当前主题切换强调色，每个主题单独记忆（保存在本机浏览器）
+              从 Grabient 精选配色中为当前主题应用整套配色（主色、辅色、强调色与图表色），每个主题单独记忆（保存在本机浏览器）
             </p>
           </div>
           {activePaletteId && (
@@ -200,7 +200,7 @@ export function ThemeSettingsPanel() {
                 )}
               >
                 <span className="flex h-7 w-full overflow-hidden rounded-lg">
-                  {palette.colors.map((color, index) => (
+                  {[palette.primary, palette.secondary, palette.accent, ...palette.chart.slice(0, 3)].map((color, index) => (
                     <span key={`${color}-${index}`} className="flex-1" style={{ backgroundColor: color }} />
                   ))}
                 </span>

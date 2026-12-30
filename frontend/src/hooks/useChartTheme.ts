@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import { useThemeContext } from '@/components/ThemeProvider'
+import { buildPaletteVars, getThemePalette } from '@/themes/palettes'
 
 export interface ChartTheme {
   primary: string; foreground: string; mutedForeground: string; border: string
@@ -95,17 +96,20 @@ function toHsla(spaceSep: string, alpha: number): string {
 }
 
 export function useChartTheme(): ChartTheme {
-  const { theme } = useThemeContext()
+  const { theme, activePaletteId } = useThemeContext()
 
   return useMemo(() => {
-    const p = theme.vars['--primary']
-    const fg = theme.vars['--foreground']
-    const mf = theme.vars['--muted-foreground']
-    const b = theme.vars['--border']
-    const c = theme.vars['--card']
-    const cf = theme.vars['--card-foreground']
-    const bg = theme.vars['--background']
-    const colors = THEME_COLORS[theme.id] || DEFAULT_COLORS
+    // 主题色方案会覆盖主色/辅色/强调色，图表取合并后的实际变量；系列配色优先用方案自带的图表色
+    const palette = getThemePalette(activePaletteId)
+    const vars = { ...theme.vars, ...(palette ? buildPaletteVars(palette) : {}) }
+    const p = vars['--primary']
+    const fg = vars['--foreground']
+    const mf = vars['--muted-foreground']
+    const b = vars['--border']
+    const c = vars['--card']
+    const cf = vars['--card-foreground']
+    const bg = vars['--background']
+    const colors = palette?.chart?.length ? palette.chart : (THEME_COLORS[theme.id] || DEFAULT_COLORS)
 
     return {
       primary: toHsl(p),
@@ -129,5 +133,5 @@ export function useChartTheme(): ChartTheme {
 
       primaryRgba: (alpha: number) => toHsla(p, alpha),
     }
-  }, [theme])
+  }, [theme, activePaletteId])
 }
