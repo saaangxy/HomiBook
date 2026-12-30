@@ -438,28 +438,80 @@ function resampleLinear(input: Float32Array, fromRate: number, toRate: number): 
  * Expo Go 等没有 Sherpa 原生模块的环境：云供应商 / 服务器 ASR 只需要麦克风录音，
  * 改用 Expo 内置 expo-audio 的实时 PCM 流（ExpoAudio.AudioStream，16kHz 单声道 float32）。
  */
-async function startExpoPcmRecording(): Promise<VoiceRecording> {
-  let AudioModule: any = null;
-  try {
-    const core = await import('expo-modules-core');
-    AudioModule = core.requireNativeModule('ExpoAudio');
-  } catch {
-    AudioModule = null;
+let cachedExpoAudioModule: any;
+let cachedExpoAudioLib: any;
+let expoAudioPermissionGranted = false;
+let expoAudioModeConfigured = false;
+let warmedExpoAudioStream = false;
+
+/** 加载 ExpoAudio 模块/音频会话（幂等）；应用启动时可调用 preloadVoiceRuntime 预热 */
+async function ensureExpoAudioModules(): Promise<any | null> {
+  if (cachedExpoAudioModule === undefined) {
+    try {
+      const core = await import('expo-modules-core');
+      cachedExpoAudioModule = core.requireNativeModule('ExpoAudio') ?? null;
+    } catch {
+      cachedExpoAudioModule = null;
+    }
   }
+  const AudioModule: any = cachedExpoAudioModule;
+  if (!AudioModule?.AudioStream) return null;
+  if (cachedExpoAudioLib === undefined) {
+    try {
+      cachedExpoAudioLib = await import('expo-audio');
+    } catch {
+      cachedExpoAudioLib = null;
+    }
+  }
+  if (cachedExpoAudioLib && !expoAudioModeConfigured) {
+    try {
+      // 音频会话配置最多等 1.5s，异常/超时不阻塞录音
+      await Promise.race([
+        cachedExpoAudioLib.setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('setAudioMode timeout')), 1500)),
+      ]);
+      expoAudioModeConfigured = true;
+    } catch { /* 音频会话配置失败不阻塞录音 */ }
+  }
+  return AudioModule;
+}
+
+/**
+ * 应用启动时（开启语音记账时）预热语音采集：加载 ExpoAudio 模块、配置音频会话、
+ * 预热原生 AudioStream 类与 Sherpa 音频模块，避免首次长按才做冷启动初始化导致等待/超时。
+ */
+export async function preloadVoiceRuntime(): Promise<void> {
+  if (Platform.OS !== 'android' && Platform.OS !== 'ios') return;
+  try {
+    const AudioModule = await ensureExpoAudioModules();
+    if (AudioModule && !warmedExpoAudioStream) {
+      warmedExpoAudioStream = true;
+      try {
+        const stream = new AudioModule.AudioStream({ sampleRate: 16000, channels: 1, encoding: 'float32' });
+        try { stream.release?.(); } catch { /* ignore */ }
+      } catch { /* 预热失败不影响正常录音 */ }
+    }
+    if (hasNativeSherpaModule()) {
+      try { await import('react-native-sherpa-onnx/audio'); } catch { /* ignore */ }
+    }
+  } catch { /* 预加载失败不影响正常使用 */ }
+}
+
+async function startExpoPcmRecording(): Promise<VoiceRecording> {
+  const AudioModule: any = await ensureExpoAudioModules();
   if (!AudioModule?.AudioStream) {
     throw new Error('当前安装包未包含可用的语音采集模块，请更新 Expo Go 或重新安装 App 后再使用');
   }
-  // 权限（iOS 系统弹窗 / Android 已由 PermissionsAndroid 授权则直接通过）
-  try {
-    const perm = await AudioModule.requestRecordingPermissionsAsync?.();
-    if (perm && perm.granted === false) throw new Error('需要麦克风权限才能语音记账');
-  } catch (e: any) {
-    if (e?.message === '需要麦克风权限才能语音记账') throw e;
+  // 权限：Android 已由 PermissionsAndroid 处理，避免 ExpoAudio 权限请求在部分环境挂起；iOS 才走系统权限请求
+  if (Platform.OS !== 'android' && !expoAudioPermissionGranted) {
+    try {
+      const perm = await AudioModule.requestRecordingPermissionsAsync?.();
+      if (perm && perm.granted === false) throw new Error('需要麦克风权限才能语音记账');
+      expoAudioPermissionGranted = true;
+    } catch (e: any) {
+      if (e?.message === '需要麦克风权限才能语音记账') throw e;
+    }
   }
-  try {
-    const audio = await import('expo-audio');
-    await audio.setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
-  } catch { /* 音频会话配置失败不阻塞录音 */ }
 
   const stream = new AudioModule.AudioStream({ sampleRate: 16000, channels: 1, encoding: 'float32' });
   const chunks: Float32Array[] = [];
@@ -511,7 +563,14 @@ async function startExpoPcmRecording(): Promise<VoiceRecording> {
     if (s?.error) failure = String(s.error);
   });
   try {
-    await stream.start();
+    // 原生 AudioStream.start() 内部同步启动 AudioRecord；不要等待它返回的 Promise，
+    // 避免部分环境 Promise 迟迟不 settle 导致长按一直停在准备中/超时。
+    const startResult: any = stream.start();
+    if (startResult && typeof startResult.catch === 'function') {
+      startResult.catch((err: any) => {
+        failure = String(err?.message || err || '录音启动失败');
+      });
+    }
   } catch (err: any) {
     bufferSub?.remove?.();
     statusSub?.remove?.();

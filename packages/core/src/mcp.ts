@@ -13,6 +13,8 @@ export interface McpToolInfo {
 export interface McpInfo {
   enabled: boolean
   writeEnabled: boolean
+  /** 是否允许主题工具（独立开关，不受 writeEnabled 影响） */
+  themeEnabled: boolean
   /** 相对路径,如 /api/mcp */
   endpoint: string
   tools: McpToolInfo[]
@@ -28,6 +30,7 @@ export const MCP_API_KEY_PLACEHOLDER = '<你的 API Key>'
 export const MCP_CONFIG_KEYS = {
   enabled: 'mcpEnabled',
   writeEnabled: 'mcpWriteEnabled',
+  themeEnabled: 'mcpThemeEnabled',
 } as const
 
 /** 拼接完整接入地址;origin 为空时退回相对路径(服务端渲染/未选服务器场景) */

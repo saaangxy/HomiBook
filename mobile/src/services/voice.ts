@@ -126,31 +126,59 @@ export interface VoicePrefs {
   cloudConfigId: string | null;
 }
 
-export async function readVoicePrefs(): Promise<VoicePrefs> {
+let prefsSnapshot: VoicePrefs = { enabled: true, mode: 'server', cloudConfigId: null };
+let prefsLoaded = false;
+let prefsLoading: Promise<VoicePrefs> | null = null;
+
+/** 内存快照：长按语音时同步读取，避免每次都等 AsyncStorage 造成「正在开启麦克风」等待 */
+export function getVoicePrefsSnapshot(): VoicePrefs {
+  return prefsSnapshot;
+}
+
+async function loadVoicePrefs(): Promise<VoicePrefs> {
   try {
     const [mode, cloudConfigId, enabled] = await Promise.all([
       AsyncStorage.getItem(MODE_KEY),
       AsyncStorage.getItem(CONFIG_KEY),
       AsyncStorage.getItem(ENABLED_KEY),
     ]);
-    return {
+    const next: VoicePrefs = {
       enabled: enabled !== 'false',
       mode: mode === 'cloud' || mode === 'server' || mode === 'local' ? mode : 'server',
       cloudConfigId: cloudConfigId || null,
     };
+    prefsSnapshot = next;
+    prefsLoaded = true;
+    return next;
   } catch {
-    return { enabled: true, mode: 'server', cloudConfigId: null };
+    return { ...prefsSnapshot };
   }
+}
+
+export function readVoicePrefs(): Promise<VoicePrefs> {
+  if (prefsLoaded) return Promise.resolve(prefsSnapshot);
+  if (!prefsLoading) {
+    prefsLoading = loadVoicePrefs().finally(() => { prefsLoading = null; });
+  }
+  return prefsLoading;
+}
+
+/** 进入聊天界面时预热偏好缓存，首次长按语音也能直接命中快照 */
+export function preloadVoicePrefs(): void {
+  if (prefsLoaded || prefsLoading) return;
+  void readVoicePrefs().catch(() => {});
 }
 
 /** 保存识别方式（写入失败会抛错，由调用方提示用户，避免静默丢失） */
 export async function saveVoiceMode(mode: VoiceMode): Promise<void> {
   await AsyncStorage.setItem(MODE_KEY, mode);
+  prefsSnapshot = { ...prefsSnapshot, mode };
 }
 
 export async function saveCloudConfigId(id: string | null): Promise<void> {
   if (id) await AsyncStorage.setItem(CONFIG_KEY, id).catch(() => {});
   else await AsyncStorage.removeItem(CONFIG_KEY).catch(() => {});
+  prefsSnapshot = { ...prefsSnapshot, cloudConfigId: id };
 }
 
 // ── 启用开关（轻量外部 store + AsyncStorage，供 useSyncExternalStore 订阅） ──
@@ -178,7 +206,9 @@ export function subscribeVoiceEnabled(listener: () => void): () => void {
 export async function refreshVoiceEnabled(): Promise<boolean> {
   try {
     const raw = await AsyncStorage.getItem(ENABLED_KEY);
-    emitEnabled(raw !== 'false');
+    const enabled = raw !== 'false';
+    emitEnabled(enabled);
+    prefsSnapshot = { ...prefsSnapshot, enabled };
   } catch { /* 读取失败保持当前值 */ }
   return enabledSnapshot;
 }
@@ -187,4 +217,5 @@ export async function refreshVoiceEnabled(): Promise<boolean> {
 export async function saveVoiceEnabled(enabled: boolean): Promise<void> {
   await AsyncStorage.setItem(ENABLED_KEY, enabled ? 'true' : 'false');
   emitEnabled(enabled);
+  prefsSnapshot = { ...prefsSnapshot, enabled };
 }

@@ -271,7 +271,7 @@ export function GeneralSettings() {
                 </p>
               </div>
             </div>
-            <ThemeSelector showSystem value={defaultTheme} onChange={setDefaultTheme} />
+            <ThemeSelector showSystem personal={false} value={defaultTheme} onChange={setDefaultTheme} />
 
             {/* 分隔 */}
             <div className="border-t" />

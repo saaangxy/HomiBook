@@ -14,7 +14,7 @@ import { CopyIcon } from '@/components/ui/copy-icon'
 import { mcpApi, type McpInfo, type McpToolInfo } from '@/api/mcp'
 import { settingsApi } from '@/api/settings'
 import { useAuthStore } from '@/stores/auth'
-import { Plug, ShieldCheck, Wrench } from 'lucide-react'
+import { Palette, Plug, ShieldCheck, Wrench } from 'lucide-react'
 import { toast } from 'sonner'
 
 /** 工具能力清单 */
@@ -67,33 +67,42 @@ export function MCPSettings() {
   const endpoint = resolveMcpUrl(window.location.origin, info?.endpoint ?? MCP_ENDPOINT)
   const configSnippet = buildMcpClientConfig(endpoint)
   const cliCommand = buildMcpCliCommand(endpoint)
-  const { read: readTools, write: writeTools } = splitMcpTools(info?.tools ?? [])
+  const allTools = info?.tools ?? []
+  // 主题工具由独立开关控制，单独归类展示
+  const themeTools = allTools.filter((t) => t.category === '主题')
+  const { read: readTools, write: writeTools } = splitMcpTools(allTools.filter((t) => t.category !== '主题'))
 
-  const updateFlag = async (key: 'mcpEnabled' | 'mcpWriteEnabled', value: boolean) => {
+  const updateFlag = async (key: 'mcpEnabled' | 'mcpWriteEnabled' | 'mcpThemeEnabled', value: boolean) => {
     setSaving(true)
     setError('')
     try {
-      // 关闭服务时一并收回写权限，避免下次开启时仍保留高危权限
-      const revokeWrite = key === MCP_CONFIG_KEYS.enabled && !value && info?.writeEnabled
+      // 关闭服务时一并收回写权限与主题工具权限，避免下次开启时仍保留高危权限
+      const turningOff = key === MCP_CONFIG_KEYS.enabled && !value
       await settingsApi.updateConfig(
-        revokeWrite
-          ? { [MCP_CONFIG_KEYS.enabled]: false, [MCP_CONFIG_KEYS.writeEnabled]: false }
+        turningOff
+          ? { [MCP_CONFIG_KEYS.enabled]: false, [MCP_CONFIG_KEYS.writeEnabled]: false, [MCP_CONFIG_KEYS.themeEnabled]: false }
           : { [key]: value },
       )
       setInfo((prev) =>
         prev
           ? {
               ...prev,
-              // 配置键与接口返回字段不同名：mcpEnabled → enabled，mcpWriteEnabled → writeEnabled
-              ...(key === MCP_CONFIG_KEYS.enabled ? { enabled: value } : { writeEnabled: value }),
-              ...(revokeWrite ? { writeEnabled: false } : {}),
+              // 配置键与接口返回字段不同名：mcpEnabled → enabled，mcpWriteEnabled → writeEnabled，mcpThemeEnabled → themeEnabled
+              ...(key === MCP_CONFIG_KEYS.enabled
+                ? { enabled: value }
+                : key === MCP_CONFIG_KEYS.writeEnabled
+                  ? { writeEnabled: value }
+                  : { themeEnabled: value }),
+              ...(turningOff ? { writeEnabled: false, themeEnabled: false } : {}),
             }
           : prev,
       )
       toast.success(
         key === MCP_CONFIG_KEYS.enabled
           ? (value ? 'MCP 服务已开启' : 'MCP 服务已关闭')
-          : (value ? '已允许 MCP 写操作' : '已禁止 MCP 写操作'),
+          : key === MCP_CONFIG_KEYS.writeEnabled
+            ? (value ? '已允许 MCP 写操作' : '已禁止 MCP 写操作')
+            : (value ? '已允许 MCP 主题工具' : '已禁止 MCP 主题工具'),
       )
     } catch (e) {
       toast.error(errorMessage(e))
@@ -171,6 +180,26 @@ export function MCPSettings() {
                     onCheckedChange={(v) => updateFlag(MCP_CONFIG_KEYS.writeEnabled, v)}
                   />
                 </div>
+
+                <div className="border-t" />
+
+                <div className="flex items-start justify-between gap-8">
+                  <div className="flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <Palette size={14} className="text-muted-foreground" />
+                      <h4 className="text-sm font-medium">允许主题工具</h4>
+                    </div>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      开启后 AI 客户端可获取主题编写指南、查看/上传/删除自定义主题；独立于「允许写操作」，关闭时账本写操作开关不受影响
+                    </p>
+                  </div>
+                  <Switch
+                    aria-label="允许 MCP 主题工具"
+                    checked={info?.themeEnabled ?? false}
+                    disabled={saving || !info?.enabled}
+                    onCheckedChange={(v) => updateFlag(MCP_CONFIG_KEYS.themeEnabled, v)}
+                  />
+                </div>
               </>
             ) : (
               <div className="rounded-lg border bg-muted/30 px-4 py-3 text-xs text-muted-foreground">
@@ -178,6 +207,7 @@ export function MCPSettings() {
                 <span className="font-medium text-foreground">
                   {info?.enabled ? '已启用' : '未启用'}
                   {info?.enabled ? (info.writeEnabled ? '（含写操作）' : '（仅查询）') : ''}
+                  {info?.enabled && info.themeEnabled ? '（含主题工具）' : ''}
                 </span>
               </div>
             )}
@@ -275,6 +305,20 @@ export function MCPSettings() {
                 <ToolList
                   tools={writeTools}
                   emptyText="暂无写操作工具"
+                />
+              </div>
+
+              <div className="space-y-2">
+                <div className="flex items-center gap-2">
+                  <Badge variant="outline">主题工具</Badge>
+                  <span className="text-xs text-muted-foreground">
+                    {info?.themeEnabled ? '已开启' : '需管理员开启「允许主题工具」后才对客户端可见'}
+                  </span>
+                  <Palette size={13} className="text-muted-foreground" />
+                </div>
+                <ToolList
+                  tools={themeTools}
+                  emptyText="暂无主题工具"
                 />
               </div>
 

@@ -10,6 +10,7 @@ export const updateConfigSchema = z.object({
   auditLogRetentionDays: z.enum(['7', '30', '90', '180']).optional().describe('日志保留天数（AI审计日志与定时任务执行历史）'),
   mcpEnabled: z.boolean().optional().describe('是否启用 MCP 服务'),
   mcpWriteEnabled: z.boolean().optional().describe('MCP 是否允许写操作'),
+  mcpThemeEnabled: z.boolean().optional().describe('MCP 是否允许主题工具（编写/上传/删除自定义主题）'),
 })
 
 export const createDictionarySchema = z.object({

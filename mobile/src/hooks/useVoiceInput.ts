@@ -5,9 +5,7 @@ import { showToast } from '@/components/chrome/Toast';
 import {
   getVoiceEnabledSnapshot,
   readVoicePrefs,
-  saveCloudConfigId,
   transcribeWithBackend,
-  voiceApi,
   type VoiceMode,
 } from '@/services/voice';
 import {
@@ -30,19 +28,55 @@ export const VOICE_LONG_PRESS_MS = 350;
 /** 上滑超过该距离（dp）松手即取消 */
 export const VOICE_CANCEL_SLIDE_PX = 48;
 
+let micPermissionGranted = false;
+
 async function ensureMicPermission(): Promise<boolean> {
   if (Platform.OS === 'android') {
+    if (micPermissionGranted) return true;
     const perm = PermissionsAndroid.PERMISSIONS.RECORD_AUDIO;
-    if (await PermissionsAndroid.check(perm)) return true;
+    if (await PermissionsAndroid.check(perm)) {
+      micPermissionGranted = true;
+      return true;
+    }
     const res = await PermissionsAndroid.request(perm, {
       title: '麦克风权限',
       message: '语音记账需要使用麦克风录制你说的话，用于转写成记账文字',
       buttonPositive: '允许',
       buttonNegative: '拒绝',
     });
-    return res === PermissionsAndroid.RESULTS.GRANTED;
+    if (res === PermissionsAndroid.RESULTS.GRANTED) {
+      micPermissionGranted = true;
+      return true;
+    }
+    return false;
   }
   return true;
+}
+
+/** 启动录音带超时兜底，避免原生采集启动挂起导致一直停在「准备中」 */
+function startVoiceRecordingWithTimeout(ms: number): Promise<VoiceRecording> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error('麦克风启动超时，请重试'));
+    }, ms);
+    startVoiceRecording().then((rec) => {
+      if (settled) {
+        void rec.cancel().catch(() => {});
+        return;
+      }
+      settled = true;
+      clearTimeout(timer);
+      resolve(rec);
+    }, (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      reject(err);
+    });
+  });
 }
 
 /** 校验当前模式是否可用；返回可用配置或提示信息 */
@@ -63,18 +97,9 @@ async function resolveModeReady(): Promise<{ ok: true; mode: VoiceMode; cloudCon
     return { ok: true, mode: 'local', cloudConfigId: null };
   }
   if (prefs.mode === 'cloud') {
-    let configId = prefs.cloudConfigId;
-    try {
-      const configs = await voiceApi.listAsrConfigs();
-      const usable = configs.filter((c) => c.baseURL && c.model);
-      if (configId && !usable.some((c) => c.id === configId)) {
-        configId = null; // 原配置被删除或不再公开：回退到第一个可用配置
-      }
-      if (!configId && usable.length > 0) {
-        configId = usable[0].id;
-        await saveCloudConfigId(configId);
-      }
-    } catch { /* 离线等情况交给后端/下面提示 */ }
+    // 使用本机已选配置，不在长按时请求配置列表（避免网络往返造成「正在开启麦克风」等待）；
+    // 配置被删除/失效时后端转写会返回明确错误提示。
+    const configId = prefs.cloudConfigId;
     if (!configId) return { ok: false, message: '请先到「设置 → 语音记账」配置云语音识别' };
     return { ok: true, mode: 'cloud', cloudConfigId: configId };
   }
@@ -221,7 +246,7 @@ export function useVoiceInput(opts: { onText: (text: string) => void }) {
         abandon();
         return;
       }
-      const rec = await startVoiceRecording();
+      const rec = await startVoiceRecordingWithTimeout(8000);
       if (shouldAbort()) {
         void rec.cancel().catch(() => {});
         abandon();
@@ -245,6 +270,11 @@ export function useVoiceInput(opts: { onText: (text: string) => void }) {
       recordingRef.current = null;
       if (rec) void rec.cancel().catch(() => {});
       clearTick();
+      // 用户已取消（点 X / 松手）时不再弹错误提示
+      if (abortRef.current || (fromPress && !pressActiveRef.current)) {
+        abandon();
+        return;
+      }
       showToast(e?.message || '无法开始录音');
       abandon();
     }
@@ -302,23 +332,28 @@ export function useVoiceInput(opts: { onText: (text: string) => void }) {
     }
   }, [clearLongPress]);
 
-  /** 松手：长按未触发视为普通点击；录音中按是否上滑决定上传或取消 */
-  const pressEnd = useCallback(() => {
-    if (!pressActiveRef.current) return;
+  /** 松手：长按未触发视为普通点击；录音中按是否上滑决定上传或取消。返回是否曾进入语音（false 表示普通点击） */
+  const pressEnd = useCallback((): boolean => {
+    if (!pressActiveRef.current) return false;
     pressActiveRef.current = false;
     if (longPressTimerRef.current) {
       clearLongPress();
       resetCancelHint();
-      return;
+      return false;
     }
     const cancelled = cancelHintRef.current;
     resetCancelHint();
     if (statusRef.current === 'recording') {
       void finishRecording(cancelled);
+    } else if (statusRef.current === 'preparing') {
+      // 准备中松手：放弃本次录音并立即恢复空闲
+      abortRef.current = true;
+      setElapsed(0);
+      updateStatus('idle');
     }
-    // preparing 阶段：beginPreparation 后续会因 pressActive=false 自动放弃；
-    // 长按未触发/transcribing/idle：无操作
-  }, [clearLongPress, finishRecording, resetCancelHint]);
+    // transcribing/idle：无操作
+    return true;
+  }, [clearLongPress, finishRecording, resetCancelHint, updateStatus]);
 
   /** 触摸被系统打断（来电/权限弹窗等）：结束并丢弃 */
   const pressCancel = useCallback(() => {
@@ -327,17 +362,27 @@ export function useVoiceInput(opts: { onText: (text: string) => void }) {
     pressActiveRef.current = false;
     clearLongPress();
     resetCancelHint();
-    if (statusRef.current === 'recording') void finishRecording(true);
-  }, [clearLongPress, finishRecording, resetCancelHint]);
+    if (statusRef.current === 'recording') {
+      void finishRecording(true);
+    } else if (statusRef.current === 'preparing') {
+      setElapsed(0);
+      updateStatus('idle');
+    }
+  }, [clearLongPress, finishRecording, resetCancelHint, updateStatus]);
 
-  /** 外部取消（如界面取消按钮）：录音中丢弃，准备中中止 */
+  /** 外部取消（如界面取消按钮）：录音中丢弃，准备中立即中止并恢复空闲 */
   const cancel = useCallback(() => {
     abortRef.current = true;
     pressActiveRef.current = false;
     clearLongPress();
     resetCancelHint();
-    if (statusRef.current === 'recording') void finishRecording(true);
-  }, [clearLongPress, finishRecording, resetCancelHint]);
+    if (statusRef.current === 'recording') {
+      void finishRecording(true);
+    } else if (statusRef.current === 'preparing') {
+      setElapsed(0);
+      updateStatus('idle');
+    }
+  }, [clearLongPress, finishRecording, resetCancelHint, updateStatus]);
 
   /** 当前输入电平（0~1），未录音时为 0；供音量条动效实时读取 */
   const getLevel = useCallback(() => recordingRef.current?.getLevel() ?? 0, []);

@@ -111,42 +111,53 @@ export function McpSettings() {
   const endpoint = resolveMcpUrl(getBaseUrl(), info?.endpoint ?? MCP_ENDPOINT);
   const snippet = buildMcpClientConfig(endpoint);
   const cliCommand = buildMcpCliCommand(endpoint);
-  const { read: readTools, write: writeTools } = splitMcpTools(info?.tools ?? []);
+  const allTools = info?.tools ?? [];
+  // 主题工具由独立开关控制，单独归类展示
+  const themeTools = allTools.filter((t) => t.category === '主题');
+  const { read: readTools, write: writeTools } = splitMcpTools(allTools.filter((t) => t.category !== '主题'));
 
   const copy = async (text: string, message: string) => {
     await Clipboard.setStringAsync(text);
     showToast(message);
   };
 
-  const updateFlag = async (key: 'mcpEnabled' | 'mcpWriteEnabled', value: boolean) => {
+  const updateFlag = async (key: 'mcpEnabled' | 'mcpWriteEnabled' | 'mcpThemeEnabled', value: boolean) => {
     if (saving) return;
-    if (key === MCP_CONFIG_KEYS.writeEnabled && !info?.enabled) {
+    if ((key === MCP_CONFIG_KEYS.writeEnabled || key === MCP_CONFIG_KEYS.themeEnabled) && !info?.enabled) {
       showToast('请先启用 MCP 服务');
       return;
     }
     setSaving(true);
     setError('');
     try {
-      // 关闭服务时一并收回写权限,避免下次开启时仍保留高危权限
-      const revokeWrite = key === MCP_CONFIG_KEYS.enabled && !value && !!info?.writeEnabled;
+      // 关闭服务时一并收回写权限与主题工具权限,避免下次开启时仍保留高危权限
+      const turningOff = key === MCP_CONFIG_KEYS.enabled && !value;
       await settingsApi.updateConfig(
-        revokeWrite
-          ? { mcpEnabled: false, mcpWriteEnabled: false }
+        turningOff
+          ? { mcpEnabled: false, mcpWriteEnabled: false, mcpThemeEnabled: false }
           : key === MCP_CONFIG_KEYS.enabled
             ? { mcpEnabled: value }
-            : { mcpWriteEnabled: value },
+            : key === MCP_CONFIG_KEYS.writeEnabled
+              ? { mcpWriteEnabled: value }
+              : { mcpThemeEnabled: value },
       );
       setInfo((prev) => (prev
         ? {
             ...prev,
-            ...(key === MCP_CONFIG_KEYS.enabled ? { enabled: value } : { writeEnabled: value }),
-            ...(revokeWrite ? { writeEnabled: false } : {}),
+            ...(key === MCP_CONFIG_KEYS.enabled
+              ? { enabled: value }
+              : key === MCP_CONFIG_KEYS.writeEnabled
+                ? { writeEnabled: value }
+                : { themeEnabled: value }),
+            ...(turningOff ? { writeEnabled: false, themeEnabled: false } : {}),
           }
         : prev));
       showToast(
         key === MCP_CONFIG_KEYS.enabled
           ? (value ? 'MCP 服务已开启' : 'MCP 服务已关闭')
-          : (value ? '已允许 MCP 写操作' : '已禁止 MCP 写操作'),
+          : key === MCP_CONFIG_KEYS.writeEnabled
+            ? (value ? '已允许 MCP 写操作' : '已禁止 MCP 写操作')
+            : (value ? '已允许 MCP 主题工具' : '已禁止 MCP 主题工具'),
       );
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : '保存失败');
@@ -187,6 +198,14 @@ export function McpSettings() {
               onChange={(v) => updateFlag(MCP_CONFIG_KEYS.writeEnabled, v === 'on')}
             />
           </Field>
+          {divider}
+          <Field label="允许主题工具" desc="开启后客户端可获取主题编写指南、查看/上传/删除自定义主题;独立于「允许写操作」">
+            <Chips
+              options={[{ value: 'on', label: '已开启' }, { value: 'off', label: '已关闭' }]}
+              value={info?.themeEnabled ? 'on' : 'off'}
+              onChange={(v) => updateFlag(MCP_CONFIG_KEYS.themeEnabled, v === 'on')}
+            />
+          </Field>
           {saving && <Text variant="muted" style={{ fontSize: 11 }}>保存中…</Text>}
         </>
       ) : (
@@ -194,7 +213,9 @@ export function McpSettings() {
           <Text variant="muted" style={{ fontSize: 11.5 }}>
             MCP 服务由管理员统一开启。当前状态:
             <Text style={{ fontSize: 11.5, color: colors.foreground, fontWeight: '600' }}>
-              {info?.enabled ? `已启用${info.writeEnabled ? '(含写操作)' : '(仅查询)'}` : '未启用'}
+              {info?.enabled
+                ? `已启用${info.writeEnabled ? '(含写操作)' : '(仅查询)'}${info.themeEnabled ? '(含主题工具)' : ''}`
+                : '未启用'}
             </Text>
           </Text>
         </View>
@@ -258,6 +279,16 @@ export function McpSettings() {
             </Text>
           </View>
           <ToolGroups tools={writeTools} empty="暂无写操作工具" />
+        </View>
+
+        <View style={{ gap: 8 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Badge label="主题工具" tone="primary" />
+            <Text variant="muted" style={{ fontSize: 11 }}>
+              {info?.themeEnabled ? '已开启' : '需管理员开启「允许主题工具」后才对客户端可见'}
+            </Text>
+          </View>
+          <ToolGroups tools={themeTools} empty="暂无主题工具" />
         </View>
 
         <Text variant="muted" style={{ fontSize: 11, lineHeight: 17 }}>

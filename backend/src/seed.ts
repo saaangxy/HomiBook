@@ -5,6 +5,7 @@ const DEFAULT_CONFIG: Record<string, string> = {
   defaultCurrency: JSON.stringify('CNY'),
   mcpEnabled: JSON.stringify(false),
   mcpWriteEnabled: JSON.stringify(false),
+  mcpThemeEnabled: JSON.stringify(false),
 }
 
 const DEFAULT_DICTIONARIES: Array<{ group: string; code: string; label: string; order: number }> = [

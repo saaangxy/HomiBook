@@ -44,19 +44,20 @@ import {
   X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { ThemeIcon } from '@/components/ThemeIcon'
 
 const allNavItems = [
-  { path: '/', label: '首页', icon: LayoutDashboard },
-  { path: '/stats', label: '统计分析', icon: BarChart3 },
-  { path: '/records/calendar', label: '流水日历', icon: CalendarDays },
-  { path: '/records', label: '流水管理', icon: ArrowLeftRight },
-  { path: '/accounts', label: '账户管理', icon: Wallet },
-  { path: '/budgets', label: '预算管理', icon: Target },
-  { path: '/recurring', label: '固定收支', icon: Repeat },
-  { path: '/books', label: '账本管理', icon: Book },
-  { path: '/admin/users', label: '用户管理', icon: Users, adminOnly: true },
-  { path: '/admin/ai-audit', label: 'AI审计', icon: ShieldCheck, adminOnly: true },
-  { path: '/settings', label: '设置', icon: Settings },
+  { path: '/', label: '首页', icon: LayoutDashboard, iconName: 'home' },
+  { path: '/stats', label: '统计分析', icon: BarChart3, iconName: 'stats' },
+  { path: '/records/calendar', label: '流水日历', icon: CalendarDays, iconName: 'calendar' },
+  { path: '/records', label: '流水管理', icon: ArrowLeftRight, iconName: 'records' },
+  { path: '/accounts', label: '账户管理', icon: Wallet, iconName: 'accounts' },
+  { path: '/budgets', label: '预算管理', icon: Target, iconName: 'budget' },
+  { path: '/recurring', label: '固定收支', icon: Repeat, iconName: 'recurring' },
+  { path: '/books', label: '账本管理', icon: Book, iconName: 'books' },
+  { path: '/admin/users', label: '用户管理', icon: Users, adminOnly: true, iconName: 'users' },
+  { path: '/admin/ai-audit', label: 'AI审计', icon: ShieldCheck, adminOnly: true, iconName: 'audit' },
+  { path: '/settings', label: '设置', icon: Settings, iconName: 'settings' },
 ]
 
 function NavItems() {
@@ -143,7 +144,7 @@ function NavItems() {
                   'group-data-[collapsible=icon]:justify-center',
                 )}
               >
-                <item.icon />
+                <ThemeIcon name={item.iconName} fallback={item.icon} size={20} />
                 <span className="group-data-[collapsible=icon]:hidden">{item.label}</span>
               </SidebarMenuButton>
             </SidebarMenuItem>

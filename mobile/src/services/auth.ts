@@ -169,9 +169,14 @@ export async function apiMe(): Promise<UserInfo> {
   return http.get<UserInfo>('/api/auth/me');
 }
 
-/** 上传主题偏好到账号(与网页端共享 user.theme;失败由调用方静默处理) */
-export async function apiUpdateTheme(theme: string): Promise<UserInfo> {
-  return http.patch<UserInfo>('/api/auth/me', { theme });
+/** 上传移动端主题偏好到账号(独立字段 mobileTheme,与 Web 的 theme 互不影响;失败由调用方静默处理) */
+export async function apiUpdateMobileTheme(theme: string): Promise<UserInfo> {
+  return http.patch<UserInfo>('/api/auth/me', { mobileTheme: theme });
+}
+
+/** 上传移动端「跟随系统」浅色/深色主题映射(null 表示回退内置 light/dark) */
+export async function apiUpdateMobileThemeMapping(light: string | null, dark: string | null): Promise<UserInfo> {
+  return http.patch<UserInfo>('/api/auth/me', { mobileThemeLight: light, mobileThemeDark: dark });
 }
 
 /** 更新昵称(与网页端 PATCH /api/auth/me 同接口) */

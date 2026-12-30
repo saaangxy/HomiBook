@@ -23,6 +23,7 @@ export const settingsApi = {
     auditLogRetentionDays?: string;
     mcpEnabled?: boolean;
     mcpWriteEnabled?: boolean;
+    mcpThemeEnabled?: boolean;
   }) => http.put<{ success: boolean }>('/api/settings/config', data),
   getDictionary: (group: string) => http.get<DictItem[]>(`/api/settings/dictionary/${group}`),
   createDictionaryItem: (data: { group: string; code: string; label: string; order?: number }) =>

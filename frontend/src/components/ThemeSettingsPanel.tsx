@@ -1,21 +1,33 @@
-import { Check, RotateCcw } from 'lucide-react'
+import { useState } from 'react'
+import { Check, FolderCog, RotateCcw } from 'lucide-react'
 import { useThemeContext } from '@/components/ThemeProvider'
 import { ThemeSelector } from '@/components/ThemeSelector'
+import { CustomThemeManagerDialog } from '@/components/CustomThemeManagerDialog'
 import { Switch } from '@/components/ui/switch'
 import { Button } from '@/components/ui/button'
 import { themePalettes } from '@/themes/palettes'
 import { cn } from '@/lib/utils'
 
-/** 主题设置面板：主题、界面动效与 Grabient 主题色；弹窗和设置页共用 */
+/** 主题设置面板：主题、系统映射、自定义主题、界面动效与 Grabient 主题色；弹窗和设置页共用 */
 export function ThemeSettingsPanel() {
   const {
     theme,
+    themeMap,
+    customThemeItems,
+    systemLightTheme,
+    systemDarkTheme,
+    setSystemMapping,
     preferences,
     activePaletteId,
     setMotionEnabled,
     setThemePalette,
     clearThemePalette,
   } = useThemeContext()
+  const [managerOpen, setManagerOpen] = useState(false)
+  const customIds = new Set(customThemeItems.map((i) => i.id))
+  const mappingOptions = Object.values(themeMap).filter((t) => t.id !== 'system')
+  const selectClass =
+    'h-9 w-full rounded-lg border border-border bg-background px-2.5 text-sm text-foreground outline-none focus:ring-1 focus:ring-[hsl(var(--ring))]'
 
   const originalSwatches = ['--primary', '--accent', '--secondary', '--muted']
     .map((key) => theme.vars[key])
@@ -36,6 +48,57 @@ export function ThemeSettingsPanel() {
           </p>
         </div>
         <ThemeSelector compact />
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          <Button size="sm" variant="outline" onClick={() => setManagerOpen(true)}>
+            <FolderCog size={14} className="mr-1" />
+            管理自定义主题{customThemeItems.length > 0 ? `（${customThemeItems.length}）` : ''}
+          </Button>
+          <span className="text-xs text-muted-foreground">上传 zip / 文件夹，或复制 AI 编写指南</span>
+        </div>
+      </section>
+
+      <div className="border-t border-border" />
+
+      {/* 跟随系统时的浅色/深色主题映射 */}
+      <section className="space-y-3">
+        <div>
+          <h3 className="text-sm font-semibold">跟随系统时的主题</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            选择「跟随系统」时，系统浅色/深色模式下分别使用哪个主题（可选任意内置或自定义主题，登录后同步到账号）
+          </p>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <label className="space-y-1.5">
+            <span className="text-xs font-medium text-muted-foreground">系统浅色模式主题</span>
+            <select
+              className={selectClass}
+              value={systemLightTheme}
+              onChange={(e) => void setSystemMapping(e.target.value || null, systemDarkTheme || null)}
+            >
+              <option value="">默认（内置浅色）</option>
+              {mappingOptions.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}{customIds.has(t.id) ? '（自定义）' : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1.5">
+            <span className="text-xs font-medium text-muted-foreground">系统深色模式主题</span>
+            <select
+              className={selectClass}
+              value={systemDarkTheme}
+              onChange={(e) => void setSystemMapping(systemLightTheme || null, e.target.value || null)}
+            >
+              <option value="">默认（内置深色）</option>
+              {mappingOptions.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}{customIds.has(t.id) ? '（自定义）' : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
       </section>
 
       <div className="border-t border-border" />
@@ -158,6 +221,8 @@ export function ThemeSettingsPanel() {
           })}
         </div>
       </section>
+
+      <CustomThemeManagerDialog open={managerOpen} onOpenChange={setManagerOpen} />
     </div>
   )
 }

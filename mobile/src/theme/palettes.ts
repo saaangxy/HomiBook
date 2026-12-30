@@ -3,8 +3,10 @@
 // 注意:RN 文字颜色取自 colors.foreground,因此深底主题(如 telegram)的 card 必须为深面,
 // 不能像网页端那样用浅色纸卡(否则卡内浅字不可读)——此类差异已逐主题注明。
 
-export type PaletteId = 'light' | 'dark' | 'craft' | 'telegram' | 'botanical' | 'candy' | 'mondrian' | 'rococo' | 'washi' | 'noir' | 'frost' | 'frost-dark';
-export type ThemeId = 'system' | PaletteId;
+export type BuiltinPaletteId = 'light' | 'dark' | 'craft' | 'telegram' | 'botanical' | 'candy' | 'mondrian' | 'rococo' | 'washi' | 'noir' | 'frost' | 'frost-dark';
+/** 主题 id 可能是内置主题，也可能是后端下发的自定义移动端主题 id */
+export type PaletteId = string;
+export type ThemeId = string;
 
 export interface ThemeColors {
   background: string;      // 页面底
@@ -57,6 +59,10 @@ export interface ThemeCardStyle {
   borderWidth: number;
   /** soft=柔和投影 tinted=彩色投影 none=无阴影(配合实线边框) hard=硬偏移影(方角复古主题) */
   shadow: 'soft' | 'tinted' | 'none' | 'hard';
+  /** 内描边宽度（0 表示无）：实现双层像素边框 */
+  innerBorderWidth?: number;
+  /** 内描边颜色（缺省用 border 色） */
+  innerBorderColor?: string;
 }
 
 /** 侧边栏专属色组(对齐 web 端 --sidebar-* 变量,让特色主题的 chrome 与内容区拉开层次) */
@@ -91,10 +97,10 @@ export interface ThemeDecor {
   backdrop: 'none' | 'ledger' | 'scanlines' | 'fiber' | 'grid' | 'lace' | 'washi' | 'gold' | 'aurora';
   /** 抽屉遮罩 rgb 三元组(如 '0,0,0') */
   scrim: string;
-  /** 整屏背景图:声明后替代程序化底纹(仍会压一层底色保证可读) */
-  backgroundImage?: number;
-  /** 卡片纹理图:铺在卡面之上,低透明度 */
-  cardImage?: number;
+  /** 整屏背景图:声明后替代程序化底纹(仍会压一层底色保证可读);自定义主题支持远程 { uri } */
+  backgroundImage?: number | { uri: string };
+  /** 卡片纹理图:铺在卡面之上,低透明度;自定义主题支持远程 { uri } */
+  cardImage?: number | { uri: string };
   /** 可平铺的纹样图(冰裂纹/回纹等),叠在整屏背景之上 */
   patternImage?: number;
   /** 背景底色纱不透明度,默认浅色 0.4 / 深色 0.6 */
@@ -105,6 +111,65 @@ export interface ThemeDecor {
   chromeCardImageOpacity?: number;
   /** 平铺纹样不透明度,默认浅色 0.1 / 深色 0.14 */
   patternOpacity?: number;
+}
+
+export type ThemeDecorationPosition = 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'top-center';
+
+export interface ThemeDecoration {
+  image: number | { uri: string };
+  position: ThemeDecorationPosition;
+  offsetX?: number;
+  offsetY?: number;
+  size?: number;
+  opacity?: number;
+}
+
+export interface ThemeStatCardColors {
+  income?: string;
+  expense?: string;
+  net?: string;
+  accounts?: string;
+  foreground?: string;
+  mutedForeground?: string;
+}
+
+/** 主题插槽：首页主视觉/气泡文案/空状态插画/分类与功能图标/语义卡片配色/卡片插画/横幅与装饰 */
+export interface ThemeTabColor {
+  background?: string;
+  activeBackground?: string;
+  foreground?: string;
+  activeForeground?: string;
+  border?: string;
+  activeBorder?: string;
+}
+
+export interface ThemeTabBar {
+  variant?: 'default' | 'separated';
+  barBackground?: string;
+  buttonBackground?: string;
+  activeBackground?: string;
+  border?: string;
+  activeBorder?: string;
+  foreground?: string;
+  activeForeground?: string;
+  radius?: number;
+  fabBackground?: string;
+  fabBorder?: string;
+  fabForeground?: string;
+  tabColors?: Record<string, ThemeTabColor>;
+}
+
+export interface ThemeSlots {
+  homeHero?: number | { uri: string };
+  homeBannerText?: string;
+  emptyState?: number | { uri: string };
+  categoryIcons?: Record<string, number | { uri: string }>;
+  iconSet?: Record<string, number | { uri: string }>;
+  statCardColors?: ThemeStatCardColors;
+  cardIllustrations?: Record<string, number | { uri: string }>;
+  headerBanner?: number | { uri: string };
+  decorations?: ThemeDecoration[];
+  tabBar?: ThemeTabBar;
 }
 
 export interface Palette {
@@ -124,6 +189,8 @@ export interface Palette {
   decor: ThemeDecor;
   /** 毛玻璃主题:卡片/弹窗/外壳改用半透明填充 + 纵向高光 + 白描边(见 theme/glass.tsx) */
   glass?: boolean;
+  /** 主题插槽（图片已由 services/themes 解析为远程 { uri }） */
+  slots?: ThemeSlots;
 }
 
 const hsl = (h: number, s: number, l: number) => `hsl(${h}, ${s}%, ${l}%)`;
@@ -808,30 +875,145 @@ const frostDark: Palette = {
   glass: true,
 };
 
-export const palettes: Record<PaletteId, Palette> = {
+export const palettes: Record<BuiltinPaletteId, Palette> = {
   light, dark, craft, telegram, botanical, candy, mondrian, rococo, washi, noir, frost, 'frost-dark': frostDark,
 };
 
 /** 主题选择器展示顺序(system 由 ThemeProvider 单独处理) */
-export const paletteOrder: PaletteId[] = ['light', 'dark', 'craft', 'telegram', 'botanical', 'candy', 'mondrian', 'rococo', 'washi', 'noir', 'frost', 'frost-dark'];
+export const paletteOrder: BuiltinPaletteId[] = ['light', 'dark', 'craft', 'telegram', 'botanical', 'candy', 'mondrian', 'rococo', 'washi', 'noir', 'frost', 'frost-dark'];
 
 export const defaultThemeId: ThemeId = 'system';
 
+/** 后端下发的移动端自定义主题定义（mobile.json 规范化后，缺失字段按 mode 回退内置 light/dark） */
+export interface CustomMobileThemeDef {
+  name: string;
+  description?: string;
+  mode: 'light' | 'dark';
+  colors?: Partial<Omit<ThemeColors, 'chart' | 'gradient'>> & { chart?: string[]; gradient?: string[] };
+  radius?: Partial<ThemeRadius>;
+  fonts?: ThemeFonts;
+  cardStyle?: Partial<ThemeCardStyle>;
+  fab?: Partial<Omit<ThemeFab, 'image'>>;
+  /** decor.backgroundImage / cardImage 为已解析的远程图片 URL（由 services/themes 转换） */
+  decor?: Partial<Omit<ThemeDecor, 'backgroundImage' | 'cardImage'>> & { backgroundImage?: string; cardImage?: string };
+  glass?: boolean;
+  sidebar?: Partial<ThemeSidebarColors>;
+  /** 主题插槽（图片为已解析的远程 URL） */
+  slots?: {
+    homeHero?: string;
+    homeBannerText?: string;
+    emptyState?: string;
+    categoryIcons?: Record<string, string>;
+    iconSet?: Record<string, string>;
+    statCardColors?: ThemeStatCardColors;
+    cardIllustrations?: Record<string, string>;
+    headerBanner?: string;
+    decorations?: Array<{ image: string; position: ThemeDecorationPosition; offsetX?: number; offsetY?: number; size?: number; opacity?: number }>;
+    tabBar?: ThemeTabBar;
+  };
+}
+
+/** 自定义移动端主题调色板注册表（由 ThemeProvider 登录后从后端拉取并刷新） */
+const customPalettes: Record<string, Palette> = {};
+const customPaletteOrder: string[] = [];
+
+function buildCustomPalette(id: string, def: CustomMobileThemeDef): Palette {
+  const base = def.mode === 'dark' ? palettes.dark : palettes.light;
+  const colors: ThemeColors = {
+    ...base.colors,
+    ...(def.colors ?? {}),
+    chart: def.colors?.chart ?? base.colors.chart,
+    gradient: (def.colors?.gradient as [string, string, string] | undefined) ?? base.colors.gradient,
+  };
+  // 自定义主题的背景图/卡片图：服务端下发素材相对路径，services/themes 已转为绝对 URL 字符串
+  const { backgroundImage: bgOverride, cardImage: cardOverride, ...decorRest } = def.decor ?? {};
+  const decor: ThemeDecor = {
+    ...base.decor,
+    ...decorRest,
+    ...(typeof bgOverride === 'string' && bgOverride ? { backgroundImage: { uri: bgOverride } } : {}),
+    ...(typeof cardOverride === 'string' && cardOverride ? { cardImage: { uri: cardOverride } } : {}),
+  };
+  const rawSlots = def.slots;
+  const uriMap = (map?: Record<string, string>) =>
+    map ? Object.fromEntries(Object.entries(map).map(([k, v]) => [k, { uri: v }])) : undefined;
+  const slots: ThemeSlots | undefined = rawSlots
+    ? {
+        ...(rawSlots.homeHero ? { homeHero: { uri: rawSlots.homeHero } } : {}),
+        ...(rawSlots.homeBannerText ? { homeBannerText: rawSlots.homeBannerText } : {}),
+        ...(rawSlots.emptyState ? { emptyState: { uri: rawSlots.emptyState } } : {}),
+        ...(rawSlots.categoryIcons ? { categoryIcons: uriMap(rawSlots.categoryIcons) } : {}),
+        ...(rawSlots.iconSet ? { iconSet: uriMap(rawSlots.iconSet) } : {}),
+        ...(rawSlots.statCardColors ? { statCardColors: rawSlots.statCardColors } : {}),
+        ...(rawSlots.cardIllustrations ? { cardIllustrations: uriMap(rawSlots.cardIllustrations) } : {}),
+        ...(rawSlots.headerBanner ? { headerBanner: { uri: rawSlots.headerBanner } } : {}),
+        ...(rawSlots.decorations
+          ? { decorations: rawSlots.decorations.map((d) => ({ ...d, image: { uri: d.image } })) }
+          : {}),
+        ...(rawSlots.tabBar ? { tabBar: rawSlots.tabBar } : {}),
+      }
+    : undefined;
+  return {
+    id,
+    name: def.name,
+    description: def.description ?? '',
+    mode: def.mode,
+    colors,
+    radius: { ...base.radius, ...(def.radius ?? {}) },
+    fonts: { ...base.fonts, ...(def.fonts ?? {}) },
+    cardStyle: { ...base.cardStyle, ...(def.cardStyle ?? {}) },
+    sidebar: def.sidebar ? { ...(base.sidebar ?? fallbackSidebar(base)), ...def.sidebar } : base.sidebar,
+    fab: def.fab ? { ...(base.fab ?? fallbackFab()), ...def.fab } : base.fab,
+    decor,
+    glass: def.glass ?? base.glass,
+    ...(slots ? { slots } : {}),
+  };
+}
+
+function fallbackSidebar(p: Palette): ThemeSidebarColors {
+  return {
+    background: p.colors.card,
+    foreground: p.colors.foreground,
+    primary: p.colors.primary,
+    primaryForeground: p.colors.primaryForeground,
+    accent: p.colors.muted,
+    accentForeground: p.colors.foreground,
+    border: p.colors.border,
+  };
+}
+
+function fallbackFab(): ThemeFab {
+  return { gradient: true, borderWidth: 4, borderColor: null, shadow: 'glow' };
+}
+
+/** 用后端返回的移动端自定义主题刷新调色板注册表，返回自定义主题 id 列表 */
+export function setCustomMobilePalettes(items: Array<{ id: string; def: CustomMobileThemeDef }>): string[] {
+  for (const key of Object.keys(customPalettes)) delete customPalettes[key];
+  customPaletteOrder.length = 0;
+  for (const { id, def } of items) {
+    if (!id || id in palettes) continue;
+    customPalettes[id] = buildCustomPalette(id, def);
+    customPaletteOrder.push(id);
+  }
+  return [...customPaletteOrder];
+}
+
+/** 当前可用的自定义移动端主题 id 列表 */
+export function getCustomPaletteIds(): string[] {
+  return [...customPaletteOrder];
+}
+
+/** 某个 id 是否是当前可用的主题（内置或已加载的自定义主题） */
+export function hasPalette(id: string): boolean {
+  return id in palettes || id in customPalettes;
+}
+
 export function getPalette(id: PaletteId): Palette {
-  const p = palettes[id] ?? palettes.light;
+  const p = customPalettes[id] ?? palettes[id as BuiltinPaletteId] ?? palettes.light;
   if (p.sidebar && p.fab) return p;
   // 未声明的主题(light/dark/candy):侧边栏与卡片同面、FAB 渐变 pill,派生回退值保持原视觉
   return {
     ...p,
-    sidebar: p.sidebar ?? {
-      background: p.colors.card,
-      foreground: p.colors.foreground,
-      primary: p.colors.primary,
-      primaryForeground: p.colors.primaryForeground,
-      accent: p.colors.muted,
-      accentForeground: p.colors.foreground,
-      border: p.colors.border,
-    },
-    fab: p.fab ?? { gradient: true, borderWidth: 4, borderColor: null, shadow: 'glow' },
+    sidebar: p.sidebar ?? fallbackSidebar(p),
+    fab: p.fab ?? fallbackFab(),
   };
 }

@@ -29,6 +29,7 @@ const LONG_TEXT_FIELDS = {
   TaskExecution: ['summary', 'error'],
   RecurringTransaction: ['scheduleRule'],
   RecurringExecution: ['error'],
+  CustomTheme: ['webManifest', 'webCss', 'mobileManifest'],
 }
 
 /**

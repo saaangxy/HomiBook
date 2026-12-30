@@ -54,6 +54,42 @@ export async function authenticate(
     .catch(() => {})
 }
 
+// 可选认证：有合法凭据则注入 request.user，无凭据/凭据无效也不拦截（公开+个人数据混合端点用）
+export async function optionalAuthenticate(
+  request: FastifyRequest,
+  _reply: FastifyReply
+) {
+  try {
+    await request.jwtVerify()
+    return
+  } catch {
+    // 继续尝试 API Key
+  }
+
+  const authHeader = request.headers.authorization
+  if (!authHeader || !authHeader.startsWith('Bearer ')) return
+  const token = authHeader.slice(7)
+  if (!token.startsWith('homibook_')) return
+
+  const hash = createHash('sha256').update(token).digest('hex')
+  const apiKey = await prisma.apiKey.findUnique({
+    where: { hash },
+    include: {
+      user: { select: { id: true, email: true, role: true, status: true, deletedAt: true } },
+    },
+  })
+  if (!apiKey || apiKey.user.status !== 'ACTIVE' || apiKey.user.deletedAt) return
+
+  ;(request as any).user = {
+    id: apiKey.user.id,
+    email: apiKey.user.email,
+    role: apiKey.user.role,
+  }
+  prisma.apiKey
+    .update({ where: { id: apiKey.id }, data: { lastUsedAt: new Date() } })
+    .catch(() => {})
+}
+
 // 账本成员校验：确保用户属于指定账本
 export async function assertIsMember(bookId: string, userId: string) {
   const book = await prisma.accountBook.findUnique({ where: { id: bookId } })

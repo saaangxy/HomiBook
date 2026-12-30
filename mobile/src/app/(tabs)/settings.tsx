@@ -111,19 +111,19 @@ export default function SettingsScreen() {
           <View style={{ flexDirection: 'row', gap: 12, marginBottom: 12 }}>
             {/* 大卡：外观主题（使用频率最高） */}
             <Card
-              style={{ flex: 1.15, minHeight: 148, padding: 16, justifyContent: 'space-between' }}
+              style={{ flex: 1.15, minHeight: 148, padding: 16, alignItems: 'center', justifyContent: 'center' }}
               onPress={() => { haptics.tap(); router.push('/theme'); }}
             >
               <View style={{ width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.primary, 0.14) }}>
                 <Palette size={19} color={colors.primary} />
               </View>
-              <View style={{ gap: 3 }}>
+              <View style={{ gap: 3, alignItems: 'center', marginTop: 10 }}>
                 <Text style={{ fontSize: 16, fontWeight: '600' }}>外观主题</Text>
-                <Text variant="muted" style={{ fontSize: 11.5 }} numberOfLines={1}>{themeName}</Text>
+                <Text variant="muted" style={{ fontSize: 11.5, textAlign: 'center' }} numberOfLines={1}>{themeName}</Text>
               </View>
             </Card>
 
-            {/* 右列：服务器切换 / 短信记账 */}
+            {/* 右列：服务器切换 / 短信记账 / 语音记账 */}
             <View style={{ flex: 1, gap: 12 }}>
               <Card
                 style={{ flex: 1, padding: 14, justifyContent: 'center' }}
@@ -153,24 +153,22 @@ export default function SettingsScreen() {
                   </View>
                 </View>
               </Card>
+              <Card
+                style={{ flex: 1, padding: 14, justifyContent: 'center' }}
+                onPress={() => { haptics.tap(); router.push('/voice-settings'); }}
+              >
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <View style={{ width: 32, height: 32, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.primary, 0.14) }}>
+                    <Mic size={16} color={colors.primary} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 14, fontWeight: '600' }}>语音记账</Text>
+                    <Text variant="muted" style={{ fontSize: 11 }} numberOfLines={1}>{voiceEnabled ? '已开启 · 点击设置' : '已关闭 · 点击开启'}</Text>
+                  </View>
+                </View>
+              </Card>
             </View>
           </View>
-        </FadeInView>
-
-        {/* ══ 语音记账（识别方式：云供应商 / 服务器 ASR / App 本地 ASR） ══ */}
-        <FadeInView index={2}>
-          <Card style={{ padding: 16, marginBottom: 12 }} onPress={() => { haptics.tap(); router.push('/voice-settings'); }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <View style={{ width: 40, height: 40, borderRadius: 13, alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.primary, 0.14) }}>
-                <Mic size={18} color={colors.primary} />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 15, fontWeight: '600' }}>语音记账</Text>
-                <Text variant="muted" style={{ fontSize: 11.5 }} numberOfLines={1}>{voiceEnabled ? '说话记账 · 云 / 服务器 / 本地模型' : '已关闭 · 点击开启'}</Text>
-              </View>
-              <ChevronRight size={17} color={colors.mutedForeground} />
-            </View>
-          </Card>
         </FadeInView>
 
         {/* ══ AI 助手(所有用户可见:每人独立配置自己的模型/Key 与启用开关;服务端级项仅管理员可见) ══ */}

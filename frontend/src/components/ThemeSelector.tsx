@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { useThemeContext } from '@/components/ThemeProvider'
-import { creativeThemeIds, themes, type Theme } from '@/themes'
+import { useThemeContext, type ThemeRevealOrigin } from '@/components/ThemeProvider'
+import type { Theme } from '@/themes'
 import { Monitor, Check } from 'lucide-react'
 import { cn } from '@/lib/utils'
 
@@ -11,8 +11,10 @@ interface ThemeSelectorProps {
   compact?: boolean
   /** 受控模式：外部指定选中值 */
   value?: string
-  /** 受控模式：外部 onChange */
-  onChange?: (id: string) => void
+  /** 受控模式：外部 onChange（第二个参数为触发按钮中心坐标，用于主题揭示动画） */
+  onChange?: (id: string, origin?: ThemeRevealOrigin) => void
+  /** 是否包含个人自定义主题（管理员设置全局默认主题时应传 false） */
+  personal?: boolean
 }
 
 /** 主题变量 "H S% L%" → css hsl() */
@@ -124,17 +126,24 @@ function useThemeRing(activeId: string) {
   return { gridRef, setButtonRef, rect }
 }
 
-export function ThemeSelector({ showSystem = true, compact = false, value, onChange }: ThemeSelectorProps) {
+export function ThemeSelector({ showSystem = true, compact = false, value, onChange, personal = true }: ThemeSelectorProps) {
   const ctx = useThemeContext()
   // 非受控模式使用 context，受控模式使用外部 props
   const themeId = value !== undefined ? value : ctx.themeId
   const setTheme = onChange || ctx.setTheme
+  const themeMap = ctx.themeMap
+  const selectableThemes = personal ? ctx.themeList : ctx.globalThemeList
+  /** 以主题按钮中心作为圆形揭示动效的圆心 */
+  const triggerTheme = (id: string, el: HTMLElement) => {
+    const rect = el.getBoundingClientRect()
+    setTheme(id, { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 })
+  }
 
   const allOptions = [
     ...(showSystem ? [{ id: 'system', name: '跟随系统', description: '自动匹配系统明暗模式', type: 'system' as const }] : []),
     { id: 'light', name: '浅色', description: '干净清爽的浅色主题', type: 'light' as const },
     { id: 'dark', name: '深色', description: '深色背景配橙色强调', type: 'dark' as const },
-    ...creativeThemeIds.map(id => ({ id, name: themes[id].name, description: themes[id].description, type: 'creative' as const })),
+    ...selectableThemes.map(t => ({ id: t.id, name: t.name, description: t.description, type: 'creative' as const })),
   ]
 
   const { gridRef, setButtonRef, rect } = useThemeRing(themeId)
@@ -162,13 +171,13 @@ export function ThemeSelector({ showSystem = true, compact = false, value, onCha
         {ring}
         {allOptions.map((opt) => {
           const isActive = themeId === opt.id || (opt.id === 'system' && themeId === 'system')
-          const t = themes[opt.id]
+          const t = themeMap[opt.id]
           return (
             <button
               key={opt.id}
               ref={setButtonRef(opt.id)}
               type="button"
-              onClick={() => setTheme(opt.id)}
+              onClick={(e) => triggerTheme(opt.id, e.currentTarget)}
               aria-pressed={isActive}
               className={cn(
                 'flex items-center gap-2 p-2 rounded-[10px] border text-left transition-colors',
@@ -197,13 +206,13 @@ export function ThemeSelector({ showSystem = true, compact = false, value, onCha
       {ring}
       {allOptions.map((opt) => {
         const isActive = themeId === opt.id
-        const t = themes[opt.id]
+        const t = themeMap[opt.id]
         return (
           <button
             key={opt.id}
             ref={setButtonRef(opt.id)}
             type="button"
-            onClick={() => setTheme(opt.id)}
+            onClick={(e) => triggerTheme(opt.id, e.currentTarget)}
             aria-pressed={isActive}
             className={cn(
               'flex flex-col gap-2 p-4 rounded-xl border-2 text-left transition-colors',

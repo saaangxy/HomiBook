@@ -1,6 +1,7 @@
 import { memo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { Hash, Paperclip } from 'lucide-react-native';
+import { Image as ExpoImage } from 'expo-image';
 import * as Clipboard from 'expo-clipboard';
 import type { RecordItem } from '@/types';
 import { useTheme, haptics } from '@/theme';
@@ -26,7 +27,7 @@ interface RecordRowProps {
 // 有附件时在标题旁显示回形针角标,点击直接弹出附件查看器(网格展示/预览/下载)
 // memo:流水列表 cell 内可能挂十几次,父级重渲染(筛选/汇总变化)时按 record 引用跳过
 export const RecordRow = memo(function RecordRow({ record, showDivider = false, showCopyId = false }: RecordRowProps) {
-  const { colors } = useTheme();
+  const { colors, palette } = useTheme();
   const [viewerOpen, setViewerOpen] = useState(false);
   const handleCopyId = async (e?: { stopPropagation?: () => void }) => {
     e?.stopPropagation?.();
@@ -45,6 +46,12 @@ export const RecordRow = memo(function RecordRow({ record, showDivider = false, 
   const title = record.counterparty?.trim() || record.categoryName || '未分类';
   const typeLabel = TYPE_LABEL[record.type] ?? '';
   const categoryName = record.categoryName ?? '未分类';
+  // 主题插槽：分类名 / 流水类型 → 自定义图标（未配置时保持原有纯文字行）
+  const categoryIcon =
+    palette.slots?.categoryIcons?.[categoryName] ??
+    palette.slots?.categoryIcons?.[record.categoryName ?? ''] ??
+    palette.slots?.categoryIcons?.[record.type] ??
+    null;
   // 账户列表:用于把账户名区分为「账户名 · 归属人」。
   // 放在这里而不是让各调用方传:RecordRow 有首页/流水/日历/统计明细 4 个使用点,
   // 由组件内部统一反查,口径才一致(代价是 4 处都会订阅 accounts,列表规模小,可接受)
@@ -64,6 +71,9 @@ export const RecordRow = memo(function RecordRow({ record, showDivider = false, 
       <View className="flex-row items-start gap-3 py-1">
         <View className="flex-1">
           <View className="flex-row items-center gap-1.5">
+            {categoryIcon ? (
+              <ExpoImage source={categoryIcon} style={{ width: 22, height: 22 }} contentFit="contain" />
+            ) : null}
             <Text numberOfLines={1} style={{ fontSize: 16, fontWeight: '700', color: colors.foreground }}>
               {title}
             </Text>

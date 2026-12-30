@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useTheme, alpha, useChartColors, glassCardStyle } from '@/theme';
+import { ThemeIcon } from '@/components/ui/ThemeIcon';
 import { useIsFocused } from 'expo-router';
 import {
   RefreshControl, ScrollView, View, Pressable, ActivityIndicator, FlatList, } from 'react-native';
@@ -52,15 +53,15 @@ const BALANCE_RANGES = [
 ];
 
 // ════════════════════════════════════════
-function SummaryCard({ icon: Icon, label, value, color }: {
-  icon: typeof TrendingUp; label: string; value: number; color: string;
+function SummaryCard({ icon: Icon, iconKey, label, value, color }: {
+  icon: typeof TrendingUp; iconKey: string; label: string; value: number; color: string;
 }) {
   const { colors, palette } = useTheme();
   return (
     <View style={[{ flex: 1, padding: 12, borderRadius: 12, gap: 6, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }, glassCardStyle(palette)]}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
         <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: alpha(color, 0.12), alignItems: 'center', justifyContent: 'center' }}>
-          <Icon size={15} color={color} />
+          <ThemeIcon name={iconKey} fallback={Icon} size={15} color={color} />
         </View>
         <Text style={{ fontSize: 12, color: colors.mutedForeground }}>{label}</Text>
       </View>
@@ -457,12 +458,12 @@ export default function StatsPage() {
     return (
     <View style={{ gap: 16 }}>
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <SummaryCard icon={TrendingUp} label="本月收入" value={overviewSummary.income} color={cc.income} />
-        <SummaryCard icon={TrendingDown} label="本月支出" value={overviewSummary.expense} color={cc.expense} />
+        <SummaryCard icon={TrendingUp} iconKey="income" label="本月收入" value={overviewSummary.income} color={cc.income} />
+        <SummaryCard icon={TrendingDown} iconKey="expense" label="本月支出" value={overviewSummary.expense} color={cc.expense} />
       </View>
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <SummaryCard icon={Activity} label="本月结余" value={overviewSummary.netIncome} color={overviewSummary.netIncome >= 0 ? cc.income : cc.expense} />
-        <SummaryCard icon={Wallet} label="本月转账" value={overviewSummary.transfer} color={cc.transfer} />
+        <SummaryCard icon={Activity} iconKey="net" label="本月结余" value={overviewSummary.netIncome} color={overviewSummary.netIncome >= 0 ? cc.income : cc.expense} />
+        <SummaryCard icon={Wallet} iconKey="transfer" label="本月转账" value={overviewSummary.transfer} color={cc.transfer} />
       </View>
 
       <ChartCard title="月度收支趋势">
@@ -658,12 +659,12 @@ export default function StatsPage() {
         <>
           {/* 汇总卡片(时间段) */}
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <SummaryCard icon={TrendingUp} label="总收入" value={timeSummary.income} color={cc.income} />
-            <SummaryCard icon={TrendingDown} label="总支出" value={timeSummary.expense} color={cc.expense} />
+            <SummaryCard icon={TrendingUp} iconKey="income" label="总收入" value={timeSummary.income} color={cc.income} />
+            <SummaryCard icon={TrendingDown} iconKey="expense" label="总支出" value={timeSummary.expense} color={cc.expense} />
           </View>
           <View style={{ flexDirection: 'row', gap: 8 }}>
-            <SummaryCard icon={Activity} label="净收入" value={timeSummary.netIncome} color={timeSummary.netIncome >= 0 ? cc.income : cc.expense} />
-            <SummaryCard icon={Wallet} label="转账总额" value={timeSummary.transfer} color={cc.transfer} />
+            <SummaryCard icon={Activity} iconKey="net" label="净收入" value={timeSummary.netIncome} color={timeSummary.netIncome >= 0 ? cc.income : cc.expense} />
+            <SummaryCard icon={Wallet} iconKey="transfer" label="转账总额" value={timeSummary.transfer} color={cc.transfer} />
           </View>
 
           {timeLoading ? (

@@ -15,6 +15,23 @@ import {
 import { recurringApi, type RecurringTransaction } from '../api/recurring'
 import { cn } from '@/lib/utils'
 import { useBookStore } from '../stores/book'
+import { useThemeContext } from '@/components/ThemeProvider'
+import { ThemeIcon } from '@/components/ThemeIcon'
+
+/** 主题卡片插画（slots.cardIllustrations[cardKey]）：渲染在卡片右下角 */
+function ThemeCardArt({ cardKey }: { cardKey: string }) {
+  const { theme } = useThemeContext()
+  const src = theme.slots?.cardIllustrations?.[cardKey]
+  if (!src) return null
+  return (
+    <img
+      src={src}
+      alt=""
+      className="pointer-events-none absolute bottom-3 right-4 z-10 h-16 w-16 object-contain"
+      style={{ imageRendering: 'pixelated' }}
+    />
+  )
+}
 import { useIsMobile } from '@/hooks/use-mobile'
 import { recordApi, type RecordItem, type RecordSummary } from '../api/record'
 import { accountApi, type AccountItem } from '../api/account'
@@ -116,6 +133,7 @@ export function HomePage() {
   const { currentBookId, books } = useBookStore()
   const currentBook = books.find((b) => b.id === currentBookId)
   const isMobile = useIsMobile()
+  const { theme } = useThemeContext()
 
   const navigate = useNavigate()
 
@@ -253,11 +271,14 @@ export function HomePage() {
   const netIcon = summary && summary.netIncome >= 0 ? TrendingUp : TrendingDown
   const netColor = summary && summary.netIncome > 0 ? 'text-[#22c55e] bg-[#22c55e]/10' : 'text-[#f97316] bg-[#f97316]/10'
   const statCards = [
-    { icon: Wallet, iconColor: 'text-[#3b82f6] bg-[#3b82f6]/10', label: '活跃账户', display: String(accountCount), prefix: '' },
-    { icon: ArrowUpCircle, iconColor: 'bg-primary text-primary-foreground', label: '本月收入', display: summary ? summary.income.toLocaleString() : '0', prefix: '¥' },
-    { icon: ArrowDownCircle, iconColor: RECORD_TYPE_BADGE_CLASS.EXPENSE, label: '本月支出', display: summary ? summary.expense.toLocaleString() : '0', prefix: '¥' },
-    { icon: netIcon, iconColor: netColor, label: '本月结余', display: summary ? summary.netIncome.toLocaleString() : '0', prefix: '¥' },
+    { icon: Wallet, iconName: 'accounts', iconColor: 'text-[#3b82f6] bg-[#3b82f6]/10', label: '活跃账户', display: String(accountCount), prefix: '' },
+    { icon: ArrowUpCircle, iconName: 'income', iconColor: 'bg-primary text-primary-foreground', label: '本月收入', display: summary ? summary.income.toLocaleString() : '0', prefix: '¥' },
+    { icon: ArrowDownCircle, iconName: 'expense', iconColor: RECORD_TYPE_BADGE_CLASS.EXPENSE, label: '本月支出', display: summary ? summary.expense.toLocaleString() : '0', prefix: '¥' },
+    { icon: netIcon, iconName: 'net', iconColor: netColor, label: '本月结余', display: summary ? summary.netIncome.toLocaleString() : '0', prefix: '¥' },
   ]
+  const statTint = (key: string) => theme.slots?.statCardColors?.[key as keyof NonNullable<typeof theme.slots.statCardColors>]
+  const decoPosClass = (pos: string) =>
+    pos === 'top-left' ? 'left-2 top-2' : pos === 'top-right' ? 'right-2 top-2' : pos === 'bottom-left' ? 'bottom-2 left-2' : pos === 'bottom-right' ? 'bottom-2 right-2' : 'left-1/2 top-2 -translate-x-1/2'
 
   const loans = recurring.filter((r) => r.recurringType === 'LOAN')
   const categoryTotal = categoryStats.reduce((s, c) => s + c.amount, 0)
@@ -266,6 +287,45 @@ export function HomePage() {
   return (
     // 单卡级排序:所有卡片是同一个 grid 的子项,靠 style.order 控制位置
     <div className="grid auto-rows-min grid-cols-1 items-start gap-6 md:grid-cols-2">
+      {/* 主题固定装饰图（slots.decorations） */}
+      {theme.slots?.decorations?.map((d, i) => (
+        <img
+          key={`theme-deco-${i}`}
+          src={d.image}
+          alt=""
+          className={`pointer-events-none fixed z-30 object-contain ${decoPosClass(d.position)}`}
+          style={{
+            width: d.size ?? 48,
+            height: d.size ?? 48,
+            opacity: d.opacity ?? 1,
+            imageRendering: 'pixelated',
+            transform: `translate(${d.offsetX ?? 0}px, ${d.offsetY ?? 0}px)`,
+          }}
+        />
+      ))}
+      {/* 主题顶部横幅（slots.headerBanner） */}
+      {theme.slots?.headerBanner && (
+        <div className="md:col-span-2">
+          <img
+            src={theme.slots.headerBanner}
+            alt=""
+            className="h-32 w-full rounded-2xl object-cover"
+            style={{ imageRendering: 'pixelated' }}
+          />
+        </div>
+      )}
+      {/* 主题插槽：首页主视觉插画 + 气泡文案 */}
+      {(theme.slots?.homeHero || theme.slots?.homeBannerText) && (
+        <div className="flex items-center gap-4 rounded-2xl border border-border bg-card px-5 py-4 md:col-span-2">
+          {theme.slots?.homeHero && (
+            <img src={theme.slots.homeHero} alt="" className="h-24 w-24 shrink-0 object-contain" />
+          )}
+          {theme.slots?.homeBannerText && (
+            <p className="whitespace-pre-line text-sm font-semibold leading-relaxed">{theme.slots.homeBannerText}</p>
+          )}
+        </div>
+      )}
+
       {/* 账本信息(可排序卡片) */}
       {currentBook ? (
         <div
@@ -309,11 +369,17 @@ export function HomePage() {
         {renderHandle('stats')}
         {isMobile ? (
         <div className="grid grid-cols-4 gap-2">
-          {statCards.map((c) => (
-            <Card key={c.label} className="bg-card border-border rounded-xl">
-              <CardContent className="flex flex-col items-center gap-1 p-2 min-w-0">
+          {statCards.map((c) => {
+            const tint = statTint(c.iconName)
+            return (
+            <Card
+              key={c.label}
+              className="bg-card border-border rounded-xl"
+              style={tint ? { backgroundColor: tint, borderColor: theme.slots?.statCardColors?.foreground ?? 'hsl(var(--border))' } : undefined}
+            >
+              <CardContent className="flex flex-col items-center gap-1 p-2 min-w-0" style={tint ? { color: theme.slots?.statCardColors?.foreground } : undefined}>
                 <div className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${c.iconColor}`}>
-                  <c.icon size={16} />
+                  <ThemeIcon name={c.iconName} fallback={c.icon} size={16} />
                 </div>
                 <span className="text-[11px] text-muted-foreground truncate w-full text-center">{c.label}</span>
                 {loading ? (
@@ -323,15 +389,22 @@ export function HomePage() {
                 )}
               </CardContent>
             </Card>
-          ))}
+            )
+          })}
         </div>
       ) : (
         <div className="shrink-0 grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-5">
-          {statCards.map((c) => (
-            <Card key={c.label} className="bg-card border-border rounded-2xl">
-              <CardContent className="flex flex-row items-start gap-4 p-6">
+          {statCards.map((c) => {
+            const tint = statTint(c.iconName)
+            return (
+            <Card
+              key={c.label}
+              className="bg-card border-border rounded-2xl"
+              style={tint ? { backgroundColor: tint, borderColor: theme.slots?.statCardColors?.foreground ?? 'hsl(var(--border))' } : undefined}
+            >
+              <CardContent className="flex flex-row items-start gap-4 p-6" style={tint ? { color: theme.slots?.statCardColors?.foreground } : undefined}>
                 <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 ${c.iconColor}`}>
-                  <c.icon size={22} />
+                  <ThemeIcon name={c.iconName} fallback={c.icon} size={22} />
                 </div>
                 <div>
                   {loading ? (
@@ -343,7 +416,8 @@ export function HomePage() {
                 </div>
               </CardContent>
             </Card>
-          ))}
+            )
+          })}
         </div>
         )}
       </div>
@@ -388,6 +462,7 @@ export function HomePage() {
           )}
         >
           {renderHandle('accounts')}
+          <ThemeCardArt cardKey="accounts" />
           <CardContent className="p-4">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-sm font-semibold">账户余额</h3>
@@ -430,6 +505,7 @@ export function HomePage() {
           )}
         >
           {renderHandle('budget')}
+          <ThemeCardArt cardKey="budget" />
           <CardContent className="p-4">
             <div className="mb-3 flex items-center justify-between">
               <div className="flex items-center gap-2">
@@ -616,6 +692,7 @@ export function HomePage() {
           )}
         >
           {renderHandle('trend')}
+          <ThemeCardArt cardKey="trend" />
           <CardContent className="p-4">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-sm font-semibold">近 6 月趋势</h3>
@@ -682,6 +759,7 @@ export function HomePage() {
           )}
         >
           {renderHandle('category')}
+          <ThemeCardArt cardKey="category" />
           <CardContent className="p-4">
             <div className="mb-3 flex items-center justify-between">
               <h3 className="text-sm font-semibold">分类分布（本月支出）</h3>
@@ -694,7 +772,14 @@ export function HomePage() {
               </button>
             </div>
             {categoryStats.length === 0 ? (
-              <p className="py-6 text-center text-xs text-muted-foreground">本月还没有支出</p>
+              theme.slots?.emptyState ? (
+                <div className="flex flex-col items-center py-4">
+                  <img src={theme.slots.emptyState} alt="" className="h-20 w-20 object-contain" />
+                  <p className="pt-1 text-center text-xs text-muted-foreground">本月还没有支出</p>
+                </div>
+              ) : (
+                <p className="py-6 text-center text-xs text-muted-foreground">本月还没有支出</p>
+              )
             ) : (
               <div className="space-y-2">
                 {categoryStats
@@ -703,10 +788,14 @@ export function HomePage() {
                   .slice(0, 5)
                   .map((c) => {
                     const pct = categoryTotal > 0 ? (c.amount / categoryTotal) * 100 : 0
+                    const slotIcon = theme.slots?.categoryIcons?.[c.categoryName] ?? theme.slots?.categoryIcons?.[c.categoryCode ?? '']
                     return (
                       <div key={`${c.categoryCode ?? 'none'}-${c.categoryName}`}>
                         <div className="mb-1 flex items-center justify-between text-xs">
-                          <span className="truncate">{c.categoryName || '未分类'}</span>
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            {slotIcon && <img src={slotIcon} alt="" className="h-5 w-5 shrink-0 object-contain" />}
+                            <span className="truncate">{c.categoryName || '未分类'}</span>
+                          </span>
                           {/* 分类分布统计的是支出 → 语义红 */}
                           <span className="shrink-0 tabular-nums text-[#ef4444]">
                             ¥{c.amount.toFixed(2)} <span className="text-muted-foreground">· {pct.toFixed(0)}%</span>
@@ -738,6 +827,7 @@ export function HomePage() {
         )}
       >
         {renderHandle('recent')}
+        <ThemeCardArt cardKey="recent" />
         <CardContent className="p-4">
           <div className="mb-2 flex items-center justify-between">
             <h3 className="text-sm font-semibold">最近流水</h3>
@@ -750,10 +840,19 @@ export function HomePage() {
             </button>
           </div>
           {recentRecords.length === 0 ? (
-            <p className="py-6 text-center text-xs text-muted-foreground">还没有流水</p>
+            theme.slots?.emptyState ? (
+              <div className="flex flex-col items-center py-4">
+                <img src={theme.slots.emptyState} alt="" className="h-20 w-20 object-contain" />
+                <p className="pt-1 text-center text-xs text-muted-foreground">还没有流水</p>
+              </div>
+            ) : (
+              <p className="py-6 text-center text-xs text-muted-foreground">还没有流水</p>
+            )
           ) : (
             <div className="divide-y divide-border">
-              {recentRecords.map((r) => (
+              {recentRecords.map((r) => {
+                const slotIcon = theme.slots?.categoryIcons?.[r.categoryCode ?? '']
+                return (
                 <button
                   key={r.id}
                   type="button"
@@ -763,6 +862,7 @@ export function HomePage() {
                   <span className="w-10 shrink-0 text-xs tabular-nums text-muted-foreground">
                     {formatDay(r.date)}
                   </span>
+                  {slotIcon && <img src={slotIcon} alt="" className="h-5 w-5 shrink-0 object-contain" />}
                   {/* 主体:转账只写「转账」,具体从哪个账户到哪个账户交给账户列 */}
                   <span className="min-w-0 flex-1 truncate">
                     {r.type === 'TRANSFER'
@@ -795,7 +895,8 @@ export function HomePage() {
                     ¥{r.amount.toFixed(2)}
                   </span>
                 </button>
-              ))}
+                )
+              })}
             </div>
           )}
         </CardContent>

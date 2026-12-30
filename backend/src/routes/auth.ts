@@ -8,9 +8,21 @@ import { authenticate } from '../middleware/auth.js'
 
 const updateProfileSchema = z.object({
   nickname: z.string().min(1).max(30).optional(),
-  theme: z.string().optional(),
+  theme: z.string().max(64).optional(),
+  mobileTheme: z.string().max(64).optional(),
+  themeLight: z.string().max(64).nullable().optional(),
+  themeDark: z.string().max(64).nullable().optional(),
+  mobileThemeLight: z.string().max(64).nullable().optional(),
+  mobileThemeDark: z.string().max(64).nullable().optional(),
   onboardingCompleted: z.boolean().optional(),
 })
+
+/** 映射类字段：空字符串视为清空（回退内置 light/dark） */
+function normalizeMapping(value: string | null): string | null {
+  if (value === null) return null
+  const trimmed = value.trim()
+  return trimmed ? trimmed : null
+}
 
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1),
@@ -103,6 +115,11 @@ export async function authRoutes(app: FastifyInstance) {
         nickname: user.nickname,
         role: user.role,
         theme: user.theme,
+        mobileTheme: user.mobileTheme,
+        themeLight: user.themeLight,
+        themeDark: user.themeDark,
+        mobileThemeLight: user.mobileThemeLight,
+        mobileThemeDark: user.mobileThemeDark,
         onboardingCompleted: user.onboardingCompleted,
       },
     }
@@ -158,15 +175,24 @@ export async function authRoutes(app: FastifyInstance) {
     }
 
     const payload = req.user as { id: string }
-    const data: Record<string, string | boolean> = {}
+    const data: Record<string, string | boolean | null> = {}
     if (parsed.data.nickname !== undefined) data.nickname = parsed.data.nickname
     if (parsed.data.theme !== undefined) data.theme = parsed.data.theme
+    if (parsed.data.mobileTheme !== undefined) data.mobileTheme = parsed.data.mobileTheme
+    if (parsed.data.themeLight !== undefined) data.themeLight = normalizeMapping(parsed.data.themeLight)
+    if (parsed.data.themeDark !== undefined) data.themeDark = normalizeMapping(parsed.data.themeDark)
+    if (parsed.data.mobileThemeLight !== undefined) data.mobileThemeLight = normalizeMapping(parsed.data.mobileThemeLight)
+    if (parsed.data.mobileThemeDark !== undefined) data.mobileThemeDark = normalizeMapping(parsed.data.mobileThemeDark)
     if (parsed.data.onboardingCompleted !== undefined) data.onboardingCompleted = parsed.data.onboardingCompleted
 
     return prisma.user.update({
       where: { id: payload.id },
       data,
-      select: { id: true, email: true, username: true, nickname: true, role: true, theme: true, onboardingCompleted: true },
+      select: {
+        id: true, email: true, username: true, nickname: true, role: true, theme: true,
+        mobileTheme: true, themeLight: true, themeDark: true, mobileThemeLight: true, mobileThemeDark: true,
+        onboardingCompleted: true,
+      },
     })
   })
 

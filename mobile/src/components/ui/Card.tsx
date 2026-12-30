@@ -103,6 +103,20 @@ export function Card({ children, className = '', style, onPress, variant = 'defa
     </View>
   ) : null;
 
+  // 内描边（双层像素边框）：innerBorderWidth > 0 时在卡面内侧再画一圈细边
+  const innerBorderWidth = palette.cardStyle.innerBorderWidth ?? 0;
+  const innerBorder = innerBorderWidth > 0 ? (
+    <View
+      pointerEvents="none"
+      style={[StyleSheet.absoluteFill, {
+        margin: 3,
+        borderWidth: innerBorderWidth,
+        borderColor: palette.cardStyle.innerBorderColor ?? colors.border,
+        borderRadius: Math.max(0, palette.radius.card - 3),
+      }]}
+    />
+  ) : null;
+
   if (variant === 'gradient') {
     const grad = (
       <LinearGradient
@@ -112,6 +126,7 @@ export function Card({ children, className = '', style, onPress, variant = 'defa
         style={[{ borderRadius: palette.radius.card, overflow: 'hidden' }, style]}
       >
         <View className={className}>{children}</View>
+        {innerBorder}
         {ornament}
       </LinearGradient>
     );
@@ -140,6 +155,7 @@ export function Card({ children, className = '', style, onPress, variant = 'defa
           style={[StyleSheet.absoluteFill, { opacity: palette.decor.cardImageOpacity ?? 0.55 }]}
         />
         {children}
+        {innerBorder}
         {ornament}
       </View>
     );
@@ -152,6 +168,7 @@ export function Card({ children, className = '', style, onPress, variant = 'defa
     const glassCard = (
       <View style={[base, style, glassCardStyle(palette)]} className={className}>
         {children}
+        {innerBorder}
         {ornament}
       </View>
     );
@@ -164,9 +181,9 @@ export function Card({ children, className = '', style, onPress, variant = 'defa
     // 否则 flexDirection 等布局样式不作用于子内容,导致按压卡与普通卡布局不一致
     return (
       <AnimatedPressable onPress={onPress}>
-        <View style={[base, style]} className={className}>{children}{ornament}</View>
+        <View style={[base, style]} className={className}>{children}{innerBorder}{ornament}</View>
       </AnimatedPressable>
     );
   }
-  return <View style={[base, style]} className={className}>{children}{ornament}</View>;
+  return <View style={[base, style]} className={className}>{children}{innerBorder}{ornament}</View>;
 }

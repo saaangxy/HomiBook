@@ -58,7 +58,11 @@ export class AuthService {
   async getUserById(id: string) {
     return prisma.user.findUnique({
       where: { id },
-      select: { id: true, email: true, username: true, nickname: true, role: true, status: true, theme: true, onboardingCompleted: true },
+      select: {
+        id: true, email: true, username: true, nickname: true, role: true, status: true,
+        theme: true, mobileTheme: true, themeLight: true, themeDark: true,
+        mobileThemeLight: true, mobileThemeDark: true, onboardingCompleted: true,
+      },
     })
   }
 }

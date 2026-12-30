@@ -8,7 +8,7 @@ import { getMcpCatalog } from '../services/mcp/registry.js'
 /** 读取 MCP 相关系统配置（缺省为关闭） */
 async function readMcpConfig() {
   const rows = await prisma.systemConfig.findMany({
-    where: { key: { in: ['mcpEnabled', 'mcpWriteEnabled'] } },
+    where: { key: { in: ['mcpEnabled', 'mcpWriteEnabled', 'mcpThemeEnabled'] } },
   })
   const values = new Map(rows.map((r) => [r.key, r.value]))
 
@@ -22,7 +22,11 @@ async function readMcpConfig() {
     }
   }
 
-  return { enabled: readBool('mcpEnabled'), writeEnabled: readBool('mcpWriteEnabled') }
+  return {
+    enabled: readBool('mcpEnabled'),
+    writeEnabled: readBool('mcpWriteEnabled'),
+    themeEnabled: readBool('mcpThemeEnabled'),
+  }
 }
 
 /** 无状态 Streamable HTTP：GET / DELETE 不支持（没有会话可管理） */
@@ -51,6 +55,7 @@ export async function mcpRoutes(app: FastifyInstance) {
           properties: {
             enabled: { type: 'boolean', description: '是否启用 MCP 服务' },
             writeEnabled: { type: 'boolean', description: '是否允许写操作' },
+            themeEnabled: { type: 'boolean', description: '是否允许主题工具' },
             endpoint: { type: 'string', description: 'MCP 接入地址' },
             tools: {
               type: 'array',
@@ -71,10 +76,11 @@ export async function mcpRoutes(app: FastifyInstance) {
       },
     },
   }, async () => {
-    const { enabled, writeEnabled } = await readMcpConfig()
+    const { enabled, writeEnabled, themeEnabled } = await readMcpConfig()
     return {
       enabled,
       writeEnabled,
+      themeEnabled,
       endpoint: '/api/mcp',
       tools: getMcpCatalog(),
     }
@@ -82,7 +88,7 @@ export async function mcpRoutes(app: FastifyInstance) {
 
   // MCP Streamable HTTP 入口（无状态：每个请求独立创建 server + transport）
   app.post('/', async (req, reply) => {
-    const { enabled, writeEnabled } = await readMcpConfig()
+    const { enabled, writeEnabled, themeEnabled } = await readMcpConfig()
     if (!enabled) {
       return reply.status(503).send({
         jsonrpc: '2.0',
@@ -95,7 +101,7 @@ export async function mcpRoutes(app: FastifyInstance) {
 
     reply.hijack()
 
-    const server = createMcpServer({ userId, writeEnabled })
+    const server = createMcpServer({ userId, writeEnabled, themeEnabled })
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: undefined,
       enableJsonResponse: true,

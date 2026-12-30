@@ -1,6 +1,8 @@
 import { type ReactNode } from 'react';
 import { View } from 'react-native';
 import Animated from 'react-native-reanimated';
+import { Image as ExpoImage } from 'expo-image';
+import { useTheme } from '@/theme';
 import { Text } from '@/components/ui/Text';
 import { Button } from '@/components/ui/Button';
 import { useAppearStyle } from '@/components/ui/useAppearAnimation';
@@ -16,6 +18,8 @@ interface EmptyStateProps {
 
 // 空状态:插画淡入 + 文案 + 延迟弹出的主操作按钮(共享值驱动,替代 entering —— 见 useAppearAnimation.ts 顶部说明)
 export function EmptyState({ icon, title, description, actionLabel, onAction }: EmptyStateProps) {
+  const { palette } = useTheme();
+  const themeEmpty = palette.slots?.emptyState;
   const iconAnim = useAppearStyle({ active: true, duration: 320 });
   const titleAnim = useAppearStyle({ active: true, offsetY: 12, delay: 100 });
   const actionAnim = useAppearStyle({ active: true, offsetY: 12, delay: 300 });
@@ -23,7 +27,9 @@ export function EmptyState({ icon, title, description, actionLabel, onAction }: 
   return (
     <View style={{ alignItems: 'center', paddingVertical: 48, paddingHorizontal: 32 }}>
       <Animated.View style={iconAnim}>
-        {typeof icon === 'string' ? (
+        {themeEmpty ? (
+          <ExpoImage source={themeEmpty} style={{ width: 96, height: 96 }} contentFit="contain" />
+        ) : typeof icon === 'string' ? (
           <Text style={{ fontSize: 56, textAlign: 'center' }}>{icon}</Text>
         ) : (
           icon

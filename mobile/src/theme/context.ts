@@ -2,6 +2,8 @@ import { createContext, useContext } from 'react';
 import {
   defaultThemeId,
   getPalette,
+  paletteOrder,
+  type CustomMobileThemeDef,
   type Palette,
   type PaletteId,
   type ThemeColors,
@@ -29,6 +31,16 @@ export interface ThemeContextValue {
   /** 兼容旧接口:映射为 light/dark */
   setDark: (dark: boolean) => void;
   toggleTheme: () => void;
+  /** 全部可选主题 id：内置 paletteOrder + 已加载的自定义移动端主题 */
+  paletteIds: string[];
+  /** 自定义移动端主题 id 列表 */
+  customPaletteIds: string[];
+  /** 「跟随系统」浅色/深色主题映射（'' 表示内置 light/dark） */
+  systemLightTheme: string;
+  systemDarkTheme: string;
+  setSystemMapping: (light: string | null, dark: string | null) => void;
+  /** 用后端下发的移动端主题定义刷新自定义调色板 */
+  setCustomMobileThemes: (items: Array<{ id: string; def: CustomMobileThemeDef }>) => void;
 }
 
 export const ThemeContext = createContext<ThemeContextValue>({
@@ -42,6 +54,12 @@ export const ThemeContext = createContext<ThemeContextValue>({
   setThemeId: () => {},
   setDark: () => {},
   toggleTheme: () => {},
+  paletteIds: paletteOrder,
+  customPaletteIds: [],
+  systemLightTheme: '',
+  systemDarkTheme: '',
+  setSystemMapping: () => {},
+  setCustomMobileThemes: () => {},
 });
 
 export function useTheme() {

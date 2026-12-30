@@ -1,3 +1,40 @@
+export interface ThemeDecoration {
+  image: string
+  position: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right' | 'top-center'
+  offsetX?: number
+  offsetY?: number
+  size?: number
+  opacity?: number
+}
+
+export interface ThemeSlots {
+  /** 首页主视觉插画 URL */
+  homeHero?: string
+  /** 首页气泡文案 */
+  homeBannerText?: string
+  /** 空状态插画 URL */
+  emptyState?: string
+  /** 分类名/分类编码 → 图标 URL */
+  categoryIcons?: Record<string, string>
+  /** 功能图标名 → 图标 URL */
+  iconSet?: Record<string, string>
+  /** 语义卡片配色（收入/支出/结余/账户） */
+  statCardColors?: {
+    income?: string
+    expense?: string
+    net?: string
+    accounts?: string
+    foreground?: string
+    mutedForeground?: string
+  }
+  /** 卡片 key → 插画 URL */
+  cardIllustrations?: Record<string, string>
+  /** 首页顶部横幅 URL */
+  headerBanner?: string
+  /** 固定装饰图 */
+  decorations?: ThemeDecoration[]
+}
+
 export interface Theme {
   id: string
   name: string
@@ -5,6 +42,8 @@ export interface Theme {
   vars: Record<string, string>
   fontFamily: string
   mode: 'light' | 'dark'
+  /** 主题插槽（自定义主题由 theme.json 的 slots 提供，路径已转为素材 URL） */
+  slots?: ThemeSlots
 }
 
 export const themes: Record<string, Theme> = {

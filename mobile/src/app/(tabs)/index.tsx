@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { router, useIsFocused } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image as ExpoImage } from 'expo-image';
 import { ArrowDownRight, ArrowUpRight, CalendarClock, Camera, ChevronRight, FileUp, MessageSquareText, Plus } from 'lucide-react-native';
 import { useTheme, alpha, glassCardStyle } from '@/theme';
 import { useAuth } from '@/stores/auth';
@@ -233,10 +234,52 @@ export default function HomeScreen() {
   const heroPanel = alpha(heroFg, 0.14);
   /** 白字渐变上再压一层极淡暗纱,保证浅色主题的亮端也够对比 */
   const heroScrim = heroFg === '#ffffff' ? alpha('#000000', 0.12) : 'transparent';
+  const statColors = palette.slots?.statCardColors;
+  const decoStyle = (d: NonNullable<NonNullable<typeof palette.slots>['decorations']>[number]) => {
+    const size = d.size ?? 48;
+    const base = { position: 'absolute' as const, width: size, height: size, opacity: d.opacity ?? 1, zIndex: 5 };
+    const ox = d.offsetX ?? 0;
+    const oy = d.offsetY ?? 0;
+    switch (d.position) {
+      case 'top-left': return { ...base, top: oy, left: ox };
+      case 'top-right': return { ...base, top: oy, right: ox };
+      case 'bottom-left': return { ...base, bottom: oy, left: ox };
+      case 'bottom-right': return { ...base, bottom: oy, right: ox };
+      default: return { ...base, top: oy, alignSelf: 'center' as const };
+    }
+  };
 
   return (
     <Screen scroll tabInset refreshing={refreshing} onRefresh={onRefresh}>
-      <View className="px-5 pt-4">
+      <View className="px-5 pt-4" style={{ position: 'relative' }}>
+        {/* 主题固定装饰图（slots.decorations） */}
+        {palette.slots?.decorations?.map((d, i) => (
+          <ExpoImage key={`deco-${i}`} source={d.image} style={decoStyle(d)} contentFit="contain" pointerEvents="none" />
+        ))}
+        {/* 主题顶部横幅（slots.headerBanner） */}
+        {palette.slots?.headerBanner ? (
+          <ExpoImage
+            source={palette.slots.headerBanner}
+            style={{ width: '100%', height: 116, marginBottom: 12, borderRadius: palette.radius.card }}
+            contentFit="cover"
+          />
+        ) : null}
+        {/* 主题插槽：首页主视觉插画 + 气泡文案（自定义主题通过 slots 提供） */}
+        {(palette.slots?.homeHero || palette.slots?.homeBannerText) ? (
+          <FadeInView>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 }}>
+              {palette.slots?.homeHero ? (
+                <ExpoImage source={palette.slots.homeHero} style={{ width: 92, height: 92 }} contentFit="contain" />
+              ) : null}
+              {palette.slots?.homeBannerText ? (
+                <View style={{ flex: 1, paddingHorizontal: 14, paddingVertical: 10, borderRadius: palette.radius.card, borderWidth: 2, borderColor: colors.border, backgroundColor: colors.card }}>
+                  <Text style={{ fontSize: 14, fontWeight: '700', lineHeight: 20 }}>{palette.slots.homeBannerText}</Text>
+                </View>
+              ) : null}
+            </View>
+          </FadeInView>
+        ) : null}
+
         {/* 问候 + AI 助手融合:问候为主视觉,右上角 AI 入口、下方一行洞察。
             未启用 AI ⇒ 只剩问候;已启用未配置 ⇒ 洞察位提示去设置 */}
         <FadeInView>
@@ -320,23 +363,23 @@ export default function HomeScreen() {
                     {formatMoneyShort(d.net)}
                   </Text>
 
-                  {/* 收支两个块:语义色标识,底色与卡片同系 */}
+                  {/* 收支两个块:语义色标识,底色与卡片同系;主题 statCardColors 可分别定制收入/支出卡片底色 */}
                   <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
-                    <View style={{ flex: 1, borderRadius: 12, backgroundColor: heroPanel, paddingVertical: 8, paddingHorizontal: 10 }}>
+                    <View style={{ flex: 1, borderRadius: 12, backgroundColor: statColors?.income ?? heroPanel, paddingVertical: 8, paddingHorizontal: 10 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                         <ArrowUpRight size={11} color={colors.income} />
-                        <Text style={{ color: heroMuted, fontSize: 10.5 }}>收入</Text>
+                        <Text style={{ color: statColors?.foreground ?? heroMuted, fontSize: 10.5 }}>收入</Text>
                       </View>
-                      <Text style={{ color: heroFg, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'], marginTop: 2 }}>
+                      <Text style={{ color: statColors?.foreground ?? heroFg, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'], marginTop: 2 }}>
                         {formatMoneyShort(d.income)}
                       </Text>
                     </View>
-                    <View style={{ flex: 1, borderRadius: 12, backgroundColor: heroPanel, paddingVertical: 8, paddingHorizontal: 10 }}>
+                    <View style={{ flex: 1, borderRadius: 12, backgroundColor: statColors?.expense ?? heroPanel, paddingVertical: 8, paddingHorizontal: 10 }}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                         <ArrowDownRight size={11} color={colors.expense} />
-                        <Text style={{ color: heroMuted, fontSize: 10.5 }}>支出</Text>
+                        <Text style={{ color: statColors?.foreground ?? heroMuted, fontSize: 10.5 }}>支出</Text>
                       </View>
-                      <Text style={{ color: heroFg, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'], marginTop: 2 }}>
+                      <Text style={{ color: statColors?.foreground ?? heroFg, fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'], marginTop: 2 }}>
                         {formatMoneyShort(d.expense)}
                       </Text>
                     </View>
@@ -348,6 +391,15 @@ export default function HomeScreen() {
 
             {/* 极淡暗纱:压在白字渐变上,保证浅色主题的亮端也够对比 */}
             <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: heroScrim }]} />
+            {/* 主题卡片插画（slots.cardIllustrations.hero）：如现金流宝箱 */}
+            {palette.slots?.cardIllustrations?.hero ? (
+              <ExpoImage
+                source={palette.slots.cardIllustrations.hero}
+                style={{ position: 'absolute', right: 8, bottom: 6, width: 68, height: 68, opacity: 0.96 }}
+                contentFit="contain"
+                pointerEvents="none"
+              />
+            ) : null}
           </Card>
         </FadeInView>
 

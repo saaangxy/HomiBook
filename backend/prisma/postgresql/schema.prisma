@@ -19,6 +19,11 @@ model User {
   role      String   @default("USER")
   status    String   @default("ACTIVE")
   theme     String   @default("system")
+  mobileTheme String?
+  themeLight String?
+  themeDark String?
+  mobileThemeLight String?
+  mobileThemeDark String?
   onboardingCompleted Boolean @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -37,6 +42,21 @@ model User {
   aiConfig         UserAIConfig?
   providerConfigs      UserProviderConfig[]
   voiceAsrConfigs      VoiceAsrConfig[]
+  customThemes         CustomTheme[]
+}
+
+// 自定义主题：ownerId 为 null 表示管理员发布的全局主题；web / mobile 两套定义独立存储
+model CustomTheme {
+  id             String   @id
+  ownerId        String?
+  owner          User?    @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  webManifest    String? @db.Text
+  webCss         String? @db.Text
+  mobileManifest String? @db.Text
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([ownerId])
 }
 
 // 账本

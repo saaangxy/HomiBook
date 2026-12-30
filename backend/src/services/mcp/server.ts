@@ -10,6 +10,13 @@ import { assertIsMember } from '../ai/security.js'
 import { logToolCall } from '../ai/audit.js'
 import { runTool } from '../ai/runtime/run-tool.js'
 import { listMcpTools, type McpToolMeta } from './registry.js'
+import { THEME_GUIDE_MARKDOWN } from '../themes/guide.js'
+import {
+  deleteTheme,
+  listThemes,
+  uploadThemeSpec,
+  type ThemeSpecInput,
+} from '../themes/service.js'
 
 /** 默认账本：优先自己创建的账本，其次加入的账本 */
 export async function resolveBookId(userId: string, explicit?: string): Promise<string> {
@@ -76,13 +83,13 @@ function asInputSchema(meta: McpToolMeta) {
 }
 
 /** 单次请求的 MCP Server（无状态传输，每个 HTTP 请求独立创建） */
-export function createMcpServer(opts: { userId: string; writeEnabled: boolean }) {
+export function createMcpServer(opts: { userId: string; writeEnabled: boolean; themeEnabled: boolean }) {
   const server = new Server(
     { name: 'homibook', version: APP_VERSION },
     { capabilities: { tools: {} } },
   )
 
-  const tools = listMcpTools(opts.writeEnabled)
+  const tools = listMcpTools(opts.writeEnabled, opts.themeEnabled)
   const toolMap = new Map(tools.map((t) => [t.name, t]))
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
@@ -114,6 +121,36 @@ export function createMcpServer(opts: { userId: string; writeEnabled: boolean })
       if (meta.name === 'list_books') {
         const data = await listBooks(opts.userId)
         return { content: [{ type: 'text', text: toText(data) }] }
+      }
+
+      // MCP 层自带的主题工具
+      if (meta.name === 'get_theme_guide') {
+        return { content: [{ type: 'text', text: THEME_GUIDE_MARKDOWN }] }
+      }
+      if (meta.name === 'list_themes') {
+        const platform = args.platform === 'web' || args.platform === 'mobile' ? args.platform : undefined
+        const all = await listThemes(opts.userId)
+        const data = platform
+          ? all.filter((t) => (platform === 'web' ? !!t.web : !!t.mobile))
+          : all
+        return { content: [{ type: 'text', text: toText(data) }] }
+      }
+      if (meta.name === 'upload_theme' || meta.name === 'delete_theme') {
+        const user = await prisma.user.findUnique({ where: { id: opts.userId }, select: { role: true } })
+        const isAdmin = user?.role === 'ADMIN'
+        if (meta.name === 'upload_theme') {
+          const theme = await uploadThemeSpec({
+            userId: opts.userId,
+            isAdmin,
+            spec: args as ThemeSpecInput,
+          })
+          return { content: [{ type: 'text', text: toText(theme) }] }
+        }
+        if (typeof args.id !== 'string' || !args.id) {
+          return { content: [{ type: 'text', text: '缺少参数 id' }], isError: true }
+        }
+        await deleteTheme(args.id, opts.userId, isAdmin)
+        return { content: [{ type: 'text', text: toText({ success: true }) }] }
       }
 
       const tool = meta.tool

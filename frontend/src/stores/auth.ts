@@ -8,6 +8,11 @@ interface User {
   nickname: string | null
   role: string
   theme: string
+  mobileTheme?: string
+  themeLight?: string | null
+  themeDark?: string | null
+  mobileThemeLight?: string | null
+  mobileThemeDark?: string | null
   /** 是否已完成/跳过配置引导（仅管理员首次登录展示） */
   onboardingCompleted?: boolean
 }

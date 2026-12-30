@@ -33,6 +33,8 @@ import { AIAssistantModal } from '@/components/chrome/AIAssistantModal';
 import { AiPetDock } from '@/components/chrome/AiPetDock';
 import { ToastHost } from '@/components/chrome/Toast';
 import { recordTouchPoint } from '@/lib/last-touch';
+import { preloadVoicePrefs, refreshVoiceEnabled } from '@/services/voice';
+import { preloadVoiceRuntime } from '@/services/voice-local';
 
 // native splash 保持到字体就绪(自定义开屏首帧渲染后由下方 hideAsync 隐藏),避免闪现空白页
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -78,6 +80,17 @@ export default function RootLayout() {
   useEffect(() => {
     if (fontsLoaded) SplashScreen.hideAsync().catch(() => {});
   }, [fontsLoaded]);
+
+  // 应用启动时若开启了语音记账，预热语音采集（模块加载/音频会话/偏好缓存），
+  // 避免首次长按语音才做冷启动初始化而等待很久甚至超时
+  useEffect(() => {
+    void (async () => {
+      const enabled = await refreshVoiceEnabled();
+      if (!enabled) return;
+      preloadVoicePrefs();
+      await preloadVoiceRuntime();
+    })();
+  }, []);
 
   if (!fontsLoaded) return null;
 

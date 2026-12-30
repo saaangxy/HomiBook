@@ -955,6 +955,8 @@ export function ChatWindow({
                 onPointerDown={(e) => {
                   if (!voiceEnabled) return
                   if (voice.status !== 'idle' || isCurrentStreaming || importing || uploadingFiles || !currentBookId) return
+                  // 输入框有文字时长按保留浏览器原生选字/选择文本，不触发语音输入
+                  if (input.trim()) return
                   if (e.pointerType === 'mouse' && e.button !== 0) return
                   voicePointerIdRef.current = e.pointerId
                   voicePressStart(e.clientY)

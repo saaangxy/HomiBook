@@ -17,18 +17,20 @@ interface TabMeta {
   name: string;
   label: string;
   icon: LucideIcon;
+  /** 主题功能图标集（iconSet）中的键名 */
+  iconKey: string;
 }
 
 const TABS: TabMeta[] = [
-  { name: 'index', label: '首页', icon: LayoutDashboard },
-  { name: 'calendar', label: '流水日历', icon: CalendarDays },
-  { name: 'stats', label: '统计', icon: BarChart3 },
-  { name: 'settings', label: '设置', icon: Settings },
+  { name: 'index', label: '首页', icon: LayoutDashboard, iconKey: 'home' },
+  { name: 'calendar', label: '流水日历', icon: CalendarDays, iconKey: 'calendar' },
+  { name: 'stats', label: '统计', icon: BarChart3, iconKey: 'stats' },
+  { name: 'settings', label: '设置', icon: Settings, iconKey: 'settings' },
 ];
 
 /** 单个 tab:激活时图标放大 1.15 + 上浮 2px,标签着色 */
 function TabItem({ meta, active, onPress }: { meta: TabMeta; active: boolean; onPress: () => void }) {
-  const { sidebar } = useTheme();
+  const { sidebar, palette } = useTheme();
   const progress = useSharedValue(active ? 1 : 0);
 
   useEffect(() => {
@@ -43,6 +45,8 @@ function TabItem({ meta, active, onPress }: { meta: TabMeta; active: boolean; on
   }));
 
   const Icon = meta.icon;
+  // 主题功能图标集：iconSet 命中时用像素图标替换内置图标
+  const slotIcon = palette.slots?.iconSet?.[meta.iconKey];
   return (
     <Pressable
       onPress={() => {
@@ -52,7 +56,11 @@ function TabItem({ meta, active, onPress }: { meta: TabMeta; active: boolean; on
       style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4 }}
     >
       <Animated.View style={iconStyle}>
-        <Icon size={22} color={active ? sidebar.primary : sidebar.accentForeground} strokeWidth={active ? 2.2 : 1.8} />
+        {slotIcon ? (
+          <ExpoImage source={slotIcon} style={{ width: 22, height: 22, opacity: active ? 1 : 0.82 }} contentFit="contain" />
+        ) : (
+          <Icon size={22} color={active ? sidebar.primary : sidebar.accentForeground} strokeWidth={active ? 2.2 : 1.8} />
+        )}
       </Animated.View>
       <Text style={{ fontSize: 10, color: active ? sidebar.primary : sidebar.accentForeground, fontWeight: active ? '600' : '400' }}>
         {meta.label}
@@ -122,6 +130,115 @@ export function MobileTabBar({ state, navigation }: { state: { index: number; ro
   const fabShadow = fab.shadow === 'hard'
     ? { shadowColor: palette.colors.foreground, shadowOpacity: 0.35, shadowRadius: 0, shadowOffset: { width: 3, height: 3 }, elevation: fab.image ? 0 : 4 }
     : { shadowColor: colors.primary, shadowOpacity: 0.4, shadowRadius: 12, shadowOffset: { width: 0, height: 5 }, elevation: fab.image ? 0 : 8 };
+
+  // 主题分离式底栏（slots.tabBar.variant = 'separated'）：每个 Tab 为独立圆角按钮，支持逐 Tab 色号与像素图标
+  const tabBar = palette.slots?.tabBar;
+  if (tabBar?.variant === 'separated') {
+    const barRadius = tabBar.radius ?? 12;
+    const renderSeparatedTab = (meta: TabMeta) => {
+      const active = !!actives[meta.name];
+      const perTab = tabBar.tabColors?.[meta.iconKey];
+      const bg = active
+        ? (perTab?.activeBackground ?? tabBar.activeBackground ?? tabBar.buttonBackground ?? colors.card)
+        : (perTab?.background ?? tabBar.buttonBackground ?? colors.card);
+      const fg = active
+        ? (perTab?.activeForeground ?? tabBar.activeForeground ?? tabBar.foreground ?? colors.foreground)
+        : (perTab?.foreground ?? tabBar.foreground ?? colors.foreground);
+      const bd = active
+        ? (perTab?.activeBorder ?? tabBar.activeBorder ?? tabBar.border ?? colors.border)
+        : (perTab?.border ?? tabBar.border ?? colors.border);
+      const Icon = meta.icon;
+      const slotIcon = palette.slots?.iconSet?.[meta.iconKey];
+      return (
+        <Pressable
+          key={meta.name}
+          onPress={() => {
+            haptics.tap();
+            navigation.navigate(meta.name);
+          }}
+          style={{
+            flex: 1,
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 3,
+            paddingVertical: 7,
+            paddingHorizontal: 4,
+            borderRadius: barRadius,
+            borderWidth: 2,
+            borderColor: bd,
+            backgroundColor: bg,
+            shadowColor: palette.colors.foreground,
+            shadowOpacity: 0.28,
+            shadowRadius: 0,
+            shadowOffset: { width: 2, height: 2 },
+            elevation: 3,
+          }}
+        >
+          {slotIcon ? (
+            <ExpoImage source={slotIcon} style={{ width: 22, height: 22, opacity: active ? 1 : 0.88 }} contentFit="contain" />
+          ) : (
+            <Icon size={20} color={fg} strokeWidth={active ? 2.2 : 1.8} />
+          )}
+          <Text style={{ fontSize: 10, color: fg, fontWeight: active ? '700' : '500' }} numberOfLines={1}>
+            {meta.label}
+          </Text>
+        </Pressable>
+      );
+    };
+    const fabIcon = palette.slots?.iconSet?.fab;
+    return (
+      <View
+        pointerEvents="box-none"
+        style={{
+          position: 'absolute',
+          left: 0,
+          right: 0,
+          bottom: 0,
+          paddingHorizontal: 10,
+          paddingTop: 6,
+          paddingBottom: Math.max(insets.bottom, 8),
+          backgroundColor: tabBar.barBackground ?? 'transparent',
+        }}
+      >
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 6 }}>
+          {renderSeparatedTab(TABS[0])}
+          {renderSeparatedTab(TABS[1])}
+          <View style={{ width: 58, alignItems: 'center', justifyContent: 'center' }}>
+            <AnimatedPressable
+              onPress={() => {
+                haptics.medium();
+                openRecord();
+              }}
+              haptic={false}
+              style={{
+                width: 54,
+                height: 54,
+                borderRadius: barRadius + 2,
+                backgroundColor: tabBar.fabBackground ?? colors.primary,
+                alignItems: 'center',
+                justifyContent: 'center',
+                borderWidth: 3,
+                borderColor: tabBar.fabBorder ?? tabBar.border ?? colors.border,
+                shadowColor: palette.colors.foreground,
+                shadowOpacity: 0.35,
+                shadowRadius: 0,
+                shadowOffset: { width: 3, height: 3 },
+                elevation: 4,
+              }}
+            >
+              {fabIcon ? (
+                <ExpoImage source={fabIcon} style={{ width: 30, height: 30 }} contentFit="contain" />
+              ) : (
+                <Plus size={26} color={tabBar.fabForeground ?? colors.primaryForeground} strokeWidth={2.6} />
+              )}
+            </AnimatedPressable>
+          </View>
+          {renderSeparatedTab(TABS[2])}
+          {renderSeparatedTab(TABS[3])}
+        </View>
+      </View>
+    );
+  }
 
   return (
     // 悬浮胶囊:外层透明留边,内层圆角药丸

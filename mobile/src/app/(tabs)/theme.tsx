@@ -1,8 +1,8 @@
-import { View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Check, ChevronLeft, MonitorSmartphone } from 'lucide-react-native';
-import { useTheme, haptics, paletteOrder, getPalette, alpha, ThemeBackdrop, type Palette } from '@/theme';
+import { useTheme, haptics, getPalette, alpha, ThemeBackdrop, type Palette } from '@/theme';
 import { Screen } from '@/components/Screen';
 import { Text } from '@/components/ui/Text';
 import { FadeInView } from '@/components/FadeInView';
@@ -95,9 +95,26 @@ function ThemeCard({ palette, index }: { palette: Palette; index: number }) {
 }
 
 export default function ThemeScreen() {
-  const { colors, themeId, setThemeId } = useTheme();
+  const {
+    colors, themeId, setThemeId, paletteIds, customPaletteIds,
+    systemLightTheme, systemDarkTheme, setSystemMapping,
+  } = useTheme();
   const router = useRouter();
   const systemActive = themeId === 'system';
+  const mappingRows = [
+    {
+      label: '系统浅色模式主题',
+      fallback: '默认（内置浅色）',
+      value: systemLightTheme,
+      onChange: (v: string) => setSystemMapping(v || null, systemDarkTheme || null),
+    },
+    {
+      label: '系统深色模式主题',
+      fallback: '默认（内置深色）',
+      value: systemDarkTheme,
+      onChange: (v: string) => setSystemMapping(systemLightTheme || null, v || null),
+    },
+  ];
 
   return (
     <Screen scroll tabInset>
@@ -147,15 +164,56 @@ export default function ThemeScreen() {
           </AnimatedPressable>
         </FadeInView>
 
+        {/* 跟随系统时的浅色/深色主题映射 */}
+        <FadeInView>
+          <View style={{ borderRadius: 16, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, padding: 12, marginBottom: 16 }}>
+            <Text style={{ fontSize: 14, fontWeight: '600' }}>跟随系统时使用</Text>
+            <Text variant="muted" style={{ fontSize: 11, marginTop: 2 }}>
+              系统浅色 / 深色模式下分别使用哪个主题（可选内置或自定义主题）
+            </Text>
+            {mappingRows.map((row) => (
+              <View key={row.label} style={{ marginTop: 10 }}>
+                <Text variant="muted" style={{ fontSize: 11, marginBottom: 6 }}>{row.label}</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+                  {[{ id: '', name: row.fallback }, ...paletteIds.map((id) => ({ id, name: getPalette(id).name }))].map((opt) => {
+                    const active = row.value === opt.id;
+                    return (
+                      <AnimatedPressable
+                        key={opt.id || 'default'}
+                        onPress={() => {
+                          row.onChange(opt.id);
+                          haptics.tap();
+                        }}
+                        style={{
+                          paddingHorizontal: 12,
+                          paddingVertical: 6,
+                          borderRadius: 999,
+                          borderWidth: 1,
+                          borderColor: active ? colors.primary : colors.border,
+                          backgroundColor: active ? colors.primary : colors.muted,
+                        }}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: active ? '600' : '400', color: active ? colors.primaryForeground : colors.foreground }}>
+                          {opt.name}
+                        </Text>
+                      </AnimatedPressable>
+                    );
+                  })}
+                </ScrollView>
+              </View>
+            ))}
+          </View>
+        </FadeInView>
+
         {/* 主题网格 */}
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 14 }}>
-          {paletteOrder.map((id, i) => (
+          {paletteIds.map((id, i) => (
             <ThemeCard key={id} palette={getPalette(id)} index={i + 1} />
           ))}
         </View>
 
         <Text variant="muted" style={{ fontSize: 12, textAlign: 'center', marginTop: 20, lineHeight: 18 }}>
-          主题偏好保存在本机;登录后同步到账号,与网页端共享
+          主题偏好与系统映射保存在本机;登录后按账号同步（Web 与移动端各自独立选择{customPaletteIds.length > 0 ? `，已加载 ${customPaletteIds.length} 个自定义主题` : ''}）
         </Text>
       </View>
     </Screen>

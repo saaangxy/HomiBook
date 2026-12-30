@@ -2,7 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import * as authService from '@/services/auth';
 import type { ServerCredential } from '@/services/auth';
 import { clearCredential, getCredential, isCredentialExpired, setUnauthorizedHandler } from '@/services/http';
-import { palettes, useTheme, type ThemeId } from '@/theme';
+import { hasPalette, useTheme } from '@/theme';
+import { fetchMobileThemes } from '@/services/themes';
 import { useChatStore } from '@/stores/chat';
 import { resetRegisteredCaches } from '@/stores/account-cache';
 import type { Server, UserInfo } from '@/types';
@@ -55,36 +56,78 @@ function clearAccountCaches() {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const { themeId, setThemeId } = useTheme();
+  const {
+    themeId, setThemeId, systemLightTheme, systemDarkTheme, setSystemMapping, setCustomMobileThemes,
+  } = useTheme();
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [user, setUser] = useState<UserInfo | null>(null);
   const [currentServer, setCurrentServer] = useState<Server | null>(null);
   const [servers, setServers] = useState<Server[]>([]);
   const [ready, setReady] = useState(false);
 
-  // 账号主题同步到本机(与网页端共享 user.theme)
+  // 拉取后端自定义主题（只消费 mobile 定义），刷新移动端调色板注册表
+  const loadThemes = useCallback(async () => {
+    try {
+      const items = await fetchMobileThemes();
+      setCustomMobileThemes(items);
+    } catch {
+      // 离线/旧后端不影响内置主题
+    }
+  }, [setCustomMobileThemes]);
+
+  // 账号移动端主题同步到本机（独立字段 mobileTheme；旧数据无该字段时从共享的 theme 初始化）
   // lastServerSyncRef:记录最近一次「服务器 → 本机」下行的值,防止上行 effect 把下行误判为本机切换而回传
   const lastServerSyncRef = useRef<string | null>(null);
-  const syncTheme = useCallback(
+  const resolveServerMobileTheme = useCallback((me: UserInfo): string => {
+    if (typeof me.mobileTheme === 'string' && me.mobileTheme) return me.mobileTheme;
+    if (me.theme && (me.theme === 'system' || hasPalette(me.theme))) return me.theme;
+    return 'system';
+  }, []);
+  const syncMobileTheme = useCallback(
     (theme: string) => {
-      if ((theme === 'system' || theme in palettes) && theme !== themeId) {
+      if (theme !== themeId) {
         lastServerSyncRef.current = theme;
-        setThemeId(theme as ThemeId);
+        setThemeId(theme);
       }
     },
     [themeId, setThemeId],
   );
 
-  // 本机主题上行:登录态且与账号不一致时上传到服务器(与网页端共享;失败静默,不影响本地)
+  // 应用服务器返回的用户信息：同步移动端主题、系统映射并刷新自定义主题列表
+  const applyServerUser = useCallback(
+    (me: UserInfo) => {
+      setUser(me);
+      syncMobileTheme(resolveServerMobileTheme(me));
+      setSystemMapping(me.mobileThemeLight ?? null, me.mobileThemeDark ?? null);
+      void loadThemes();
+    },
+    [syncMobileTheme, resolveServerMobileTheme, setSystemMapping, loadThemes],
+  );
+
+  // 本机移动端主题上行:登录态且与账号不一致时上传到服务器(失败静默,不影响本地)
   useEffect(() => {
     if (!isLoggedIn || !user) return;
-    if (themeId === user.theme) return; // 已与服务器一致
+    const serverTheme = resolveServerMobileTheme(user);
+    if (themeId === serverTheme) return; // 已与服务器一致
     if (lastServerSyncRef.current === themeId) return; // 本次变化源自服务器下行,防环
     lastServerSyncRef.current = themeId;
-    authService.apiUpdateTheme(themeId).then((updated) => {
-      setUser((prev) => (prev ? { ...prev, theme: updated.theme } : prev));
+    authService.apiUpdateMobileTheme(themeId).then((updated) => {
+      setUser((prev) => (prev ? { ...prev, mobileTheme: updated.mobileTheme } : prev));
     }).catch(() => {});
-  }, [themeId, isLoggedIn, user]);
+  }, [themeId, isLoggedIn, user, resolveServerMobileTheme]);
+
+  // 本机「跟随系统」浅色/深色映射上行（独立于 Web 端映射）
+  useEffect(() => {
+    if (!isLoggedIn || !user) return;
+    const serverLight = user.mobileThemeLight ?? '';
+    const serverDark = user.mobileThemeDark ?? '';
+    if (systemLightTheme === serverLight && systemDarkTheme === serverDark) return;
+    authService.apiUpdateMobileThemeMapping(systemLightTheme || null, systemDarkTheme || null).then((updated) => {
+      setUser((prev) => (prev
+        ? { ...prev, mobileThemeLight: updated.mobileThemeLight, mobileThemeDark: updated.mobileThemeDark }
+        : prev));
+    }).catch(() => {});
+  }, [systemLightTheme, systemDarkTheme, isLoggedIn, user]);
 
   const refreshServers = useCallback(async () => {
     const [list, cur] = await Promise.all([authService.fetchServers(), authService.getCurrentServer()]);
@@ -102,6 +145,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     });
     (async () => {
       await refreshServers();
+      void loadThemes();
       const cred = await getCredential();
       // 凭据已过期 → 清除并保持登出,需重新登录
       if (isCredentialExpired(cred)) {
@@ -114,8 +158,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setIsLoggedIn(true);
         // 后台刷新用户信息与主题(失败不登出,真正失效由 401 拦截器兜底)
         authService.apiMe().then((me) => {
-          setUser(me);
-          syncTheme(me.theme);
+          applyServerUser(me);
         }).catch(() => {});
       }
       setReady(true);
@@ -135,11 +178,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const [list, cur] = await Promise.all([authService.fetchServers(), authService.getCurrentServer()]);
       setServers(list);
       setCurrentServer(cur);
-      setUser(me);
       setIsLoggedIn(true);
-      syncTheme(me.theme);
+      applyServerUser(me);
     },
-    [syncTheme],
+    [applyServerUser],
   );
 
   const loginWithApiKey = useCallback(
@@ -152,11 +194,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const [list, cur] = await Promise.all([authService.fetchServers(), authService.getCurrentServer()]);
       setServers(list);
       setCurrentServer(cur);
-      setUser(me);
       setIsLoggedIn(true);
-      syncTheme(me.theme);
+      applyServerUser(me);
     },
-    [syncTheme],
+    [applyServerUser],
   );
 
   const logout = useCallback(async () => {
@@ -171,7 +212,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     clearAccountCaches(); // 换服务器 = 换数据源;未登录时是 no-op
     await authService.switchServer(id);
     await refreshServers();
-  }, [refreshServers]);
+    void loadThemes();
+  }, [refreshServers, loadThemes]);
 
   // 一键登录:切换服务器 → 用该服务器内置的账号密码(或 API Key)自动登录
   const quickLogin = useCallback(
@@ -201,9 +243,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const [list, cur] = await Promise.all([authService.fetchServers(), authService.getCurrentServer()]);
         setServers(list);
         setCurrentServer(cur);
-        setUser(me);
         setIsLoggedIn(true);
-        syncTheme(me.theme);
+        applyServerUser(me);
         return { ok: true };
       } catch (e: any) {
         // 切换服务器后认证失败:旧会话与已切换的服务器不匹配,清掉登录态与旧凭据
@@ -220,7 +261,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { ok: false, error: e?.message ?? '登录失败' };
       }
     },
-    [servers, syncTheme],
+    [servers, applyServerUser],
   );
 
   const addServer = useCallback(async (name: string, baseUrl: string, cred?: ServerCredential) => {

@@ -15,6 +15,14 @@ export interface UserInfo {
   nickname: string | null;
   role: string;
   theme: string;
+  /** 移动端当前主题（独立于 Web 的 theme；null/缺省表示旧数据，按 theme 初始化） */
+  mobileTheme?: string | null;
+  /** Web 端「跟随系统」浅色/深色主题映射（null/缺省回退内置 light/dark） */
+  themeLight?: string | null;
+  themeDark?: string | null;
+  /** 移动端「跟随系统」浅色/深色主题映射 */
+  mobileThemeLight?: string | null;
+  mobileThemeDark?: string | null;
 }
 
 /** 后台用户管理 */
