@@ -8,7 +8,6 @@ import {
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover'
 import {
   Table, TableHeader, TableBody, TableRow, TableHead, TableCell, } from '@/components/ui/table'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Spinner } from '@/components/ui/spinner'
 import { StepTrack } from '@/components/ui/step-track'
@@ -32,6 +31,7 @@ import {
 import { bookApi, type BookMember } from '@/api/book'
 import { useAuthStore } from '@/stores/auth'
 import { Upload, FileText, CheckCircle, AlertCircle, ArrowLeft, ArrowRight, ChevronDown } from 'lucide-react'
+import { toast } from 'sonner'
 import dayjs from 'dayjs'
 import * as React from "react";
 
@@ -152,7 +152,6 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
   const [source, setSource] = useState<string>('alipay')
   const [file, setFile] = useState<File | null>(null)
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
 
   // 预览数据
   const [previewRecords, setPreviewRecords] = useState<ParsedImportRow[]>([])
@@ -262,7 +261,6 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
     setSource('alipay')
     setFile(null)
     setLoading(false)
-    setError('')
     setPreviewRecords([])
     setUnmatchedAccounts([])
     setUnmatchedCategories([])
@@ -321,10 +319,9 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
     if (!f) return
     const okExt = source === 'wechat' ? /\.xlsx?$/i : source === 'csv' ? /\.(csv|xlsx?|pdf)$/i : /\.csv$/i
     if (!okExt.test(f.name)) {
-      setError(`请选择 ${source === 'wechat' ? '.xlsx' : source === 'csv' ? '.csv / .xls / .xlsx / .pdf' : '.csv'} 文件`)
+      toast.error(`请选择 ${source === 'wechat' ? '.xlsx' : source === 'csv' ? '.csv / .xls / .xlsx / .pdf' : '.csv'} 文件`)
       return
     }
-    setError('')
     setFile(f)
   }
 
@@ -344,7 +341,6 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
   const handleAnalyze = async () => {
     if (!file || !bookId) return
     setLoading(true)
-    setError('')
     try {
       const result = await importExportApi.analyzeCsv(file)
       setCsvHeaders(result.headers.filter(h => h !== ''))
@@ -363,7 +359,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
       }
       goStep('columnMapping')
     } catch (e) {
-      setError(errorMessage(e))
+      toast.error(errorMessage(e, '解析文件失败'))
     } finally {
       setLoading(false)
     }
@@ -385,7 +381,6 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
   const handleParseWithMapping = async () => {
     if (!file || !bookId) return
     setLoading(true)
-    setError('')
     try {
       const result = await importExportApi.preview(file, source, bookId, columnMapping, typeMapping, headerRow, fixedType || undefined)
       setPreviewRecords(result.records)
@@ -421,7 +416,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
 
       goStep('preview')
     } catch (e) {
-      setError(errorMessage(e))
+      toast.error(errorMessage(e, '解析文件失败'))
     } finally {
       setLoading(false)
     }
@@ -430,7 +425,6 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
   const handleParse = async () => {
     if (!file || !bookId) return
     setLoading(true)
-    setError('')
     try {
       const result = await importExportApi.preview(file, source, bookId)
       setPreviewRecords(result.records)
@@ -469,7 +463,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
 
       goStep('preview')
     } catch (e) {
-      setError(errorMessage(e))
+      toast.error(errorMessage(e, '解析文件失败'))
     } finally {
       setLoading(false)
     }
@@ -644,19 +638,25 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
         ownerResolutions: buildOwnerResolutions(),
         confirmSkipUnrecognized: agreeSkipUnrecognized,
       })
-      // 服务端裁决是唯一标准:它放行才进入第二步,否则留在当前步并把原因逐条展示
+      // 服务端裁决是唯一标准:它放行才进入第二步,否则留在当前步并提示原因
+      const blockReasons = res.blockReasons ?? []
       setServerCheck({
         canProceed: res.canProceed ?? false,
-        reasons: res.blockReasons ?? [],
+        reasons: blockReasons,
         finalCount: res.finalRecords?.length ?? 0,
         skippedCount: res.skipped?.unrecognized ?? 0,
       })
+      if (!(res.canProceed ?? false) && blockReasons.length > 0) {
+        toast.error(blockReasons.join('；'))
+      }
       return res.canProceed ?? false
     } catch (e) {
       // 拿不到服务端裁决时不放行(不使用本地兜底判定),提示重试
+      const message = errorMessage(e, '服务端校验失败，请重试')
+      toast.error(message)
       setServerCheck({
         canProceed: false,
-        reasons: [errorMessage(e) || '服务端校验失败，请重试'],
+        reasons: [message],
         finalCount: 0,
         skippedCount: 0,
       })
@@ -878,11 +878,10 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
   const handleSaveRulesOnly = async () => {
     const { newMappings, newAccountMappings, newOwnerMappings } = buildImportData()
     if (newMappings.length === 0 && newAccountMappings.length === 0 && newOwnerMappings.length === 0) {
-      setError('当前没有需要保存的新规则')
+      toast.error('当前没有需要保存的新规则')
       return
     }
     setLoading(true)
-    setError('')
     try {
       if (newMappings.length > 0) {
         await importExportApi.saveMappings(newMappings.map(m => ({ ...m, source })))
@@ -895,7 +894,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
       }
       setRulesSaved(true)
     } catch (e) {
-      setError(errorMessage(e))
+      toast.error(errorMessage(e, '保存规则失败'))
     } finally {
       setLoading(false)
     }
@@ -903,7 +902,6 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
 
   const handleImport = async () => {
     setLoading(true)
-    setError('')
     try {
       const { accountCreations, newMappings, newAccountMappings, newOwnerMappings, records, resolvedUnrecognized } = buildImportData()
       const allRecords = [...records, ...resolvedUnrecognized].map(toPayloadRecord)
@@ -924,7 +922,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
       setImportResult({ imported: result.imported, accountsCreated: result.accountsCreated })
       goStep('result')
     } catch (e) {
-      setError(errorMessage(e))
+      toast.error(errorMessage(e, '导入失败'))
     } finally {
       setLoading(false)
     }
@@ -1011,11 +1009,6 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
           <>
             <ImportStepHeader title={`上传${SOURCE_LABELS[source]}交易明细`} step="upload" />
             <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 flex flex-col gap-4">
-              {error && (
-                <Alert variant="destructive">
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
-              )}
               <input
                 ref={fileInputRef}
                 type="file"
@@ -1083,12 +1076,6 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
           <>
             <ImportStepHeader title="配置列映射 - 其他文件" step="columnMapping" />
             <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 flex flex-col gap-4">
-              {error && (
-                <Alert variant="destructive">
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
-              )}
-
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <FileText size={14} />
                 <span>{file?.name}</span>
@@ -1120,7 +1107,6 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                   onClick={async () => {
                     if (!file || !bookId) return
                     setLoading(true)
-                    setError('')
                     try {
                       const result = await importExportApi.analyzeCsv(file, headerRow)
                       setCsvHeaders(result.headers.filter(h => h !== ''))
@@ -1137,7 +1123,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
                         setTypeMapping({})
                       }
                     } catch (e) {
-                      setError(errorMessage(e))
+                      toast.error(errorMessage(e, '重新分析失败'))
                     } finally {
                       setLoading(false)
                     }
@@ -1324,12 +1310,6 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
           <>
             <ImportStepHeader title="预览数据" step="preview" />
             <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 flex flex-col gap-4">
-              {error && (
-                <Alert variant="destructive">
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
-              )}
-
               {/* 统计摘要 */}
               {stats && (
                 <div className="grid grid-cols-3 gap-3">
@@ -2082,9 +2062,6 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
             {checking && (
               <p className="shrink-0 text-xs text-muted-foreground px-6 py-1">正在向服务端校验…</p>
             )}
-            {!checking && serverCheck && !serverCheck.canProceed && (
-              <p className="shrink-0 text-xs text-destructive px-6 py-1">{serverCheck.reasons.join('；')}</p>
-            )}
             <DialogFooter className="shrink-0 border-t border-border px-6 py-4">
               <Button variant="outline" onClick={() => goStep(source === 'csv' ? 'columnMapping' : 'upload')} disabled={loading}>
                 <ArrowLeft size={16} /> 上一步
@@ -2115,12 +2092,6 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
             <>
               <ImportStepHeader title="确认导入" step="confirm" />
               <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-4">
-                {error && (
-                  <Alert variant="destructive">
-                    <AlertDescription>{error}</AlertDescription>
-                  </Alert>
-                )}
-
                 {/* 账户创建概览 */}
                 {accountCreations.length > 0 && (
                   <div>
@@ -2365,11 +2336,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
               </div>
               {checking ? (
                 <p className="shrink-0 text-xs text-muted-foreground px-6 py-1">正在按当前决议向服务端复核…</p>
-              ) : serverBlocked ? (
-                <p className="shrink-0 text-xs text-destructive px-6 py-1">
-                  {serverCheck?.reasons.join('；') || '服务端未放行，请返回修改'}
-                </p>
-              ) : (serverCheck?.skippedCount ?? 0) > 0 ? (
+              ) : serverBlocked ? null : (serverCheck?.skippedCount ?? 0) > 0 ? (
                 <p className="shrink-0 text-xs text-amber-600 px-6 py-1">本次将跳过 {serverCheck?.skippedCount ?? 0} 条未识别记录</p>
               ) : null}
               <DialogFooter className="shrink-0 border-t border-border px-6 py-4">

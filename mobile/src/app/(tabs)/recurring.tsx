@@ -54,6 +54,17 @@ const fmtDateTime = (s?: string | null) => (s ? dayjs(s).format('YYYY/M/D HH:mm:
 /** 列表卡片用的紧凑时间：去掉秒，避免窄屏把「下次执行」挤成两行 */
 const fmtScheduleTime = (s?: string | null) => (s ? dayjs(s).format('YYYY/MM/DD HH:mm') : '-');
 
+function omitErrors(errors: Record<string, string>, ...keys: string[]): Record<string, string> {
+  let next = errors;
+  for (const key of keys) {
+    if (next[key]) {
+      if (next === errors) next = { ...errors };
+      delete next[key];
+    }
+  }
+  return next;
+}
+
 /**
  * 贷款列表摘要:总还款(本息合计 = 全部期次月供之和)与剩余本息(未还期次月供之和)。
  * 与还款计划弹窗顶部的口径一致;无计划行(未生成计划)时回退本金口径,避免显示 0。
@@ -138,8 +149,8 @@ export default function RecurringScreen() {
   const [loanGenerateAll, setLoanGenerateAll] = useState(true); // 全部生成|只生成未还款
   const [tags, setTags] = useState<string[]>(['固定收支']);
   const [tagSuggestions, setTagSuggestions] = useState<string[]>([]);
-  const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   // 贷款预览
   const [loanPreview, setLoanPreview] = useState<LoanPreview | null>(null);
@@ -149,7 +160,6 @@ export default function RecurringScreen() {
   const [historyTarget, setHistoryTarget] = useState<RecurringTransaction | null>(null);
   const [historyList, setHistoryList] = useState<CoreRecurringExecution[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
-  const [historyError, setHistoryError] = useState('');
   const [retryingId, setRetryingId] = useState('');
 
   // 还款计划查看
@@ -248,8 +258,8 @@ export default function RecurringScreen() {
     setLoanGenerateAll(true);
     setTags(['固定收支']);
     setActive(true);
-    setFormError('');
     setLoanPreview(null);
+    setErrors({});
   };
 
   const openCreate = () => {
@@ -260,6 +270,7 @@ export default function RecurringScreen() {
 
   const openEdit = (t: RecurringTransaction) => {
     setEditing(t);
+    setErrors({});
     setName(t.name ?? '');
     setType(t.type);
     setAmount(t.recurringType !== 'LOAN' && t.amount ? String(t.amount) : '');
@@ -283,7 +294,6 @@ export default function RecurringScreen() {
       // 从 cron 解析还款日: 0 0 <day> * *
       setLoanDay(Math.min(31, parseInt(t.cron.split(' ')[2]) || 1));
     }
-    setFormError('');
     setLoanPreview(null);
     setSheet(true);
   };
@@ -292,6 +302,7 @@ export default function RecurringScreen() {
   const switchRecType = (t: 'PERIODIC' | 'LOAN') => {
     setRecType(t);
     setLoanPreview(null);
+    setErrors({});
     if (t === 'PERIODIC') {
       setLoanTotal(''); setLoanRate(''); setLoanStartDate(''); setLoanTermMonths('');
       setCron('0 0 * * *');
@@ -309,6 +320,7 @@ export default function RecurringScreen() {
     const d = Math.min(31, Math.max(1, Math.round(raw) || 1));
     setLoanDay(d);
     setCron(`0 0 ${d} * *`);
+    setErrors((e) => omitErrors(e, 'loanDay'));
   };
 
   // 手动计算预览
@@ -322,7 +334,7 @@ export default function RecurringScreen() {
       const preview = await loanPreviewApi({ total, annualRate: rate || 0, months, startDate: loanStartDate, method: loanMethod });
       setLoanPreview(preview);
     } catch (e) {
-      setFormError(e instanceof Error ? e.message : '贷款预览失败');
+      showToast(e instanceof Error ? e.message : '贷款预览失败');
     } finally {
       setPreviewLoading(false);
     }
@@ -391,13 +403,12 @@ export default function RecurringScreen() {
   const openHistory = async (t: RecurringTransaction) => {
     setHistoryTarget(t);
     setHistoryList([]);
-    setHistoryError('');
     setHistoryLoading(true);
     try {
       const rows = await fetchRecurringExecutionsApi(t.id, 20);
       setHistoryList(rows);
     } catch (e) {
-      setHistoryError(e instanceof Error ? e.message : '执行记录加载失败');
+      showToast(e instanceof Error ? e.message : '执行记录加载失败');
     } finally {
       setHistoryLoading(false);
     }
@@ -406,7 +417,6 @@ export default function RecurringScreen() {
   const retryExecution = async (exec: CoreRecurringExecution) => {
     if (retryingId) return;
     setRetryingId(exec.id);
-    setHistoryError('');
     try {
       await retryRecurringExecutionApi(exec.id);
       if (historyTarget) {
@@ -415,21 +425,26 @@ export default function RecurringScreen() {
       }
       await reload();
     } catch (e) {
-      setHistoryError(e instanceof Error ? e.message : '重试失败');
+      showToast(e instanceof Error ? e.message : '重试失败');
     } finally {
       setRetryingId('');
     }
   };
 
   const save = async () => {
-    setFormError('');
-    if (!name.trim()) { setFormError('请输入名称'); return; }
-    if (!accountId) { setFormError('请选择账户'); return; }
-    if (type === 'TRANSFER' && !toAccountId) { setFormError('请选择目标账户'); return; }
     const isLoan = recType === 'LOAN';
-    if (isLoan && !cron) { setFormError('请设置还款日'); return; }
     const amt = parseFloat(amount);
-    if (!isLoan && (!amt || amt <= 0)) { setFormError('请输入有效金额'); return; }
+    const lTotal = parseFloat(loanTotal);
+    const lTerm = parseInt(loanTermMonths);
+    const nextErrors: Record<string, string> = {};
+    if (!name.trim()) nextErrors.name = '请输入名称';
+    if (!accountId) nextErrors.account = '请选择账户';
+    if (type === 'TRANSFER' && !toAccountId) nextErrors.toAccount = '请选择目标账户';
+    if (isLoan && !cron) nextErrors.loanDay = '请设置还款日';
+    if (!isLoan && (!amt || amt <= 0)) nextErrors.amount = '请输入有效金额';
+    if (isLoan && (!lTotal || !lTerm || !loanStartDate)) nextErrors.loan = '请填写完整的贷款信息';
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
 
     setSaving(true);
     try {
@@ -448,10 +463,7 @@ export default function RecurringScreen() {
         ...(isLoan ? {} : { scheduleRule, holidayPolicy }),
       };
       if (isLoan) {
-        const lTotal = parseFloat(loanTotal);
         const lRate = parseFloat(loanRate);
-        const lTerm = parseInt(loanTermMonths);
-        if (!lTotal || !lTerm || !loanStartDate) { setFormError('请填写完整的贷款信息'); setSaving(false); return; }
         if (editing) {
           // 编辑模式:不更新 amount(贷款金额由系统计算);改利率时后端重算未生成期
           const updateData = { ...baseData };
@@ -478,7 +490,7 @@ export default function RecurringScreen() {
       resetForm();
       await reload();
     } catch (e) {
-      setFormError(e instanceof Error ? e.message : '保存失败');
+      showToast(e instanceof Error ? e.message : '保存失败');
     } finally {
       setSaving(false);
     }
@@ -493,6 +505,7 @@ export default function RecurringScreen() {
     paddingHorizontal: 14, paddingVertical: 11, color: colors.foreground, fontSize: 15,
   };
   const fieldLabel = (t: string) => <Text style={{ fontSize: 12, color: colors.mutedForeground, marginBottom: 6, marginTop: 12 }}>{t}</Text>;
+  const errorText = (msg?: string) => (msg ? <Text style={{ fontSize: 11.5, color: colors.expense, marginTop: 4 }}>{msg}</Text> : null);
   // 分段控件(仿网页 inline-flex 按钮)
   const seg = (opts: { key: string; label: string; hintColor?: string }[], cur: string, onPress: (k: string) => void) => (
     <View style={{ flexDirection: 'row', backgroundColor: colors.muted, borderRadius: 10, padding: 3 }}>
@@ -638,7 +651,8 @@ export default function RecurringScreen() {
           )}
 
           {fieldLabel('名称')}
-          <TextInput value={name} onChangeText={(v) => { setName(v); setFormError(''); }} placeholder="如 每月房租" placeholderTextColor={colors.mutedForeground} style={inputStyle} />
+          <TextInput value={name} onChangeText={(v) => { setName(v); setErrors((e) => omitErrors(e, 'name')); }} placeholder="如 每月房租" placeholderTextColor={colors.mutedForeground} style={inputStyle} />
+          {errorText(errors.name)}
 
           {/* 启用开关(编辑模式) */}
           {editing && (
@@ -655,10 +669,11 @@ export default function RecurringScreen() {
           {recType !== 'LOAN' && (
             <>
               {fieldLabel('类型')}
-              {seg(TYPE_KEYS.map((tk) => ({ key: tk, label: TYPE_LABEL[tk], hintColor: colors[TYPE_COLOR[tk]] })), type, (k) => { setType(k as RecordType); setCategoryCode(''); })}
+              {seg(TYPE_KEYS.map((tk) => ({ key: tk, label: TYPE_LABEL[tk], hintColor: colors[TYPE_COLOR[tk]] })), type, (k) => { setType(k as RecordType); setCategoryCode(''); setErrors((e) => omitErrors(e, 'toAccount')); })}
 
               {fieldLabel('金额')}
-              <TextInput value={amount} onChangeText={(v) => { setAmount(v); setFormError(''); }} placeholder="0.00" placeholderTextColor={colors.mutedForeground} keyboardType="decimal-pad" style={inputStyle} />
+              <TextInput value={amount} onChangeText={(v) => { setAmount(v); setErrors((e) => omitErrors(e, 'amount')); }} placeholder="0.00" placeholderTextColor={colors.mutedForeground} keyboardType="decimal-pad" style={inputStyle} />
+              {errorText(errors.amount)}
             </>
           )}
 
@@ -668,12 +683,13 @@ export default function RecurringScreen() {
             {accounts.map((a: AccountItem) => {
               const selected = accountId === a.id;
               return (
-                <Pressable key={a.id} onPress={() => setAccountId(a.id)} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: selected ? colors.primary : colors.border, backgroundColor: selected ? alpha(colors.primary, 0.1) : colors.muted }}>
+                <Pressable key={a.id} onPress={() => { setAccountId(a.id); setErrors((e) => omitErrors(e, 'account')); }} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: selected ? colors.primary : colors.border, backgroundColor: selected ? alpha(colors.primary, 0.1) : colors.muted }}>
                   <Text style={{ fontSize: 12, color: selected ? colors.primary : colors.mutedForeground, fontWeight: selected ? '600' : '400' }}>{accountLabel(a, isMultiOwnerAccounts(accounts))}</Text>
                 </Pressable>
               );
             })}
           </View>
+          {errorText(errors.account)}
 
           {/* 目标账户(转账) */}
           {type === 'TRANSFER' && (
@@ -683,12 +699,13 @@ export default function RecurringScreen() {
                 {accounts.filter((a) => a.id !== accountId).map((a) => {
                   const selected = toAccountId === a.id;
                   return (
-                    <Pressable key={a.id} onPress={() => setToAccountId(a.id)} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: selected ? colors.primary : colors.border, backgroundColor: selected ? alpha(colors.primary, 0.1) : colors.muted }}>
+                    <Pressable key={a.id} onPress={() => { setToAccountId(a.id); setErrors((e) => omitErrors(e, 'toAccount')); }} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: selected ? colors.primary : colors.border, backgroundColor: selected ? alpha(colors.primary, 0.1) : colors.muted }}>
                       <Text style={{ fontSize: 12, color: selected ? colors.primary : colors.mutedForeground, fontWeight: selected ? '600' : '400' }}>{accountLabel(a, isMultiOwnerAccounts(accounts))}</Text>
                     </Pressable>
                   );
                 })}
               </View>
+              {errorText(errors.toAccount)}
             </>
           )}
 
@@ -716,6 +733,7 @@ export default function RecurringScreen() {
               <Text variant="muted" style={{ fontSize: 11, marginTop: 6 }}>
                 修改利率将重算未生成期还款计划，已生成的期数与流水保持不变
               </Text>
+              {errorText(errors.loan)}
             </>
           )}
           {isLoanCreate && (
@@ -723,7 +741,7 @@ export default function RecurringScreen() {
               <View style={{ flexDirection: 'row', marginTop: 4, gap: 10 }}>
                 <View style={{ flex: 1 }}>
                   {fieldLabel('贷款总额')}
-                  <TextInput value={loanTotal} onChangeText={(v) => { setLoanTotal(v); setLoanPreview(null); }} keyboardType="decimal-pad" placeholderTextColor={colors.mutedForeground} style={inputStyle} />
+                  <TextInput value={loanTotal} onChangeText={(v) => { setLoanTotal(v); setLoanPreview(null); setErrors((e) => omitErrors(e, 'loan')); }} keyboardType="decimal-pad" placeholderTextColor={colors.mutedForeground} style={inputStyle} />
                 </View>
                 <View style={{ flex: 1 }}>
                   {fieldLabel('年利率(%)')}
@@ -745,7 +763,7 @@ export default function RecurringScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   {fieldLabel('还款期数(月)')}
-                  <TextInput value={loanTermMonths} onChangeText={(v) => { setLoanTermMonths(v.replace(/[^0-9]/g, '')); setLoanPreview(null); }} keyboardType="number-pad" placeholderTextColor={colors.mutedForeground} style={inputStyle} />
+                  <TextInput value={loanTermMonths} onChangeText={(v) => { setLoanTermMonths(v.replace(/[^0-9]/g, '')); setLoanPreview(null); setErrors((e) => omitErrors(e, 'loan')); }} keyboardType="number-pad" placeholderTextColor={colors.mutedForeground} style={inputStyle} />
                 </View>
               </View>
 
@@ -755,6 +773,7 @@ export default function RecurringScreen() {
                 onChange={(v) => {
                   setLoanStartDate(v);
                   setLoanPreview(null);
+                  setErrors((e) => omitErrors(e, 'loan'));
                   const d = v ? dayjs(v).date() : 1;
                   setLoanDay(d);
                   setCron(`0 0 ${d} * *`);
@@ -770,6 +789,7 @@ export default function RecurringScreen() {
               <Text variant="muted" style={{ fontSize: 11, marginTop: 6 }}>
                 {loanGenerateAll ? '将立即为已到期月份创建流水记录' : '仅从下次还款日开始生成流水'}
               </Text>
+              {errorText(errors.loan)}
 
               {/* 预览结果 */}
               {(previewLoading || loanPreview) && (
@@ -812,16 +832,19 @@ export default function RecurringScreen() {
           {/* 触发时间 */}
           {fieldLabel('触发时间')}
           {recType === 'LOAN' ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Text style={{ fontSize: 14, color: colors.mutedForeground }}>每月</Text>
-              <TextInput
-                value={String(loanDay)}
-                onChangeText={(v) => applyLoanDay(parseInt(v) || 1)}
-                keyboardType="number-pad"
-                style={[inputStyle, { width: 70, paddingVertical: 8, textAlign: 'center' }]}
-              />
-              <Text style={{ fontSize: 14, color: colors.mutedForeground }}>号</Text>
-            </View>
+            <>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <Text style={{ fontSize: 14, color: colors.mutedForeground }}>每月</Text>
+                <TextInput
+                  value={String(loanDay)}
+                  onChangeText={(v) => applyLoanDay(parseInt(v) || 1)}
+                  keyboardType="number-pad"
+                  style={[inputStyle, { width: 70, paddingVertical: 8, textAlign: 'center' }]}
+                />
+                <Text style={{ fontSize: 14, color: colors.mutedForeground }}>号</Text>
+              </View>
+              {errorText(errors.loanDay)}
+            </>
           ) : (
             <RecurringScheduleEditor
               rule={scheduleRule}
@@ -831,14 +854,12 @@ export default function RecurringScreen() {
             />
           )}
 
-          {formError ? <Text style={{ fontSize: 13, color: colors.expense, marginTop: 12 }}>{formError}</Text> : null}
         </ScrollView>
       </FormSheet>
 
       {/* 执行记录 */}
-      <FormSheet visible={!!historyTarget} title={`执行记录 · ${historyTarget?.name ?? ''}`} onClose={() => { setHistoryTarget(null); setHistoryError(''); }}>
+      <FormSheet visible={!!historyTarget} title={`执行记录 · ${historyTarget?.name ?? ''}`} onClose={() => { setHistoryTarget(null); }}>
         <ScrollView showsVerticalScrollIndicator={false} style={{ maxHeight: Math.min(460, winH - 260 - kbH) }}>
-          {historyError ? <Text style={{ fontSize: 12, color: colors.expense, marginBottom: 8 }}>{historyError}</Text> : null}
           {historyLoading ? (
             <Text variant="muted" style={{ fontSize: 12.5, textAlign: 'center', paddingVertical: 16 }}>加载中...</Text>
           ) : historyList.length === 0 ? (

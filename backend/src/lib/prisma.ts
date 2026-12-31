@@ -4,6 +4,8 @@ import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3'
 import { PrismaMariaDb } from '@prisma/adapter-mariadb'
 import { PrismaPg } from '@prisma/adapter-pg'
 import type { PrismaClient as SqlitePrismaClient } from '../generated/sqlite/client.js'
+import { currentActorId } from './request-context.js'
+import { createAuditQuery } from './audit-extension.js'
 
 // backend 根目录（源码 src/lib/prisma.ts 与编译产物 dist/lib/prisma.js 均向上两级即 backend/）
 const backendDir = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
@@ -65,10 +67,12 @@ switch (provider) {
  */
 export const rawPrisma = client
 
-type SoftDeleteModel = 'user' | 'account'
+type SoftDeleteModel = 'user' | 'account' | 'record' | 'budget' | 'recurringTransaction'
 
 /** 为指定模型构造软删除查询扩展 */
 function softDeleteQuery(model: SoftDeleteModel) {
+  // user 表没有 deletedBy 字段；其余软删除模型记录删除人（从请求上下文取）
+  const deletedByData = () => (model === 'user' ? {} : { deletedBy: currentActorId() ?? null })
   return {
     // findUnique 使用后置过滤（不支持在 where 中追加非唯一字段）
     async findUnique({ args, query }: any) {
@@ -103,19 +107,20 @@ function softDeleteQuery(model: SoftDeleteModel) {
     async groupBy({ args, query }: any) {
       return query({ ...args, where: { ...args.where, deletedAt: null } })
     },
-    // delete/deleteMany 转为 update 设置 deletedAt
+    // delete/deleteMany 转为 update 设置 deletedAt（记录删除人）
+    // 走 prisma[model].update/updateMany 而非 rawPrisma：经过同层审计扩展，deletedAt 跃迁会被记为 DELETE 日志
     async delete({ args }: any): Promise<any> {
       return (prisma as any)[model].update({
         ...args,
         where: { ...args.where, deletedAt: null },
-        data: { deletedAt: new Date() },
+        data: { deletedAt: new Date(), ...deletedByData() },
       })
     },
     async deleteMany({ args }: any): Promise<any> {
       return (prisma as any)[model].updateMany({
         ...args,
         where: { ...args.where, deletedAt: null },
-        data: { deletedAt: new Date() },
+        data: { deletedAt: new Date(), ...deletedByData() },
       })
     },
   }
@@ -125,15 +130,22 @@ function softDeleteQuery(model: SoftDeleteModel) {
  * 软删除扩展客户端（默认使用）
  *
  * - findUnique/findFirst/findMany/count/aggregate/groupBy：自动过滤 deletedAt
- * - delete/deleteMany：自动转为 update 设置 deletedAt（软删除）
+ * - delete/deleteMany：自动转为 update 设置 deletedAt / deletedBy（软删除，进回收站）
  * - update/updateMany/upsert：未覆盖，需手动在 where 中加 deletedAt: null
  * - include/select 关联数据：不过滤软删除（如 account.owner 可能是软删除用户），需在业务层检查
+ *
+ * 同时为 record / account / budget / recurringTransaction 挂 A7 操作日志扩展（createAuditQuery）：
+ * 字段级 diff 写入 OperationLog，删除/恢复由 deletedAt 状态跃迁识别。
+ * 回收站列表 / 恢复 / 彻底删除 / 备份导出请使用 rawPrisma。
  *
  * 全项目默认 import { prisma }。rawPrisma 仅在上方注释列出的场景使用。
  */
 export const prisma = client.$extends({
   query: {
     user: softDeleteQuery('user'),
-    account: softDeleteQuery('account'),
+    account: { ...softDeleteQuery('account'), ...createAuditQuery('account', client) },
+    record: { ...softDeleteQuery('record'), ...createAuditQuery('record', client) },
+    budget: { ...softDeleteQuery('budget'), ...createAuditQuery('budget', client) },
+    recurringTransaction: { ...softDeleteQuery('recurringTransaction'), ...createAuditQuery('recurringTransaction', client) },
   },
 })

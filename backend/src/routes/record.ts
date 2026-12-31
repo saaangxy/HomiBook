@@ -13,6 +13,8 @@ import {
 } from '../schemas/record.js'
 import {z} from 'zod'
 import {zSchema} from '../lib/schema-helpers.js'
+import {patchRequestContext} from '../lib/request-context.js'
+import {softDeleteMany, softDeleteUpdate} from '../services/soft-delete.js'
 import {buildDuplicateKey, normalizeRecordType, planDuplicateMerge, matchesDedupScope, DEDUP_DATE_PRECISIONS, RECORD_TYPES} from '@homibook/core'
 import type {DedupMatchFields, DedupScopeFilter, DuplicateMergePatch, DuplicateMergeRecord} from '@homibook/core'
 import path from 'path'
@@ -824,6 +826,8 @@ export async function recordRoutes(app: FastifyInstance) {
         if (updateData.tags) updateData.tags = JSON.stringify(updateData.tags)
         if (updateData.date) updateData.date = parseDayStart(updateData.date)
 
+        // 批量编辑：同一批次号归组操作日志
+        patchRequestContext({batchId: randomUUID()})
         await prisma.record.updateMany({
             where: {id: {in: ids}},
             data: updateData,
@@ -1036,8 +1040,11 @@ export async function recordRoutes(app: FastifyInstance) {
                 where: {id: m.keepId},
                 data: {...rest, ...(tags ? {tags: JSON.stringify(tags)} : {})},
             }))
-            ops.push(prisma.record.deleteMany({where: {id: {in: m.mergeIds}}}))
+            // 被合并流水软删除进回收站（事务内与保留记录的更新同批执行）
+            ops.push(prisma.record.updateMany(softDeleteUpdate('record', {id: {in: m.mergeIds}})))
         }
+        // 去重合并：整次合并共用一个批次号，操作日志按批次归组
+        patchRequestContext({batchId: randomUUID()})
         await prisma.$transaction(ops)
 
         // 余额重算:被合并的记录离开了原账户,保留记录也可能换了账户
@@ -1093,7 +1100,9 @@ export async function recordRoutes(app: FastifyInstance) {
         // 多对多:先记下这些流水挂的附件,删完后只清理不再被任何流水/聊天引用的
         const attachedIds = await attachmentIdsOfRecords(ids)
 
-        await prisma.record.deleteMany({where: {id: {in: ids}}})
+        // 批量删除：同一批次号归组操作日志
+        patchRequestContext({batchId: randomUUID()})
+        await softDeleteMany(prisma, 'record', {id: {in: ids}})
 
         await cleanupOrphanAttachments(attachedIds)
 
@@ -1310,6 +1319,8 @@ export async function recordRoutes(app: FastifyInstance) {
             }
         }
 
+        // 平账/取消平账：同一批次号归组操作日志
+        patchRequestContext({batchId: randomUUID()})
         const result = await prisma.record.updateMany({
             where: {id: {in: ids}},
             data: {offsetAt: offset ? new Date() : null},
@@ -1431,7 +1442,8 @@ export async function recordRoutes(app: FastifyInstance) {
         // 多对多:先记下该流水挂的附件,删除流水后只清理「不再被任何流水/聊天引用」的那些
         const attachedIds = await attachmentIdsOfRecords([id])
 
-        await prisma.record.delete({where: {id}})
+        // 软删除进回收站（A6 误删恢复）
+        await softDeleteMany(prisma, 'record', {id})
 
         await cleanupOrphanAttachments(attachedIds)
 

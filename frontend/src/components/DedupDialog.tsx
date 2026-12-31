@@ -9,7 +9,6 @@ import {
   Table, TableHeader, TableBody, TableRow, TableHead, TableCell, } from '@/components/ui/table'
 import { Badge } from '@/components/ui/badge'
 import { Spinner } from '@/components/ui/spinner'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Switch } from '@/components/ui/switch'
 import { DatePicker } from '@/components/ui/date-picker'
 import { StrokeCheckbox } from '@/components/ui/stroke-checkbox'
@@ -22,6 +21,7 @@ import { errorMessage, parseOptionalAmount, optionalText, optionalList, accountL
 
 
 import { CopyMinus, Check, ChevronDown, ChevronRight } from 'lucide-react'
+import { toast } from 'sonner'
 import dayjs from 'dayjs'
 
 interface DedupDialogProps {
@@ -101,7 +101,6 @@ export function DedupDialog({ open, onOpenChange, bookId, onComplete }: DedupDia
   const [, setTotalDuplicates] = useState(0)
   const [detected, setDetected] = useState(false)
   const [detecting, setDetecting] = useState(false)
-  const [error, setError] = useState('')
 
   // 选中要处理的记录 ID(两种模式语义一致:勾选 = 该记录会被处理,切模式不动勾选)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
@@ -189,7 +188,6 @@ export function DedupDialog({ open, onOpenChange, bookId, onComplete }: DedupDia
   const handleDetect = async () => {
     clearLeaving()
     setDetecting(true)
-    setError('')
     setDetected(false)
     setGroups([])
     setSelectedIds(new Set())
@@ -218,7 +216,7 @@ export function DedupDialog({ open, onOpenChange, bookId, onComplete }: DedupDia
       }
       setSelectedIds(toDelete)
     } catch (e) {
-      setError(errorMessage(e, '检测失败'))
+      toast.error(errorMessage(e, '检测失败'))
     } finally {
       setDetecting(false)
     }
@@ -255,13 +253,12 @@ export function DedupDialog({ open, onOpenChange, bookId, onComplete }: DedupDia
     if (ids.length === 0) return
 
     setRunning(true)
-    setError('')
     try {
       await recordApi.batchDelete(ids)
       onOpenChange(false)
       onComplete()
     } catch (e) {
-      setError(errorMessage(e, '删除失败'))
+      toast.error(errorMessage(e, '删除失败'))
     } finally {
       setRunning(false)
     }
@@ -364,7 +361,6 @@ export function DedupDialog({ open, onOpenChange, bookId, onComplete }: DedupDia
 
   const doMerge = async () => {
     setRunning(true)
-    setError('')
     try {
       // 只提交「已确认」且未被阻断的组
       const targets = mergePlans.filter(
@@ -385,7 +381,7 @@ export function DedupDialog({ open, onOpenChange, bookId, onComplete }: DedupDia
       // 重新检测:合并后组会消失,列表与真实状态保持一致
       await handleDetect()
     } catch (e) {
-      setError(errorMessage(e, '合并失败'))
+      toast.error(errorMessage(e, '合并失败'))
     } finally {
       setRunning(false)
     }
@@ -405,7 +401,6 @@ export function DedupDialog({ open, onOpenChange, bookId, onComplete }: DedupDia
     setDetected(false)
     setDetecting(false)
     setRunning(false)
-    setError('')
     setSelectedIds(new Set())
     setMatchFields(DEFAULT_DEDUP_MATCH_FIELDS)
     setMatchOpen(true)
@@ -447,12 +442,6 @@ export function DedupDialog({ open, onOpenChange, bookId, onComplete }: DedupDia
         </DialogHeader>
 
         <div className="flex flex-col gap-4 flex-1 overflow-y-auto py-4">
-          {error && (
-            <Alert variant="destructive">
-              <AlertDescription>{error}</AlertDescription>
-            </Alert>
-          )}
-
           {/* 筛选范围(可折叠,默认展开):限制「在哪些流水里找重复」,与「匹配条件」(怎么算同一笔)独立;点「检测重复」后自动收起 */}
           <div className="border rounded-md">
             <div className="flex items-center gap-1 px-2">

@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from '@/components/ui/alert-dialog'
 import { Label } from '@/components/ui/label'
@@ -16,6 +15,7 @@ import { useBookStore } from '../stores/book'
 import { useAuthStore } from '../stores/auth'
 import { bookApi, type BookItem, type BookMember, type ShareCode, type ShareCodeLookup } from '../api/book'
 import { BOOK_ROLE_LABELS, errorMessage } from '@homibook/core';
+import { toast } from 'sonner'
 
 
 import { Plus, Users, Settings, Share, Trash2, LogOut, Shield, ShieldOff } from 'lucide-react'
@@ -27,7 +27,6 @@ export function BooksPage() {
   const { books, fetchBooks, removeBook } = useBookStore()
   const currentUser = useAuthStore((s) => s.user)
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
 
   const [createOpen, setCreateOpen] = useState(false)
   const [joinOpen, setJoinOpen] = useState(false)
@@ -35,13 +34,12 @@ export function BooksPage() {
   const [deleteOpen, setDeleteOpen] = useState(false)
 
   const [createName, setCreateName] = useState('')
-  const [createError, setCreateError] = useState('')
   const [creating, setCreating] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
   const [joinStep, setJoinStep] = useState<'input' | 'confirm'>('input')
   const [joinCode, setJoinCode] = useState('')
   const [joinLookup, setJoinLookup] = useState<ShareCodeLookup | null>(null)
-  const [joinError, setJoinError] = useState('')
   const [joining, setJoining] = useState(false)
 
   const [manageBook, setManageBook] = useState<BookItem | null>(null)
@@ -51,7 +49,6 @@ export function BooksPage() {
   const [copiedCode, setCopiedCode] = useState<string | null>(null)
   const [manageLoading, setManageLoading] = useState(false)
   const [addEmail, setAddEmail] = useState('')
-  const [addError, setAddError] = useState('')
   const [expireHours, setExpireHours] = useState('')
 
   const [deleteBook, setDeleteBook] = useState<BookItem | null>(null)
@@ -64,37 +61,34 @@ export function BooksPage() {
 
   const loadBooks = useCallback(async () => {
     setLoading(true)
-    setError('')
-    try { await fetchBooks() } catch { setError('获取账本列表失败') }
+    try { await fetchBooks() } catch (e) { toast.error(errorMessage(e, '获取账本列表失败')) }
     finally { setLoading(false) }
   }, [fetchBooks])
 
   useEffect(() => { loadBooks() }, [loadBooks])
 
   const handleCreate = async () => {
-    if (!createName.trim()) { setCreateError('请输入账本名称'); return }
+    if (!createName.trim()) { setFieldErrors({ createName: '请输入账本名称' }); return }
+    setFieldErrors({})
     setCreating(true)
     try {
       await bookApi.createBook(createName.trim())
       await fetchBooks()
       setCreateOpen(false)
       setCreateName('')
-      setCreateError('')
-    } catch (e) { setCreateError(errorMessage(e, '创建失败')) }
+    } catch (e) { toast.error(errorMessage(e, '创建失败')) }
     finally { setCreating(false) }
   }
 
   const handleLookup = async () => {
-    setJoinError('')
     try {
       const result = await bookApi.lookupCode(joinCode.trim().toUpperCase())
       setJoinLookup(result)
       setJoinStep('confirm')
-    } catch (e) { setJoinError(errorMessage(e, '分享码无效')) }
+    } catch (e) { toast.error(errorMessage(e, '分享码无效')) }
   }
 
   const handleJoin = async () => {
-    setJoinError('')
     setJoining(true)
     try {
       await bookApi.joinByCode(joinCode.trim().toUpperCase())
@@ -103,7 +97,7 @@ export function BooksPage() {
       setJoinStep('input')
       setJoinCode('')
       setJoinLookup(null)
-    } catch (e) { setJoinError(errorMessage(e, '加入失败')) }
+    } catch (e) { toast.error(errorMessage(e, '加入失败')) }
     finally { setJoining(false) }
   }
 
@@ -111,7 +105,6 @@ export function BooksPage() {
     setManageBook(book)
     setManageTab('members')
     setAddEmail('')
-    setAddError('')
     setManageLoading(true)
     setManageOpen(true)
     try {
@@ -137,19 +130,19 @@ export function BooksPage() {
 
   const handleAddMember = async () => {
     if (!manageBook) return
-    setAddError('')
     try {
       await bookApi.addMember(manageBook.id, addEmail.trim())
       setAddEmail('')
       await refreshMembers()
       await fetchBooks()
-    } catch (e) { setAddError(errorMessage(e, '添加失败')) }
+    } catch (e) { toast.error(errorMessage(e, '添加失败')) }
   }
 
+  // 以下操作均在弹窗内触发：统一用 toast 展示后端返回的原因
   const handleRemoveMember = async (member: BookMember) => {
     if (!manageBook) return
     try { await bookApi.removeMember(manageBook.id, member.id); await refreshMembers(); await fetchBooks() }
-    catch (e) { setError(errorMessage(e)) }
+    catch (e) { toast.error(errorMessage(e, '移除成员失败')) }
   }
 
   const handleToggleMemberRole = async (member: BookMember) => {
@@ -158,7 +151,7 @@ export function BooksPage() {
       const newRole = member.role === 'admin' ? 'member' : 'admin'
       await bookApi.updateMemberRole(manageBook.id, member.id, newRole)
       await refreshMembers()
-    } catch (e) { setError(errorMessage(e)) }
+    } catch (e) { toast.error(errorMessage(e, '修改角色失败')) }
   }
 
   const handleGenerateCode = async () => {
@@ -168,7 +161,7 @@ export function BooksPage() {
       await bookApi.generateShareCode(manageBook.id, hours)
       setExpireHours('')
       await refreshShareCodes()
-    } catch (e) { setError(errorMessage(e)) }
+    } catch (e) { toast.error(errorMessage(e, '生成分享码失败')) }
   }
 
   const handleDelete = async () => {
@@ -180,7 +173,7 @@ export function BooksPage() {
       setDeleteOpen(false)
       setDeleteBook(null)
       setDeleteInput('')
-    } catch (e) { setError(errorMessage(e)) }
+    } catch (e) { toast.error(errorMessage(e, '删除账本失败')) }
     finally { setDeleting(false) }
   }
 
@@ -201,25 +194,19 @@ export function BooksPage() {
         <div className="flex gap-2.5">
           <Button
             variant="outline"
-            onClick={() => { setJoinStep('input'); setJoinCode(''); setJoinError(''); setJoinLookup(null); setJoinOpen(true) }}
+            onClick={() => { setJoinStep('input'); setJoinCode(''); setJoinLookup(null); setJoinOpen(true) }}
             className="border-border bg-card hover:border-primary rounded-lg"
           >
             <Share size={16} /> 加入账本
           </Button>
           <Button
-            onClick={() => { setCreateName(''); setCreateError(''); setCreateOpen(true) }}
+            onClick={() => { setCreateName(''); setFieldErrors({}); setCreateOpen(true) }}
             className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg"
           >
             <Plus size={16} /> 创建账本
           </Button>
         </div>
       </div>
-
-      {error && (
-        <Alert variant="destructive" className="mb-6">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
 
       {/* 账本列表 */}
       {books.length === 0 ? (
@@ -277,7 +264,7 @@ export function BooksPage() {
                               const m = await bookApi.listMembers(book.id)
                               const self = m.find((m) => m.userId === currentUser?.id)
                               if (self) { await bookApi.removeMember(book.id, self.id); await fetchBooks() }
-                            } catch (e) { setError(errorMessage(e)) }
+                            } catch (e) { toast.error(errorMessage(e, '退出账本失败')) }
                             setConfirmAction(null)
                           },
                         })}
@@ -299,22 +286,24 @@ export function BooksPage() {
       )}
 
       {/* 创建账本弹窗 */}
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+      <Dialog open={createOpen} onOpenChange={(open) => { setCreateOpen(open); if (!open) setFieldErrors({}) }}>
         <DialogTrigger />
         <DialogContent>
           <DialogHeader>
             <DialogTitle>创建账本</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-4">
-            <Input
-              aria-label="账本名称"
-              placeholder="输入账本名称"
-              value={createName}
-              onChange={(e) => { setCreateName(e.target.value); setCreateError('') }}
-              autoFocus
-              className="bg-background border-border"
-            />
-            {createError && <Alert variant="destructive"><AlertDescription>{createError}</AlertDescription></Alert>}
+            <div>
+              <Input
+                aria-label="账本名称"
+                placeholder="输入账本名称"
+                value={createName}
+                onChange={(e) => { setCreateName(e.target.value); setFieldErrors({}) }}
+                autoFocus
+                className={`bg-background border-border${fieldErrors.createName ? ' border-destructive' : ''}`}
+              />
+              {fieldErrors.createName && <p className="mt-1 text-xs text-destructive">{fieldErrors.createName}</p>}
+            </div>
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setCreateOpen(false)}>取消</Button>
@@ -341,11 +330,10 @@ export function BooksPage() {
                   style={{ textTransform: 'uppercase' }}
                   placeholder="输入8位分享码"
                   value={joinCode}
-                  onChange={(e) => { setJoinCode(e.target.value.toUpperCase()); setJoinError('') }}
+                  onChange={(e) => { setJoinCode(e.target.value.toUpperCase()) }}
                   autoFocus
                   maxLength={8}
                 />
-                {joinError && <Alert variant="destructive"><AlertDescription>{joinError}</AlertDescription></Alert>}
                 <p className="text-xs text-muted-foreground">由账本归属人在管理面板生成分享码</p>
               </div>
               <DialogFooter>
@@ -364,10 +352,9 @@ export function BooksPage() {
                 {joinLookup?.expiresAt && (
                   <p className="text-[13px] text-muted-foreground">分享码有效期至 {new Date(joinLookup.expiresAt).toLocaleString('zh-CN')}</p>
                 )}
-                {joinError && <Alert variant="destructive"><AlertDescription>{joinError}</AlertDescription></Alert>}
               </div>
               <DialogFooter>
-                <Button variant="outline" onClick={() => { setJoinStep('input'); setJoinError('') }}>返回</Button>
+                <Button variant="outline" onClick={() => { setJoinStep('input') }}>返回</Button>
                 <Button className="bg-primary hover:bg-primary/90 text-primary-foreground" onClick={handleJoin} disabled={joining}>
                   {joining ? '加入中...' : '确认加入'}
                 </Button>
@@ -407,15 +394,13 @@ export function BooksPage() {
                           className="flex-1 bg-background border-border"
                           placeholder="输入用户邮箱添加成员"
                           value={addEmail}
-                          onChange={(e) => { setAddEmail(e.target.value); setAddError('') }}
+                          onChange={(e) => { setAddEmail(e.target.value) }}
                         />
                         <Button className="bg-primary hover:bg-primary/90 text-primary-foreground" onClick={handleAddMember}>
                           添加
                         </Button>
                       </div>
                     )}
-                    {addError && <Alert variant="destructive" className="mt-1"><AlertDescription>{addError}</AlertDescription></Alert>}
-
                     {members.map((m) => (
                       <div key={m.id} className="flex items-center justify-between py-2.5 border-b border-border last:border-0">
                         <div className="flex flex-col gap-0.5">
@@ -525,7 +510,7 @@ export function BooksPage() {
                             onClick={async () => {
                               if (!manageBook) return
                               try { await bookApi.deleteShareCode(manageBook.id, sc.id); await refreshShareCodes() }
-                              catch (e) { setError(errorMessage(e)) }
+                              catch (e) { toast.error(errorMessage(e, '删除分享码失败')) }
                             }}
                             className="text-xs border-[#7f1d1d] bg-[#ef4444]/10 text-[#ef4444] rounded-md"
                           >

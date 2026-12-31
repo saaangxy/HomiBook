@@ -29,10 +29,11 @@ export default function ServerScreen() {
   const [password, setPassword] = useState('');
   const [apiKey, setApiKey] = useState('');
   const [adding, setAdding] = useState(false);
+  const [addErrors, setAddErrors] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState<EditState>(null);
+  const [editErrors, setEditErrors] = useState<Record<string, string>>({});
   const [loggingIn, setLoggingIn] = useState<string | null>(null); // 正在登录的服务器ID
   const [deleting, setDeleting] = useState<Server | null>(null); // 待删除确认
-  const [formError, setFormError] = useState(''); // 表单内联错误提示
   const [exportConfirming, setExportConfirming] = useState(false); // 导出敏感信息确认弹窗
   const [importing, setImporting] = useState(false); // 导入进行中
 
@@ -55,21 +56,27 @@ export default function ServerScreen() {
   };
 
   // 名称、地址必填,且(账号+密码)或 API Key 至少填一种
-  const validate = (n: string, u: string, acct: string, pwd: string, key: string): string => {
-    if (!n.trim() || !u.trim()) return '请填写名称与服务器地址';
-    const url = u.trim();
-    if (!/^https?:\/\/\S+/.test(url)) return '服务器地址需以 http:// 或 https:// 开头';
-    if (!((acct.trim() && pwd) || key.trim())) return '请填写账号密码,或填写 API Key';
-    return '';
+  const validate = (n: string, u: string, acct: string, pwd: string, key: string): Record<string, string> => {
+    const errs: Record<string, string> = {};
+    if (!n.trim()) errs.name = '请填写名称';
+    if (!u.trim()) errs.baseUrl = '请填写服务器地址';
+    else if (!/^https?:\/\/\S+/.test(u.trim())) errs.baseUrl = '服务器地址需以 http:// 或 https:// 开头';
+    if (!((acct.trim() && pwd) || key.trim())) {
+      const msg = '请填写账号密码,或填写 API Key';
+      if (!acct.trim()) errs.account = msg;
+      if (!pwd) errs.password = msg;
+      if (!key.trim()) errs.apiKey = msg;
+    }
+    return errs;
   };
 
   const handleAdd = async () => {
-    const err = validate(name, baseUrl, account, password, apiKey);
-    if (err) {
-      setFormError(err);
+    const errs = validate(name, baseUrl, account, password, apiKey);
+    if (Object.keys(errs).length > 0) {
+      setAddErrors(errs);
       return;
     }
-    setFormError('');
+    setAddErrors({});
     await addServer(name, baseUrl, { account: account || undefined, password: password || undefined, apiKey: apiKey || undefined });
     setName(''); setBaseUrl(''); setAccount(''); setPassword(''); setApiKey('');
     setAdding(false);
@@ -77,12 +84,12 @@ export default function ServerScreen() {
 
   const handleEdit = async () => {
     if (!editing) return;
-    const err = validate(editing.name, editing.baseUrl, editing.account, editing.password, editing.apiKey);
-    if (err) {
-      setFormError(err);
+    const errs = validate(editing.name, editing.baseUrl, editing.account, editing.password, editing.apiKey);
+    if (Object.keys(errs).length > 0) {
+      setEditErrors(errs);
       return;
     }
-    setFormError('');
+    setEditErrors({});
     await updateServer(editing.id, editing.name, editing.baseUrl, {
       account: editing.account || undefined,
       password: editing.password,
@@ -217,24 +224,29 @@ export default function ServerScreen() {
     const a = isEdit ? editing!.account : account;
     const p = isEdit ? editing!.password : password;
     const k = isEdit ? editing!.apiKey : apiKey;
+    const errors = isEdit ? editErrors : addErrors;
+    const clearError = (key: string) => {
+      (isEdit ? setEditErrors : setAddErrors)((e) => ({ ...e, [key]: '' }));
+    };
     return (
       <View style={{ gap: 12 }}>
         <View>
           <Text style={labelStyle}>名称</Text>
           <TextInput
             value={n}
-            onChangeText={(v) => { setFormError(''); isEdit ? setEditing({ ...editing!, name: v }) : setName(v); }}
+            onChangeText={(v) => { isEdit ? setEditing({ ...editing!, name: v }) : setName(v); clearError('name'); }}
             onFocus={scrollInputIntoView}
             placeholder="如 演示站"
             placeholderTextColor={colors.mutedForeground}
             style={inputStyle}
           />
+          {errors.name ? <Text style={{ fontSize: 11.5, color: colors.expense, marginTop: 4 }}>{errors.name}</Text> : null}
         </View>
         <View>
           <Text style={labelStyle}>服务器地址</Text>
           <TextInput
             value={u}
-            onChangeText={(v) => { setFormError(''); isEdit ? setEditing({ ...editing!, baseUrl: v }) : setBaseUrl(v); }}
+            onChangeText={(v) => { isEdit ? setEditing({ ...editing!, baseUrl: v }) : setBaseUrl(v); clearError('baseUrl'); }}
             onFocus={scrollInputIntoView}
             placeholder="https://..."
             placeholderTextColor={colors.mutedForeground}
@@ -242,24 +254,26 @@ export default function ServerScreen() {
             keyboardType="url"
             style={inputStyle}
           />
+          {errors.baseUrl ? <Text style={{ fontSize: 11.5, color: colors.expense, marginTop: 4 }}>{errors.baseUrl}</Text> : null}
         </View>
         <View>
           <Text style={labelStyle}>账号</Text>
           <TextInput
             value={a}
-            onChangeText={(v) => { setFormError(''); isEdit ? setEditing({ ...editing!, account: v }) : setAccount(v); }}
+            onChangeText={(v) => { isEdit ? setEditing({ ...editing!, account: v }) : setAccount(v); clearError('account'); }}
             onFocus={scrollInputIntoView}
             placeholder="登录账号或邮箱"
             placeholderTextColor={colors.mutedForeground}
             autoCapitalize="none"
             style={inputStyle}
           />
+          {errors.account ? <Text style={{ fontSize: 11.5, color: colors.expense, marginTop: 4 }}>{errors.account}</Text> : null}
         </View>
         <View>
           <Text style={labelStyle}>密码(选填)</Text>
           <TextInput
             value={p}
-            onChangeText={(v) => { setFormError(''); isEdit ? setEditing({ ...editing!, password: v }) : setPassword(v); }}
+            onChangeText={(v) => { isEdit ? setEditing({ ...editing!, password: v }) : setPassword(v); clearError('password'); }}
             onFocus={scrollInputIntoView}
             placeholder="登录密码,填了即可一键登录"
             placeholderTextColor={colors.mutedForeground}
@@ -267,12 +281,13 @@ export default function ServerScreen() {
             autoCapitalize="none"
             style={inputStyle}
           />
+          {errors.password ? <Text style={{ fontSize: 11.5, color: colors.expense, marginTop: 4 }}>{errors.password}</Text> : null}
         </View>
         <View>
           <Text style={labelStyle}>API Key(选填)</Text>
           <TextInput
             value={k}
-            onChangeText={(v) => { setFormError(''); isEdit ? setEditing({ ...editing!, apiKey: v }) : setApiKey(v); }}
+            onChangeText={(v) => { isEdit ? setEditing({ ...editing!, apiKey: v }) : setApiKey(v); clearError('apiKey'); }}
             onFocus={scrollInputIntoView}
             placeholder="homibook_... 优先于密码登录"
             placeholderTextColor={colors.mutedForeground}
@@ -281,15 +296,11 @@ export default function ServerScreen() {
             secureTextEntry
             style={inputStyle}
           />
+          {errors.apiKey ? <Text style={{ fontSize: 11.5, color: colors.expense, marginTop: 4 }}>{errors.apiKey}</Text> : null}
         </View>
-        {formError ? (
-          <View style={{ paddingVertical: 8, paddingHorizontal: 12, borderRadius: 8, backgroundColor: alpha(colors.destructive, 0.1) }}>
-            <Text style={{ color: colors.destructive, fontSize: 12 }}>{formError}</Text>
-          </View>
-        ) : null}
         <View style={{ flexDirection: 'row', gap: 10, marginTop: 4 }}>
           <Pressable
-            onPress={() => { isEdit ? setEditing(null) : setAdding(false); }}
+            onPress={() => { if (isEdit) { setEditing(null); setEditErrors({}); } else { setAdding(false); setAddErrors({}); } }}
             style={{ flex: 1, paddingVertical: 10, alignItems: 'center', borderRadius: 10, backgroundColor: colors.muted }}
           >
             <Text style={{ color: colors.mutedForeground, fontSize: 14 }}>取消</Text>
@@ -392,7 +403,7 @@ export default function ServerScreen() {
                         <Text style={{ fontSize: 12, color: colors.foreground }}>复制</Text>
                       </Pressable>
                       <Pressable
-                        onPress={() => setEditing({ id: s.id, name: s.name, baseUrl: s.baseUrl, account: s.account ?? '', password: s.password ?? '', apiKey: s.apiKey ?? '' })}
+                        onPress={() => { setEditErrors({}); setEditing({ id: s.id, name: s.name, baseUrl: s.baseUrl, account: s.account ?? '', password: s.password ?? '', apiKey: s.apiKey ?? '' }); }}
                         style={{ flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: colors.muted }}
                       >
                         <Pencil size={13} color={colors.foreground} />
@@ -422,7 +433,7 @@ export default function ServerScreen() {
           {/* 添加按钮 */}
           {!adding && (
             <Pressable
-              onPress={() => setAdding(true)}
+              onPress={() => { setAddErrors({}); setAdding(true); }}
               style={{
                 flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
                 paddingVertical: 12, borderRadius: 12,

@@ -34,7 +34,9 @@ export default function BooksPage() {
   const [joining, setJoining] = useState(false);
   const [managing, setManaging] = useState<Ledger | null>(null);
   const [newName, setNewName] = useState('');
+  const [nameError, setNameError] = useState('');
   const [joinCode, setJoinCode] = useState('');
+  const [joinError, setJoinError] = useState('');
   const [addEmail, setAddEmail] = useState('');
 
   // 键盘高度:e2e 下 adjustResize 不生效,底部弹层需自行避让(同 server/profile 页方案)
@@ -80,7 +82,8 @@ export default function BooksPage() {
 
   // ── CRUD ──
   const handleCreate = useCallback(async () => {
-    if (!newName.trim()) return;
+    if (!newName.trim()) { setNameError('请输入账本名称'); return; }
+    setNameError('');
     try {
       await createLedger(newName.trim());
       setCreating(false); setNewName('');
@@ -90,7 +93,9 @@ export default function BooksPage() {
   }, [newName, createLedger]);
 
   const handleEdit = useCallback(async () => {
-    if (!editing || !newName.trim()) return;
+    if (!editing) return;
+    if (!newName.trim()) { setNameError('请输入账本名称'); return; }
+    setNameError('');
     try {
       await updateBookApi(editing.id, { name: newName.trim() });
       await refreshLedgers();
@@ -141,7 +146,8 @@ export default function BooksPage() {
   }, [user, refreshLedgers]);
 
   const handleJoin = useCallback(async () => {
-    if (!joinCode.trim()) return;
+    if (!joinCode.trim()) { setJoinError('请输入分享码'); return; }
+    setJoinError('');
     try {
       await joinBookByCodeApi(joinCode.trim());
       setJoining(false); setJoinCode('');
@@ -160,16 +166,19 @@ export default function BooksPage() {
   const renderFormSheet = (title: string, onConfirm: () => void) => (
     <View style={{ padding: 20, gap: 16 }}>
       <Text style={{ fontSize: 18, fontWeight: '700', color: colors.foreground }}>{title}</Text>
-      <TextInput
-        placeholder="账本名称" value={newName} onChangeText={setNewName}
-        style={{
-          borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12,
-          fontSize: 15, color: colors.foreground, backgroundColor: colors.card,
-        }}
-        placeholderTextColor={colors.mutedForeground}
-      />
+      <View>
+        <TextInput
+          placeholder="账本名称" value={newName} onChangeText={(v) => { setNewName(v); setNameError(''); }}
+          style={{
+            borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12,
+            fontSize: 15, color: colors.foreground, backgroundColor: colors.card,
+          }}
+          placeholderTextColor={colors.mutedForeground}
+        />
+        {nameError ? <Text style={{ fontSize: 11.5, color: colors.expense, marginTop: 4 }}>{nameError}</Text> : null}
+      </View>
       <View style={{ flexDirection: 'row', gap: 10, justifyContent: 'flex-end' }}>
-        <Pressable onPress={() => { setCreating(false); setEditing(null); setNewName(''); }}
+        <Pressable onPress={() => { setCreating(false); setEditing(null); setNewName(''); setNameError(''); }}
           style={{ paddingVertical: 8, paddingHorizontal: 16, borderRadius: 8 }}>
           <Text style={{ color: colors.mutedForeground }}>取消</Text>
         </Pressable>
@@ -186,16 +195,19 @@ export default function BooksPage() {
   const renderJoinSheet = () => (
     <View style={{ padding: 20, gap: 16 }}>
       <Text style={{ fontSize: 18, fontWeight: '700', color: colors.foreground }}>加入账本</Text>
-      <TextInput
-        placeholder="输入分享码" value={joinCode} onChangeText={setJoinCode}
-        style={{
-          borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12,
-          fontSize: 15, color: colors.foreground, backgroundColor: colors.card,
-        }}
-        placeholderTextColor={colors.mutedForeground}
-      />
+      <View>
+        <TextInput
+          placeholder="输入分享码" value={joinCode} onChangeText={(v) => { setJoinCode(v); setJoinError(''); }}
+          style={{
+            borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12,
+            fontSize: 15, color: colors.foreground, backgroundColor: colors.card,
+          }}
+          placeholderTextColor={colors.mutedForeground}
+        />
+        {joinError ? <Text style={{ fontSize: 11.5, color: colors.expense, marginTop: 4 }}>{joinError}</Text> : null}
+      </View>
       <View style={{ flexDirection: 'row', gap: 10, justifyContent: 'flex-end' }}>
-        <Pressable onPress={() => { setJoining(false); setJoinCode(''); }}
+        <Pressable onPress={() => { setJoining(false); setJoinCode(''); setJoinError(''); }}
           style={{ paddingVertical: 8, paddingHorizontal: 16, borderRadius: 8 }}>
           <Text style={{ color: colors.mutedForeground }}>取消</Text>
         </Pressable>
@@ -353,14 +365,14 @@ export default function BooksPage() {
       <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 16 + tabBarInset }}>
         {/* 顶部操作 */}
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <Pressable onPress={() => setCreating(true)} style={{
+          <Pressable onPress={() => { setNameError(''); setCreating(true); }} style={{
             flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
             paddingVertical: 10, borderRadius: 10, backgroundColor: colors.primary,
           }}>
             <BookPlus size={18} color={colors.primaryForeground} />
             <Text style={{ color: colors.primaryForeground, fontWeight: '600', fontSize: 14 }}>创建账本</Text>
           </Pressable>
-          <Pressable onPress={() => setJoining(true)} style={{
+          <Pressable onPress={() => { setJoinError(''); setJoining(true); }} style={{
             flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
             paddingVertical: 10, borderRadius: 10, backgroundColor: colors.muted, borderWidth: 1, borderColor: colors.border,
           }}>
@@ -410,7 +422,7 @@ export default function BooksPage() {
               </Pressable>
               {ledger.role === 'owner' && (
                 <>
-                  <Pressable onPress={() => { setEditing(ledger); setNewName(ledger.name); }} style={{
+                  <Pressable onPress={() => { setNameError(''); setEditing(ledger); setNewName(ledger.name); }} style={{
                     flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 6,
                     borderRadius: 8, backgroundColor: colors.muted,
                   }}>

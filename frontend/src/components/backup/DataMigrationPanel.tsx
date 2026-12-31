@@ -75,7 +75,6 @@ export function DataMigrationPanel() {
   const [importFile, setImportFile] = useState<File | null>(null)
   const [inspecting, setInspecting] = useState(false)
   const [inspectResult, setInspectResult] = useState<BackupInspectResult | null>(null)
-  const [inspectError, setInspectError] = useState('')
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [ackChecked, setAckChecked] = useState(false)
   const [importing, setImporting] = useState(false)
@@ -156,7 +155,6 @@ export function DataMigrationPanel() {
   const handleFileChange = (file: File | null) => {
     setImportFile(file)
     setInspectResult(null)
-    setInspectError('')
     setImportResult(null)
     setAckChecked(false)
     if (!file) return
@@ -164,7 +162,7 @@ export function DataMigrationPanel() {
     backupApi
       .inspectBackup(file)
       .then(setInspectResult)
-      .catch((e) => setInspectError(errorMessage(e)))
+      .catch((e) => toast.error(errorMessage(e, '检查备份文件失败')))
       .finally(() => setInspecting(false))
   }
 
@@ -398,12 +396,6 @@ export function DataMigrationPanel() {
           </div>
 
           {inspecting && <Spinner className="py-3" />}
-
-          {inspectError && (
-            <Alert variant="destructive">
-              <AlertDescription className="text-xs">{inspectError}</AlertDescription>
-            </Alert>
-          )}
 
           {inspectResult && (
             <div className="space-y-3">

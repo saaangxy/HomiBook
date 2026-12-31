@@ -6,6 +6,7 @@ import path from 'path'
 import { prisma } from '../app.js'
 import { authenticate, assertIsMember } from '../middleware/auth.js'
 import { zSchema } from '../lib/schema-helpers.js'
+import { runWithSource } from '../lib/request-context.js'
 import { dateKey } from '../lib/date-time.js'
 import type { ParsedRow } from '../services/import/shared.js'
 import { toImportPreviewRow } from '../services/import/pipeline.js'
@@ -501,7 +502,9 @@ export async function importExportRoutes(app: FastifyInstance) {
       }
     }
 
-    const { accountMap, accountsCreated, affectedAccounts, createdIds } = await prisma.$transaction(async (tx) => {
+    // A7 操作日志：手动导入来源为 IMPORT（短信记账复用本接口时来源为 SMS），整批共用一个批次号
+    const importSource = source === 'sms' ? 'SMS' : 'IMPORT'
+    const { accountMap, accountsCreated, affectedAccounts, createdIds } = await runWithSource(importSource, () => prisma.$transaction(async (tx) => {
       const { accountMap, accountsCreated } = await createAccountsInTx(tx, accountBookId, payload.id, accountCreations)
       await saveCategoryMappingsInTx(tx, source, newMappings)
       await saveAccountMappingsInTx(tx, source, newAccountMappings)
@@ -509,7 +512,7 @@ export async function importExportRoutes(app: FastifyInstance) {
       const resolver = new AccountResolver(tx, accountMap, accountBookId)
       const { affectedAccounts, createdIds } = await batchCreateRecordsInTx(tx, accountBookId, payload.id, records, idOrName => resolver.resolve(idOrName))
       return { accountMap, accountsCreated, affectedAccounts, createdIds }
-    })
+    }), crypto.randomUUID())
 
     await refreshBalances(affectedAccounts)
 

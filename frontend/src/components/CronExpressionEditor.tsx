@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import cronstrue from 'cronstrue/i18n'
 import { errorMessage } from '@homibook/core'
+import { toast } from 'sonner'
 import { Input } from '@/components/ui/input'
 import { recurringApi } from '@/api/recurring'
 import { Loader2 } from 'lucide-react'
@@ -39,14 +40,12 @@ export function CronExpressionEditor({ cron, holidayPolicy, onChange }: Props) {
 
   const [times, setTimes] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
-  const [previewError, setPreviewError] = useState('')
 
   useEffect(() => {
     if (!validShape) return
     let cancelled = false
     const timer = window.setTimeout(() => {
       setLoading(true)
-      setPreviewError('')
       recurringApi.previewSchedule({ cron: normalized, holidayPolicy })
         .then((res) => {
           if (!cancelled) setTimes(res.times ?? [])
@@ -54,7 +53,7 @@ export function CronExpressionEditor({ cron, holidayPolicy, onChange }: Props) {
         .catch((e) => {
           if (!cancelled) {
             setTimes([])
-            setPreviewError(errorMessage(e))
+            toast.error(errorMessage(e, '计算执行时间失败'))
           }
         })
         .finally(() => {
@@ -122,9 +121,7 @@ export function CronExpressionEditor({ cron, holidayPolicy, onChange }: Props) {
           最近 10 次执行时间
           {loading && <Loader2 size={12} className="animate-spin text-muted-foreground" />}
         </div>
-        {previewError ? (
-          <p className="text-xs text-destructive">{previewError}</p>
-        ) : !validShape ? (
+        {!validShape ? (
           <p className="text-xs text-muted-foreground">输入合法的 Cron 表达式后展示</p>
         ) : times.length === 0 ? (
           <p className="text-xs text-muted-foreground">{loading ? '计算中...' : '暂无执行时间'}</p>

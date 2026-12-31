@@ -4,7 +4,6 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, } from '@/components/ui/dialog'
 import {
@@ -30,7 +29,6 @@ export function CategoryMappingSettings() {
   const [mappingSource, setMappingSource] = useState('alipay')
   const [mappings, setMappings] = useState<CategoryMapping[]>([])
   const [mappingsLoading, setMappingsLoading] = useState(false)
-  const [mappingsError, setMappingsError] = useState('')
   const [mappingAddOpen, setMappingAddOpen] = useState(false)
   const [mappingEditTarget, setMappingEditTarget] = useState<CategoryMapping | null>(null)
   const [mappingNewSourceCategory, setMappingNewSourceCategory] = useState('')
@@ -38,8 +36,8 @@ export function CategoryMappingSettings() {
   const [mappingNewDescriptionContains, setMappingNewDescriptionContains] = useState('')
   const [mappingNewTargetCode, setMappingNewTargetCode] = useState('')
   const [mappingNewRecordType, setMappingNewRecordType] = useState('__all__')
-  const [mappingFormError, setMappingFormError] = useState('')
   const [mappingSubmitting, setMappingSubmitting] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [mappingDeleteTarget, setMappingDeleteTarget] = useState<CategoryMapping | null>(null)
   // 规则体检(H 项):一键合并等价重复规则(归一化后同键 → 保留最早一条)
   const [mergingDup, setMergingDup] = useState(false)
@@ -87,12 +85,11 @@ export function CategoryMappingSettings() {
   // 加载分类映射
   const loadMappings = useCallback(async (source: string) => {
     setMappingsLoading(true)
-    setMappingsError('')
     try {
       const result = await importExportApi.getMappings(source)
       setMappings(result.mappings)
     } catch (e) {
-      setMappingsError(errorMessage(e))
+      toast.error(errorMessage(e, '加载分类映射失败'))
     } finally {
       setMappingsLoading(false)
     }
@@ -101,12 +98,23 @@ export function CategoryMappingSettings() {
   // 面板展开挂载时加载数据，数据源变化时重新加载
   useEffect(() => { loadMappings(mappingSource) }, [mappingSource, loadMappings])
 
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
+  }
+
   // 新增/编辑映射
   const handleSaveMapping = async () => {
-    if (!mappingNewSourceCategory.trim()) { setMappingFormError('请输入CSV分类名'); return }
-    if (!mappingNewTargetCode) { setMappingFormError('请选择目标系统分类'); return }
+    const errors: Record<string, string> = {}
+    if (!mappingNewSourceCategory.trim()) errors.sourceCategory = '请输入CSV分类名'
+    if (!mappingNewTargetCode) errors.targetCode = '请选择目标系统分类'
+    if (Object.keys(errors).length > 0) { setFieldErrors(errors); return }
+    setFieldErrors({})
     setMappingSubmitting(true)
-    setMappingFormError('')
     try {
       if (mappingEditTarget) {
         // 编辑：先删旧，再存新
@@ -128,9 +136,10 @@ export function CategoryMappingSettings() {
       setMappingNewDescriptionContains('')
       setMappingNewRecordType('__all__')
       setMappingNewTargetCode('')
+      setFieldErrors({})
       await loadMappings(mappingSource)
     } catch (e) {
-      setMappingFormError(errorMessage(e))
+      toast.error(errorMessage(e, '保存分类映射失败'))
     } finally {
       setMappingSubmitting(false)
     }
@@ -145,7 +154,7 @@ export function CategoryMappingSettings() {
       setMappingDeleteTarget(null)
       await loadMappings(mappingSource)
     } catch (e) {
-      setMappingsError(errorMessage(e))
+      toast.error(errorMessage(e, '删除分类映射失败'))
     }
   }
 
@@ -164,12 +173,6 @@ export function CategoryMappingSettings() {
           <p className="text-sm text-muted-foreground mb-4">
             将 CSV 文件中的交易分类映射到系统中的分类编码，导入时自动匹配。匹配数据时匹配项目多的规则优先级高
           </p>
-
-          {mappingsError && (
-            <Alert variant="destructive" className="mb-4">
-              <AlertDescription>{mappingsError}</AlertDescription>
-            </Alert>
-          )}
 
           {/* 工具条:左侧数据源,右侧「规则体检(下拉)」+ 主操作 —— 原先 4 个元素 justify-between
               被均匀拉开,一排 outline 按钮很散 */}
@@ -208,7 +211,7 @@ export function CategoryMappingSettings() {
               </DropdownMenu>
               <Button
                 size="sm"
-                onClick={() => { setMappingEditTarget(null); setMappingNewSourceCategory(''); setMappingNewPayerContains(''); setMappingNewDescriptionContains(''); setMappingNewRecordType('__all__'); setMappingNewTargetCode(''); setMappingFormError(''); setMappingAddOpen(true) }}
+                onClick={() => { setMappingEditTarget(null); setMappingNewSourceCategory(''); setMappingNewPayerContains(''); setMappingNewDescriptionContains(''); setMappingNewRecordType('__all__'); setMappingNewTargetCode(''); setFieldErrors({}); setMappingAddOpen(true) }}
                 className="bg-primary hover:bg-primary/90 text-primary-foreground h-8 text-xs"
               >
                 <Plus size={14} /> 新增映射
@@ -266,7 +269,7 @@ export function CategoryMappingSettings() {
                               setMappingNewDescriptionContains(m.descriptionContains || '')
                               setMappingNewRecordType(m.recordType || '__all__')
                               setMappingNewTargetCode(m.targetCategoryCode)
-                              setMappingFormError('')
+                              setFieldErrors({})
                               setMappingAddOpen(true)
                             }}
                           >
@@ -292,26 +295,22 @@ export function CategoryMappingSettings() {
       </AccordionItem>
 
       {/* 新增分类映射弹窗 */}
-      <Dialog open={mappingAddOpen} onOpenChange={(open) => { setMappingAddOpen(open); if (!open) setMappingEditTarget(null) }}>
+      <Dialog open={mappingAddOpen} onOpenChange={(open) => { setMappingAddOpen(open); if (!open) { setMappingEditTarget(null); setFieldErrors({}) } }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{mappingEditTarget ? '编辑分类映射' : '新增分类映射'}</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-3">
-            {mappingFormError && (
-              <Alert variant="destructive">
-                <AlertDescription>{mappingFormError}</AlertDescription>
-              </Alert>
-            )}
             <div>
               <Label className="text-xs text-muted-foreground mb-1 block">CSV 原始分类名</Label>
               <Input
                 placeholder="例如：餐饮美食"
                 value={mappingNewSourceCategory}
-                onChange={(e) => { setMappingNewSourceCategory(e.target.value); setMappingFormError('') }}
-                className="bg-background border-border"
+                onChange={(e) => { setMappingNewSourceCategory(e.target.value); clearFieldError('sourceCategory') }}
+                className={`bg-background border-border${fieldErrors.sourceCategory ? ' border-destructive' : ''}`}
                 autoFocus
               />
+              {fieldErrors.sourceCategory && <p className="mt-1 text-xs text-destructive">{fieldErrors.sourceCategory}</p>}
             </div>
             <div>
               <Label className="text-xs text-muted-foreground mb-1 block">交易方正则 (可选)</Label>
@@ -358,10 +357,12 @@ export function CategoryMappingSettings() {
                         : ['transaction_category_transfer']
                 }
                 value={mappingNewTargetCode}
-                onChange={setMappingNewTargetCode}
+                onChange={(v) => { setMappingNewTargetCode(v); clearFieldError('targetCode') }}
                 placeholder="选择系统分类..."
                 valueKey="code"
+                className={fieldErrors.targetCode ? 'border-destructive' : undefined}
               />
+              {fieldErrors.targetCode && <p className="mt-1 text-xs text-destructive">{fieldErrors.targetCode}</p>}
             </div>
           </div>
           <DialogFooter>

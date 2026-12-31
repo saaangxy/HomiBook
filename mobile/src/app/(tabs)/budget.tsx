@@ -30,6 +30,17 @@ import { BUDGET_DIMENSION_LABELS, BUDGET_TYPE_LABELS } from '@homibook/core';
 
 const MONTHS = Array.from({ length: 12 }, (_, i) => i + 1);
 
+function omitErrors(errors: Record<string, string>, ...keys: string[]): Record<string, string> {
+  let next = errors;
+  for (const key of keys) {
+    if (next[key]) {
+      if (next === errors) next = { ...errors };
+      delete next[key];
+    }
+  }
+  return next;
+}
+
 /** 全局查询条件(类型*之外*的分类/标签/成员/关键词):对月度与项目预算同时生效 */
 function matchesBudgetFilters(b: BudgetItem, filters: BudgetFilters, keyword: string): boolean {
   if (keyword && !b.name.includes(keyword)) return false;
@@ -113,7 +124,7 @@ export default function BudgetPage() {
   const [formStartDate, setFormStartDate] = useState('');
   const [formEndDate, setFormEndDate] = useState('');
   const [formRemark, setFormRemark] = useState('');
-  const [formError, setFormError] = useState('');
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
   // 危险操作二次确认(ConfirmSheet 统一替代系统 Alert)
   const [confirm, setConfirm] = useState<{
@@ -134,6 +145,7 @@ export default function BudgetPage() {
   const [batchMonths, setBatchMonths] = useState<number[]>([]);
   const [batchYear, setBatchYear] = useState(now.getFullYear());
   const [batchRemark, setBatchRemark] = useState('');
+  const [batchErrors, setBatchErrors] = useState<Record<string, string>>({});
   const [batchSaving, setBatchSaving] = useState(false);
   /** 首屏加载态:数据回来后置 false;切页/保存后的静默刷新不闪 loading */
   const [loading, setLoading] = useState(true);
@@ -304,17 +316,20 @@ export default function BudgetPage() {
 
   const resetForm = useCallback(() => {
     setFormName(''); setFormType('FIXED'); setFormAmount(''); setFormCategory('');
-    setFormMonth(month ?? now.getMonth() + 1); setFormTags([]); setFormOwner(''); setFormStartDate(''); setFormEndDate(''); setFormRemark(''); setFormError('');
+    setFormMonth(month ?? now.getMonth() + 1); setFormTags([]); setFormOwner(''); setFormStartDate(''); setFormEndDate(''); setFormRemark('');
+    setFormErrors({});
   }, [month]);
 
   // ── 新建/编辑保存(对齐网页端 handleSave 校验与载荷) ──
   const handleSave = async () => {
-    if (!formName.trim()) { setFormError('请输入预算名称'); return; }
-    if (!formAmount || Number(formAmount) <= 0) { setFormError('请输入有效金额'); return; }
+    const nextErrors: Record<string, string> = {};
+    if (!formName.trim()) nextErrors.name = '请输入预算名称';
+    if (!formAmount || Number(formAmount) <= 0) nextErrors.amount = '请输入有效金额';
     if (formType === 'FREE' && !formCategory && formTags.length === 0 && !formOwner) {
-      setFormError('项目预算请至少选择分类、标签或成员之一');
-      return;
+      nextErrors.dimension = '项目预算请至少选择分类、标签或成员之一';
     }
+    setFormErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
     setFormSaving(true);
     try {
       if (editing) {
@@ -348,7 +363,7 @@ export default function BudgetPage() {
       resetForm();
       reload();
     } catch (e) {
-      setFormError(e instanceof Error ? e.message : '保存失败');
+      showToast(e instanceof Error ? e.message : '保存失败');
     } finally {
       setFormSaving(false);
     }
@@ -356,6 +371,7 @@ export default function BudgetPage() {
 
   const openEdit = useCallback((b: BudgetItem) => {
     setEditing(b);
+    setFormErrors({});
     setFormName(b.name);
     setFormType(b.type);
     setFormAmount(String(b.amount));
@@ -366,7 +382,6 @@ export default function BudgetPage() {
     setFormStartDate(b.startDate ? b.startDate.slice(0, 10) : '');
     setFormEndDate(b.endDate ? b.endDate.slice(0, 10) : '');
     setFormRemark(b.remark ?? '');
-    setFormError('');
   }, []);
 
   const handleDelete = useCallback((budget: BudgetItem) => {
@@ -384,16 +399,20 @@ export default function BudgetPage() {
   const openBatch = () => {
     setBatchName(''); setBatchType('FIXED'); setBatchAmount(''); setBatchCategory(''); setBatchTags([]); setBatchOwner('');
     setBatchStartDate(''); setBatchEndDate(''); setBatchMonths([]); setBatchYear(year); setBatchRemark('');
+    setBatchErrors({});
     setBatchOpen(true);
   };
 
   const handleBatchCreate = async () => {
-    if (!batchName.trim() || !batchAmount || Number(batchAmount) <= 0) return;
-    if (batchType === 'FIXED' && batchMonths.length === 0) return;
+    const nextErrors: Record<string, string> = {};
+    if (!batchName.trim()) nextErrors.name = '请输入预算名称';
+    if (!batchAmount || Number(batchAmount) <= 0) nextErrors.amount = '请输入有效金额';
+    if (batchType === 'FIXED' && batchMonths.length === 0) nextErrors.months = '请选择月份';
     if (batchType === 'FREE' && !batchCategory && batchTags.length === 0 && !batchOwner) {
-      showToast('项目预算请至少选择分类、标签或成员之一');
-      return;
+      nextErrors.dimension = '项目预算请至少选择分类、标签或成员之一';
     }
+    setBatchErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
     setBatchSaving(true);
     try {
       await batchCreateBudgetApi(bookId, {
@@ -455,6 +474,7 @@ export default function BudgetPage() {
     paddingHorizontal: 14, paddingVertical: 11, color: colors.foreground, fontSize: 15,
   };
   const fieldLabel = (t: string) => <Text style={{ fontSize: 12, color: colors.mutedForeground, marginBottom: 6, marginTop: 14 }}>{t}</Text>;
+  const errorText = (msg?: string) => (msg ? <Text style={{ fontSize: 11.5, color: colors.expense, marginTop: 4 }}>{msg}</Text> : null);
   const seg = (opts: { key: string; label: string }[], cur: string, onPress: (k: string) => void) => (
     <View style={{ flexDirection: 'row', gap: 8 }}>
       {opts.map((o) => {
@@ -521,32 +541,35 @@ export default function BudgetPage() {
         seg([
           { key: 'FIXED', label: BUDGET_TYPE_LABELS.FIXED },
           { key: 'FREE', label: BUDGET_TYPE_LABELS.FREE },
-        ], formType, (k) => setFormType(k as BudgetType))
+        ], formType, (k) => { setFormType(k as BudgetType); setFormErrors((e) => omitErrors(e, 'dimension')); })
       )}
 
       {fieldLabel('名称')}
-      <TextInput value={formName} onChangeText={(v) => { setFormName(v); setFormError(''); }} placeholder="如 房租、饮食、三亚旅游" placeholderTextColor={colors.mutedForeground} style={inputStyle} />
+      <TextInput value={formName} onChangeText={(v) => { setFormName(v); setFormErrors((e) => omitErrors(e, 'name')); }} placeholder="如 房租、饮食、三亚旅游" placeholderTextColor={colors.mutedForeground} style={inputStyle} />
+      {errorText(formErrors.name)}
 
       {fieldLabel('金额')}
-      <TextInput value={formAmount} onChangeText={(v) => { setFormAmount(v); setFormError(''); }} placeholder="预算金额" keyboardType="decimal-pad" placeholderTextColor={colors.mutedForeground} style={inputStyle} />
+      <TextInput value={formAmount} onChangeText={(v) => { setFormAmount(v); setFormErrors((e) => omitErrors(e, 'amount')); }} placeholder="预算金额" keyboardType="decimal-pad" placeholderTextColor={colors.mutedForeground} style={inputStyle} />
+      {errorText(formErrors.amount)}
 
       {/* 维度：分类 / 项目 / 成员，可组合 */}
       {fieldLabel(`${BUDGET_DIMENSION_LABELS.category}(可选)`)}
       <ChipSelect
         value={formCategory}
-        onChange={setFormCategory}
+        onChange={(v) => { setFormCategory(v); setFormErrors((e) => omitErrors(e, 'dimension')); }}
         options={[{ value: '', label: '不限' }, ...allCatOptions]}
       />
 
       {fieldLabel('标签(可选,多标签为或关系)')}
-      <TagPicker value={formTags} onChange={setFormTags} suggestions={tagSuggestions} />
+      <TagPicker value={formTags} onChange={(v) => { setFormTags(v); setFormErrors((e) => omitErrors(e, 'dimension')); }} suggestions={tagSuggestions} />
 
       {fieldLabel(`${BUDGET_DIMENSION_LABELS.member}(可选)`)}
       <ChipSelect
         value={formOwner}
-        onChange={setFormOwner}
+        onChange={(v) => { setFormOwner(v); setFormErrors((e) => omitErrors(e, 'dimension')); }}
         options={[{ value: '', label: '不限' }, ...budgetMembers.map((m) => ({ value: m.userId, label: m.name }))]}
       />
+      {errorText(formErrors.dimension)}
 
       {formType === 'FREE' && freeDateFields(formStartDate, formEndDate, setFormStartDate, setFormEndDate)}
 
@@ -563,8 +586,6 @@ export default function BudgetPage() {
 
       {fieldLabel('备注(可选)')}
       <TextInput value={formRemark} onChangeText={setFormRemark} placeholder="备注" placeholderTextColor={colors.mutedForeground} style={inputStyle} />
-
-      {formError ? <Text style={{ fontSize: 13, color: colors.expense, marginTop: 12 }}>{formError}</Text> : null}
     </ScrollView>
   );
 
@@ -885,26 +906,29 @@ export default function BudgetPage() {
       <FormSheet visible={batchOpen} title="批量添加预算" onClose={() => setBatchOpen(false)} onSave={handleBatchCreate} saveLabel={batchType === 'FREE' ? '创建' : `生成(${batchMonths.length}个月)`} saveLoading={batchSaving}>
         <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ maxHeight: 520 }}>
           {fieldLabel('类型')}
-          {seg([{ key: 'FIXED', label: BUDGET_TYPE_LABELS.FIXED }, { key: 'FREE', label: BUDGET_TYPE_LABELS.FREE }], batchType, (k) => setBatchType(k as BudgetType))}
+          {seg([{ key: 'FIXED', label: BUDGET_TYPE_LABELS.FIXED }, { key: 'FREE', label: BUDGET_TYPE_LABELS.FREE }], batchType, (k) => { setBatchType(k as BudgetType); setBatchErrors((e) => omitErrors(e, 'months', 'dimension')); })}
 
           {fieldLabel('名称')}
-          <TextInput value={batchName} onChangeText={setBatchName} placeholder="预算名称" placeholderTextColor={colors.mutedForeground} style={inputStyle} />
+          <TextInput value={batchName} onChangeText={(v) => { setBatchName(v); setBatchErrors((e) => omitErrors(e, 'name')); }} placeholder="预算名称" placeholderTextColor={colors.mutedForeground} style={inputStyle} />
+          {errorText(batchErrors.name)}
 
           {fieldLabel('金额')}
-          <TextInput value={batchAmount} onChangeText={setBatchAmount} keyboardType="decimal-pad" placeholderTextColor={colors.mutedForeground} style={inputStyle} />
+          <TextInput value={batchAmount} onChangeText={(v) => { setBatchAmount(v); setBatchErrors((e) => omitErrors(e, 'amount')); }} keyboardType="decimal-pad" placeholderTextColor={colors.mutedForeground} style={inputStyle} />
+          {errorText(batchErrors.amount)}
 
           {fieldLabel(`${BUDGET_DIMENSION_LABELS.category}(可选)`)}
-          <ChipSelect value={batchCategory} onChange={setBatchCategory} options={[{ value: '', label: '不限' }, ...allCatOptions]} />
+          <ChipSelect value={batchCategory} onChange={(v) => { setBatchCategory(v); setBatchErrors((e) => omitErrors(e, 'dimension')); }} options={[{ value: '', label: '不限' }, ...allCatOptions]} />
 
           {fieldLabel('标签(可选,多标签为或关系)')}
-          <TagPicker value={batchTags} onChange={setBatchTags} suggestions={tagSuggestions} />
+          <TagPicker value={batchTags} onChange={(v) => { setBatchTags(v); setBatchErrors((e) => omitErrors(e, 'dimension')); }} suggestions={tagSuggestions} />
 
           {fieldLabel(`${BUDGET_DIMENSION_LABELS.member}(可选)`)}
           <ChipSelect
             value={batchOwner}
-            onChange={setBatchOwner}
+            onChange={(v) => { setBatchOwner(v); setBatchErrors((e) => omitErrors(e, 'dimension')); }}
             options={[{ value: '', label: '不限' }, ...budgetMembers.map((m) => ({ value: m.userId, label: m.name }))]}
           />
+          {errorText(batchErrors.dimension)}
 
           {batchType === 'FREE' && freeDateFields(batchStartDate, batchEndDate, setBatchStartDate, setBatchEndDate)}
 
@@ -913,7 +937,8 @@ export default function BudgetPage() {
               {fieldLabel('年份')}
               {yearStepper(batchYear, setBatchYear)}
               {fieldLabel('选择月份(可多选)')}
-              {monthMultiGrid(batchMonths, (m) => setBatchMonths((prev) => (prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m].sort())))}
+              {monthMultiGrid(batchMonths, (m) => { setBatchMonths((prev) => (prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m].sort())); setBatchErrors((e) => omitErrors(e, 'months')); })}
+              {errorText(batchErrors.months)}
             </>
           )}
 

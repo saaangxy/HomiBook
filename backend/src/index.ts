@@ -22,6 +22,8 @@ import { petxRoutes } from './routes/petx.js'
 import { mcpRoutes } from './routes/mcp.js'
 import { themeRoutes } from './routes/themes.js'
 import { voiceRoutes } from './routes/voice.js'
+import { trashRoutes } from './routes/trash.js'
+import { operationLogRoutes } from './routes/operation-log.js'
 import { restoreServerRecognizerState } from './services/voice/sensevoice.js'
 import { restoreTinyAsrState } from './services/voice/tinyasr.js'
 import { attachVoiceStream } from './routes/voice-stream.js'
@@ -80,6 +82,10 @@ async function main() {
   app.register(themeRoutes, { prefix: '/api/themes' })
   // 语音记账：云 ASR 配置、服务器/本地离线模型管理、语音转写（cloud/server）
   app.register(voiceRoutes, { prefix: '/api/voice' })
+  // A6 回收站：软删除条目的列表 / 恢复（含连带恢复确认）/ 彻底删除 / 清空
+  app.register(trashRoutes, { prefix: '/api/trash' })
+  // A7 操作日志：字段级变更日志列表（批次归组、筛选）与批次明细
+  app.register(operationLogRoutes, { prefix: '/api/operation-logs' })
   // 服务端 TinyASR 流式识别 WebSocket（/api/voice/stream，挂在同一 HTTP server 的 upgrade 上）
   attachVoiceStream(app)
 

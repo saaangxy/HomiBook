@@ -9,12 +9,12 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue, } from '@/components/ui/select'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { Badge } from '@/components/ui/badge'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Spinner } from '@/components/ui/spinner'
 import { DatePicker } from '@/components/ui/date-picker'
 import { Search, RotateCcw, Eye, X, ChevronLeft, ChevronRight } from 'lucide-react'
 import { adminApi, type AdminUser, type AuditLogItem } from '@/api/admin'
 import { AUDIT_ACTION_LABELS, errorMessage } from '@homibook/core';
+import { toast } from 'sonner'
 
 
 
@@ -149,7 +149,6 @@ export function AIAuditPage() {
   const [pageSize, setPageSize] = useState(20)
   const [jumpInput, setJumpInput] = useState('')
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
 
   // 筛选条件
   const [filterUserId, setFilterUserId] = useState('')
@@ -172,7 +171,6 @@ export function AIAuditPage() {
     }
     const ps = pageSizeOverride ?? pageSize
     setLoading(true)
-    setError('')
     try {
       const result = await adminApi.getAuditLogs({
         page: currentPage, pageSize: ps,
@@ -188,7 +186,7 @@ export function AIAuditPage() {
       setTotal(result.total)
       setPage(result.page)
     } catch (e) {
-      setError(errorMessage(e, '加载失败'))
+      toast.error(errorMessage(e, '加载失败'))
     } finally {
       setLoading(false)
     }
@@ -212,12 +210,6 @@ export function AIAuditPage() {
 
   return (
     <div>
-      {error && (
-        <Alert variant="destructive" className="mb-4">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-
       {/* 筛选区 */}
       <div className="border rounded-xl p-4 mb-4 space-y-3">
         <div className="flex flex-wrap items-center gap-3">

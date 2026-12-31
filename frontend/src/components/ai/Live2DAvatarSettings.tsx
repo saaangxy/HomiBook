@@ -3,12 +3,12 @@ import { Check, ChevronDown, FolderOpen, Package, Pencil, RotateCcw, Sparkles, T
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Textarea } from '@/components/ui/textarea'
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Spinner } from '@/components/ui/spinner'
 import { toast } from 'sonner'
+import { errorMessage } from '@homibook/core'
 import { live2dApi, type Live2DModelInfo } from '@/api/live2d'
 import { cn } from '@/lib/utils'
 import { dataTransferToZips, fileListToZip } from '@/lib/live2d-folder-zip'
@@ -158,11 +158,9 @@ export function Live2DAvatarSettings({
   const [modelQuery, setModelQuery] = useState('')
   const pickerRef = useRef<HTMLDivElement>(null)
   const [coreBusy, setCoreBusy] = useState<Live2DCoreKind | null>(null)
-  const [error, setError] = useState('')
   /** 角色台词：AI 生成与编辑状态 */
   const [generatingLines, setGeneratingLines] = useState(false)
   const [linePrompt, setLinePrompt] = useState('')
-  const [lineError, setLineError] = useState('')
   const [linesText, setLinesText] = useState(() => avatar.interactionTexts.join('\n'))
   const linesKey = `${userId ?? 'guest'}:${avatar.kind}:${avatar.modelId ?? ''}:${avatar.packId ?? ''}`
   const linesKeyRef = useRef('')
@@ -172,7 +170,6 @@ export function Live2DAvatarSettings({
     // 切换账号/形象时同步台词编辑框；AI 生成或手动输入不会触发这里
     setLinesText(avatar.interactionTexts.join('\n'))
     setLinePrompt('')
-    setLineError('')
   }, [linesKey, avatar.interactionTexts])
 
   const handleInteractTextChange = (value: string) => {
@@ -193,7 +190,6 @@ export function Live2DAvatarSettings({
       avatar.modelId ||
       '桌宠'
     setGeneratingLines(true)
-    setLineError('')
     try {
       const res = await live2dApi.generateAvatarLines({
         name,
@@ -207,7 +203,7 @@ export function Live2DAvatarSettings({
       setLinesText(lines.join('\n'))
       updatePet({ interactionTexts: lines })
     } catch (err) {
-      setLineError(err instanceof Error && err.message ? err.message : 'AI 生成台词失败')
+      toast.error(errorMessage(err, 'AI 生成台词失败'))
     } finally {
       setGeneratingLines(false)
     }
@@ -235,14 +231,13 @@ export function Live2DAvatarSettings({
       }
       setBuiltinModels(builtin)
       setUploadedModels(uploaded)
-      setError('')
       // 配置指向的模型不在当前可用列表里（被删除，或公开版关闭了上传）→ 自动关闭
       const available = [...builtin, ...uploaded]
       if (avatar.modelId && !available.some((m) => m.id === avatar.modelId)) {
         resetSelection()
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : '模型列表加载失败')
+      toast.error(errorMessage(err, '模型列表加载失败'))
     } finally {
       setLoading(false)
     }
@@ -320,7 +315,6 @@ export function Live2DAvatarSettings({
     if (files.length === 0 || uploadingRef.current) return
     uploadingRef.current = true
     setUploading(true)
-    setError('')
     setUploadProgress({ done: 0, total: files.length })
     let success = 0
     const warnings: string[] = []
@@ -372,7 +366,6 @@ export function Live2DAvatarSettings({
   const handleFolderInput = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0 || uploadingRef.current) return
     setUploading(true)
-    setError('')
     try {
       const zipped = await fileListToZip(fileList)
       if (!zipped) {
@@ -1067,14 +1060,7 @@ export function Live2DAvatarSettings({
             {avatar.interactionTexts.length}/{AI_PET_INTERACTION_MAX_COUNT} 条
           </span>
         </div>
-        {lineError && <p className="text-[11px] text-destructive">{lineError}</p>}
       </div>
-
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
 
       <p className="text-xs leading-relaxed text-muted-foreground">
         内置模型来自 Live2D 官方示例或其他已授权素材，使用前请确认对应许可；用户上传的模型需自行确保素材版权。

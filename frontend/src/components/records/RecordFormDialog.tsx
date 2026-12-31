@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import dayjs from 'dayjs'
 import { X, Download, Upload } from 'lucide-react'
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -21,6 +20,7 @@ import { accountLabel, errorMessage } from '@homibook/core';
 import type { AccountItem } from '@/api/account'
 import type { BookMember } from '@/api/book'
 import { RECORD_TYPE_LABELS, RECORD_TYPE_TEXT_CLASS } from '@/lib/record-type'
+import { toast } from 'sonner'
 import type { RecordItem, RecordType } from '@/api/record'
 
 interface Props {
@@ -58,8 +58,22 @@ export function RecordFormDialog({ open, editRecord, currentBookId, accounts, mu
   const [formAttachments, setFormAttachments] = useState<{ id: string; url: string; fullUrl: string; originalFilename: string }[]>([])
   const [uploadingAttachment, setUploadingAttachment] = useState(false)
   const [previewImage, setPreviewImage] = useState<string | null>(null)
-  const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
+  }
+
+  const handleClose = () => {
+    setFieldErrors({})
+    onClose()
+  }
 
   // 打开时回填:编辑模式带出记录,新建模式给默认值(原 openEdit/openCreate 逻辑)
   useEffect(() => {
@@ -83,7 +97,6 @@ export function RecordFormDialog({ open, editRecord, currentBookId, accounts, mu
         const fullUrl = a.url.startsWith('http') ? a.url : `${origin}${a.url}`
         return { id: a.id, url: a.url, fullUrl, originalFilename: a.originalFilename }
       }))
-      setFormError('')
       setSubmitting(false)
     } else {
       setFormType('EXPENSE')
@@ -98,20 +111,21 @@ export function RecordFormDialog({ open, editRecord, currentBookId, accounts, mu
       setFormOwnerId('__self__')
       setFormAttachments([])
       setFormTags([])
-      setFormError('')
       setSubmitting(false)
     }
   }, [open, editRecord])
 
   const handleCreate = async () => {
-    if (!formAmount || parseFloat(formAmount) <= 0) { setFormError('请输入有效金额'); return }
+    const errors: Record<string, string> = {}
+    if (!formAmount || parseFloat(formAmount) <= 0) errors.amount = '请输入有效金额'
     if (formType === 'TRANSFER') {
-      if (!formFromAccountId) { setFormError('请选择转出账户'); return }
-      if (!formToAccountId) { setFormError('请选择转入账户'); return }
-      if (formFromAccountId === formToAccountId) { setFormError('转出和转入账户不能相同'); return }
+      if (!formFromAccountId) errors.fromAccountId = '请选择转出账户'
+      if (!formToAccountId) errors.toAccountId = '请选择转入账户'
+      else if (formFromAccountId === formToAccountId) errors.toAccountId = '转出和转入账户不能相同'
     } else {
-      if (!formAccountId) { setFormError('请选择账户'); return }
+      if (!formAccountId) errors.accountId = '请选择账户'
     }
+    if (Object.keys(errors).length > 0) { setFieldErrors(errors); return }
     if (!currentBookId) return
     setSubmitting(true)
     try {
@@ -132,13 +146,13 @@ export function RecordFormDialog({ open, editRecord, currentBookId, accounts, mu
       })
       onClose()
       onSaved(false)
-    } catch (e) { setFormError(errorMessage(e)) }
+    } catch (e) { toast.error(errorMessage(e, '创建流水失败')) }
     finally { setSubmitting(false) }
   }
 
   const handleUpdate = async () => {
     if (!editRecord) return
-    if (!formAmount || parseFloat(formAmount) <= 0) { setFormError('请输入有效金额'); return }
+    if (!formAmount || parseFloat(formAmount) <= 0) { setFieldErrors({ amount: '请输入有效金额' }); return }
     setSubmitting(true)
     try {
       await recordApi.update(editRecord.id, {
@@ -157,7 +171,7 @@ export function RecordFormDialog({ open, editRecord, currentBookId, accounts, mu
       })
       onClose()
       onSaved(true)
-    } catch (e) { setFormError(errorMessage(e)) }
+    } catch (e) { toast.error(errorMessage(e, '保存流水失败')) }
     finally { setSubmitting(false) }
   }
 
@@ -179,7 +193,7 @@ export function RecordFormDialog({ open, editRecord, currentBookId, accounts, mu
         originalFilename: r.originalFilename,
       }))])
     } catch (err) {
-      setFormError(errorMessage(err, '上传失败'))
+      toast.error(errorMessage(err, '上传失败'))
     } finally {
       setUploadingAttachment(false)
     }
@@ -188,7 +202,7 @@ export function RecordFormDialog({ open, editRecord, currentBookId, accounts, mu
   const { dragOver, dragHandlers, handlePaste, intakeFiles } = useFileIntake({
     enabled: open && !uploadingAttachment,
     onFiles: (files) => { void uploadFiles(files) },
-    onOversized: (files) => setFormError(`${files.map((f) => f.name || '未命名文件').join('、')} 超过 ${MAX_ATTACH_MB}MB，已跳过`),
+    onOversized: (files) => toast.error(`${files.map((f) => f.name || '未命名文件').join('、')} 超过 ${MAX_ATTACH_MB}MB，已跳过`),
   })
 
   // 弹窗内任意输入框都能直接粘贴截图（焦点不在附件区也生效）
@@ -208,12 +222,12 @@ export function RecordFormDialog({ open, editRecord, currentBookId, accounts, mu
     try {
       await downloadAttachment(url, originalFilename)
     } catch (err) {
-      setFormError(errorMessage(err, '下载失败'))
+      toast.error(errorMessage(err, '下载失败'))
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={() => onClose()}>
+    <Dialog open={open} onOpenChange={handleClose}>
       <DialogTrigger />
       <DialogContent ref={dialogRef} className="max-w-lg" {...dragHandlers}>
         {/* 拖拽文件到弹窗任意位置：整块高亮（pointer-events-none 让 drop 仍落在弹窗上） */}
@@ -229,12 +243,10 @@ export function RecordFormDialog({ open, editRecord, currentBookId, accounts, mu
           <DialogTitle>{editRecord ? '编辑流水' : '记一笔'}</DialogTitle>
         </DialogHeader>
         <div className="flex flex-col gap-3 max-h-[70vh] overflow-y-auto">
-          {formError && <Alert variant="destructive"><AlertDescription>{formError}</AlertDescription></Alert>}
-
           <div className="flex gap-3">
             <div className="flex-1">
               <Label className="text-xs text-muted-foreground mb-1 block">类型</Label>
-              <Tabs value={formType} onValueChange={(v) => setFormType(v as RecordType)}>
+              <Tabs value={formType} onValueChange={(v) => { setFormType(v as RecordType); setFieldErrors({}) }}>
                 <TabsList className="h-9 w-full grid grid-cols-3 p-0.5 gap-0.5 bg-muted rounded-lg">
                   {(['EXPENSE', 'INCOME', 'TRANSFER'] as RecordType[]).map((t) => (
                     <TabsTrigger
@@ -255,10 +267,11 @@ export function RecordFormDialog({ open, editRecord, currentBookId, accounts, mu
                 type="number"
                 placeholder="0.00"
                 value={formAmount}
-                onChange={(e) => { setFormAmount(e.target.value); setFormError('') }}
-                className="bg-background border-border"
+                onChange={(e) => { setFormAmount(e.target.value); clearFieldError('amount') }}
+                className={`bg-background border-border ${fieldErrors.amount ? 'border-destructive' : ''}`}
                 autoFocus
               />
+              {fieldErrors.amount && <p className="mt-1 text-xs text-destructive">{fieldErrors.amount}</p>}
             </div>
           </div>
 
@@ -267,8 +280,8 @@ export function RecordFormDialog({ open, editRecord, currentBookId, accounts, mu
               <>
                 <div className="flex-1">
                   <Label className="text-xs text-muted-foreground mb-1 block">转出账户</Label>
-                  <Select value={formFromAccountId} onValueChange={setFormFromAccountId}>
-                    <SelectTrigger className="bg-background border-border">
+                  <Select value={formFromAccountId} onValueChange={(v) => { setFormFromAccountId(v); clearFieldError('fromAccountId'); clearFieldError('toAccountId') }}>
+                    <SelectTrigger className={`bg-background border-border ${fieldErrors.fromAccountId ? 'border-destructive' : ''}`}>
                       <SelectValue placeholder="选择转出账户" />
                     </SelectTrigger>
                     <SelectContent className="bg-card border-border">
@@ -277,11 +290,12 @@ export function RecordFormDialog({ open, editRecord, currentBookId, accounts, mu
                       ))}
                     </SelectContent>
                   </Select>
+                  {fieldErrors.fromAccountId && <p className="mt-1 text-xs text-destructive">{fieldErrors.fromAccountId}</p>}
                 </div>
                 <div className="flex-1">
                   <Label className="text-xs text-muted-foreground mb-1 block">转入账户</Label>
-                  <Select value={formToAccountId} onValueChange={setFormToAccountId}>
-                    <SelectTrigger className="bg-background border-border">
+                  <Select value={formToAccountId} onValueChange={(v) => { setFormToAccountId(v); clearFieldError('toAccountId') }}>
+                    <SelectTrigger className={`bg-background border-border ${fieldErrors.toAccountId ? 'border-destructive' : ''}`}>
                       <SelectValue placeholder="选择转入账户" />
                     </SelectTrigger>
                     <SelectContent className="bg-card border-border">
@@ -290,13 +304,14 @@ export function RecordFormDialog({ open, editRecord, currentBookId, accounts, mu
                       ))}
                     </SelectContent>
                   </Select>
+                  {fieldErrors.toAccountId && <p className="mt-1 text-xs text-destructive">{fieldErrors.toAccountId}</p>}
                 </div>
               </>
             ) : (
               <div className="flex-1">
                 <Label className="text-xs text-muted-foreground mb-1 block">账户</Label>
-                <Select value={formAccountId} onValueChange={(v) => { setFormAccountId(v); setFormError('') }}>
-                  <SelectTrigger className="bg-background border-border">
+                <Select value={formAccountId} onValueChange={(v) => { setFormAccountId(v); clearFieldError('accountId') }}>
+                  <SelectTrigger className={`bg-background border-border ${fieldErrors.accountId ? 'border-destructive' : ''}`}>
                     <SelectValue placeholder="选择账户" />
                   </SelectTrigger>
                   <SelectContent className="bg-card border-border">
@@ -305,6 +320,7 @@ export function RecordFormDialog({ open, editRecord, currentBookId, accounts, mu
                     ))}
                   </SelectContent>
                 </Select>
+                {fieldErrors.accountId && <p className="mt-1 text-xs text-destructive">{fieldErrors.accountId}</p>}
               </div>
             )}
             <div className="flex-1">
@@ -436,7 +452,7 @@ export function RecordFormDialog({ open, editRecord, currentBookId, accounts, mu
           </div>
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>取消</Button>
+          <Button variant="outline" onClick={handleClose}>取消</Button>
           <Button
             className="bg-primary hover:bg-primary/90 text-primary-foreground"
             onClick={editRecord ? handleUpdate : handleCreate}

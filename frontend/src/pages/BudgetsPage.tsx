@@ -1,4 +1,5 @@
 import { errorMessage, BUDGET_TYPE_LABELS, BUDGET_DIMENSION_LABELS } from '@homibook/core'
+import { toast } from 'sonner'
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { Card, CardContent } from '@/components/ui/card'
 import {
@@ -154,7 +155,6 @@ export function BudgetsPage() {
   const [fixedBudgets, setFixedBudgets] = useState<BudgetItem[]>([])
   const [freeBudgets, setFreeBudgets] = useState<BudgetItem[]>([])
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
 
   // 筛选
   const now = new Date()
@@ -189,7 +189,6 @@ export function BudgetsPage() {
   const [batchEditStartDate, setBatchEditStartDate] = useState('')
   const [batchEditEndDate, setBatchEditEndDate] = useState('')
   const [batchEditRemark, setBatchEditRemark] = useState('')
-  const [batchEditError, setBatchEditError] = useState('')
   const [batchEditSaving, setBatchEditSaving] = useState(false)
 
   // 表单
@@ -204,7 +203,6 @@ export function BudgetsPage() {
   const [formEndDate, setFormEndDate] = useState('')
   const [formRemark, setFormRemark] = useState('')
   const [formSaving, setFormSaving] = useState(false)
-  const [formError, setFormError] = useState('')
 
   // 批量生成表单
   const [batchName, setBatchName] = useState('')
@@ -227,13 +225,23 @@ export function BudgetsPage() {
   const [copyTargetYear, setCopyTargetYear] = useState(now.getFullYear())
   const [copySaving, setCopySaving] = useState(false)
 
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
+  }
+
   const loadFixedBudgets = useCallback(async () => {
     if (!currentBookId) return
     try {
       const data = await budgetApi.listFixed({ bookId: currentBookId, year, month })
       setFixedBudgets(data)
     } catch (e) {
-      setError(errorMessage(e, '加载月度预算失败'))
+      toast.error(errorMessage(e, '加载月度预算失败'))
     }
   }, [currentBookId, year, month])
 
@@ -247,14 +255,13 @@ export function BudgetsPage() {
       })
       setFreeBudgets(data)
     } catch (e) {
-      setError(errorMessage(e, '加载项目预算失败'))
+      toast.error(errorMessage(e, '加载项目预算失败'))
     }
   }, [currentBookId, freeStartDate, freeEndDate])
 
   useEffect(() => {
     if (!currentBookId) return
     setLoading(true)
-    setError('')
     const promises: Promise<any>[] = []
     if (tabView !== 'FREE') promises.push(loadFixedBudgets())
     if (tabView !== 'FIXED') promises.push(loadFreeBudgets())
@@ -297,6 +304,7 @@ export function BudgetsPage() {
   // 打开创建弹窗
   const openCreate = () => {
     setEditingBudget(null)
+    setFieldErrors({})
     setFormName('')
     setFormType('FIXED')
     setFormAmount('')
@@ -307,13 +315,13 @@ export function BudgetsPage() {
     setFormStartDate('')
     setFormEndDate('')
     setFormRemark('')
-    setFormError('')
     setDialogOpen(true)
   }
 
   // 打开编辑弹窗
   const openEdit = (b: BudgetItem) => {
     setEditingBudget(b)
+    setFieldErrors({})
     setFormName(b.name)
     setFormType(b.type as BudgetType)
     setFormAmount(String(b.amount))
@@ -324,22 +332,22 @@ export function BudgetsPage() {
     setFormStartDate(b.startDate ? b.startDate.slice(0, 10) : '')
     setFormEndDate(b.endDate ? b.endDate.slice(0, 10) : '')
     setFormRemark(b.remark || '')
-    setFormError('')
     setDialogOpen(true)
   }
 
   // 保存（创建/编辑）
   const handleSave = async () => {
     if (!currentBookId) return
-    if (!formName.trim()) { setFormError('请输入预算名称'); return }
-    if (!formAmount || Number(formAmount) <= 0) { setFormError('请输入有效金额'); return }
+    const errors: Record<string, string> = {}
+    if (!formName.trim()) errors.name = '请输入预算名称'
+    if (!formAmount || Number(formAmount) <= 0) errors.amount = '请输入有效金额'
     if (formType === 'FREE' && !formCategory && formTags.length === 0 && !formOwner) {
-      setFormError('项目预算请至少选择分类、标签或成员之一')
-      return
+      errors.dimension = '项目预算请至少选择分类、标签或成员之一'
     }
+    if (Object.keys(errors).length > 0) { setFieldErrors(errors); return }
+    setFieldErrors({})
 
     setFormSaving(true)
-    setFormError('')
     try {
       if (editingBudget) {
         await budgetApi.update(editingBudget.id, {
@@ -372,7 +380,7 @@ export function BudgetsPage() {
       await loadFixedBudgets()
       await loadFreeBudgets()
 } catch (e) {
-      setFormError(errorMessage(e, '保存失败'))
+      toast.error(errorMessage(e, '保存失败'))
     } finally {
       setFormSaving(false)
     }
@@ -386,19 +394,24 @@ export function BudgetsPage() {
       setDeleteTarget(null)
       await loadFixedBudgets()
       await loadFreeBudgets()
-} catch { /* ignore */ }
+} catch (e) {
+      // 确认弹窗打开中页面级错误会被遮住，用 toast 提示后端返回原因
+      toast.error(errorMessage(e, '删除预算失败'))
+    }
   }
 
   // 批量生成
   const handleBatchCreate = async () => {
     if (!currentBookId) return
-    if (!batchName.trim()) return
-    if (!batchAmount || Number(batchAmount) <= 0) return
-    if (batchType === 'FIXED' && batchMonths.length === 0) return
+    const errors: Record<string, string> = {}
+    if (!batchName.trim()) errors.name = '请输入预算名称'
+    if (!batchAmount || Number(batchAmount) <= 0) errors.amount = '请输入有效金额'
+    if (batchType === 'FIXED' && batchMonths.length === 0) errors.months = '请至少选择一个月份'
     if (batchType === 'FREE' && !batchCategory && batchTags.length === 0 && !batchOwner) {
-      setError('项目预算请至少选择分类、标签或成员之一')
-      return
+      errors.dimension = '项目预算请至少选择分类、标签或成员之一'
     }
+    if (Object.keys(errors).length > 0) { setFieldErrors(errors); return }
+    setFieldErrors({})
 
     setBatchSaving(true)
     try {
@@ -419,7 +432,9 @@ export function BudgetsPage() {
       setBatchOpen(false)
       await loadFixedBudgets()
       await loadFreeBudgets()
-} catch { /* ignore */ } finally {
+} catch (e) {
+      toast.error(errorMessage(e, '批量生成预算失败'))
+    } finally {
       setBatchSaving(false)
     }
   }
@@ -440,7 +455,9 @@ export function BudgetsPage() {
       setCopyOpen(false)
       await loadFixedBudgets()
       await loadFreeBudgets()
-} catch { /* ignore */ } finally {
+} catch (e) {
+      toast.error(errorMessage(e, '复制预算失败'))
+    } finally {
       setCopySaving(false)
     }
   }
@@ -449,17 +466,17 @@ export function BudgetsPage() {
   const handleBatchEdit = async () => {
     if (selectedIds.size === 0) return
 
+    const errors: Record<string, string> = {}
     if (!batchEditAmount.trim() && !batchEditCategory && !batchEditRemark.trim() && batchEditTags.length === 0 && !batchEditOwner && !batchEditStartDate && !batchEditEndDate) {
-      setBatchEditError('请至少填写一个要修改的字段')
-      return
+      errors.form = '请至少填写一个要修改的字段'
     }
     if (batchEditAmount.trim() && (isNaN(Number(batchEditAmount)) || Number(batchEditAmount) <= 0)) {
-      setBatchEditError('请输入有效的金额')
-      return
+      errors.amount = '请输入有效的金额'
     }
+    if (Object.keys(errors).length > 0) { setFieldErrors(errors); return }
+    setFieldErrors({})
 
     setBatchEditSaving(true)
-    setBatchEditError('')
     try {
       const data: any = {}
       if (batchEditAmount.trim()) data.amount = Number(batchEditAmount)
@@ -476,7 +493,7 @@ export function BudgetsPage() {
       await loadFixedBudgets()
       await loadFreeBudgets()
 } catch (e) {
-      setBatchEditError(errorMessage(e, '批量更新失败'))
+      toast.error(errorMessage(e, '批量更新失败'))
     } finally {
       setBatchEditSaving(false)
     }
@@ -484,6 +501,7 @@ export function BudgetsPage() {
 
   const toggleBatchMonth = (m: number) => {
     setBatchMonths((prev) => prev.includes(m) ? prev.filter((x) => x !== m) : [...prev, m].sort())
+    clearFieldError('months')
   }
 
   const toggleCopyTarget = (targetYear: number, targetMonth: number) => {
@@ -779,7 +797,7 @@ export function BudgetsPage() {
         <Button variant="outline" size="sm" onClick={() => { setCopySourceYear(year); setCopySourceMonth(month ?? now.getMonth() + 1); setCopyTargets([]); setCopyOpen(true) }}>
           <Copy size={14} className="mr-1" />复制预算
         </Button>
-        <Button variant="outline" size="sm" onClick={() => { setBatchName(''); setBatchType('FIXED'); setBatchAmount(''); setBatchCategory(''); setBatchTags([]); setBatchOwner(''); setBatchStartDate(''); setBatchEndDate(''); setBatchMonths([]); setBatchYear(year); setBatchRemark(''); setBatchOpen(true) }}>
+        <Button variant="outline" size="sm" onClick={() => { setFieldErrors({}); setBatchName(''); setBatchType('FIXED'); setBatchAmount(''); setBatchCategory(''); setBatchTags([]); setBatchOwner(''); setBatchStartDate(''); setBatchEndDate(''); setBatchMonths([]); setBatchYear(year); setBatchRemark(''); setBatchOpen(true) }}>
           批量添加
         </Button>
         <Button size="sm" onClick={openCreate}>
@@ -792,6 +810,7 @@ export function BudgetsPage() {
         <div className="flex items-center gap-3 px-4 py-2 bg-muted/50 rounded-lg">
           <span className="text-sm">已选择 {selectedIds.size} 条预算</span>
           <Button size="sm" variant="outline" onClick={() => {
+            setFieldErrors({})
             setBatchEditAmount('')
             setBatchEditCategory('')
             setBatchEditTags([])
@@ -799,7 +818,6 @@ export function BudgetsPage() {
             setBatchEditStartDate('')
             setBatchEditEndDate('')
             setBatchEditRemark('')
-            setBatchEditError('')
             setBatchEditOpen(true)
           }}>
             批量编辑
@@ -866,15 +884,8 @@ export function BudgetsPage() {
         </div>
       )}
 
-      {/* 错误 */}
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-
       {/* 预算列表 */}
-      {!loading && !error && (
+      {!loading && (
         <div className="space-y-6">
           {tabView !== 'FREE' && (
             <div>
@@ -923,7 +934,7 @@ export function BudgetsPage() {
           <div className="space-y-4">
             <div>
               <Label>类型</Label>
-              <Select value={formType} onValueChange={(v) => setFormType(v as BudgetType)} disabled={!!editingBudget}>
+              <Select value={formType} onValueChange={(v) => { setFormType(v as BudgetType); clearFieldError('dimension') }} disabled={!!editingBudget}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -935,11 +946,13 @@ export function BudgetsPage() {
             </div>
             <div>
               <Label>名称</Label>
-              <Input aria-label="名称" value={formName} onChange={(e) => setFormName(e.target.value)} placeholder="如：房租、饮食、三亚旅游" />
+              <Input aria-label="名称" value={formName} onChange={(e) => { setFormName(e.target.value); clearFieldError('name') }} placeholder="如：房租、饮食、三亚旅游" className={fieldErrors.name ? 'border-destructive' : undefined} />
+              {fieldErrors.name && <p className="mt-1 text-xs text-destructive">{fieldErrors.name}</p>}
             </div>
             <div>
               <Label>金额</Label>
-              <Input aria-label="金额" type="number" value={formAmount} onChange={(e) => setFormAmount(e.target.value)} placeholder="预算金额" />
+              <Input aria-label="金额" type="number" value={formAmount} onChange={(e) => { setFormAmount(e.target.value); clearFieldError('amount') }} placeholder="预算金额" className={fieldErrors.amount ? 'border-destructive' : undefined} />
+              {fieldErrors.amount && <p className="mt-1 text-xs text-destructive">{fieldErrors.amount}</p>}
             </div>
 
             {/* 维度：分类 / 项目 / 成员，可组合 */}
@@ -948,7 +961,7 @@ export function BudgetsPage() {
               <DictCombobox
                 groups={['transaction_category_expense', 'transaction_category_income']}
                 value={formCategory}
-                onChange={setFormCategory}
+                onChange={(v) => { setFormCategory(v); clearFieldError('dimension') }}
                 placeholder="不限分类"
               />
             </div>
@@ -956,14 +969,14 @@ export function BudgetsPage() {
               <Label>标签（可选，多标签为或关系）</Label>
               <TagCombobox
                 value={formTags}
-                onChange={setFormTags}
+                onChange={(tags) => { setFormTags(tags); clearFieldError('dimension') }}
                 bookId={currentBookId || ''}
                 placeholder="不限项目"
               />
             </div>
             <div>
               <Label>{BUDGET_DIMENSION_LABELS.member}（可选）</Label>
-              <Select value={formOwner || 'all'} onValueChange={(v) => setFormOwner(v === 'all' ? '' : v)}>
+              <Select value={formOwner || 'all'} onValueChange={(v) => { setFormOwner(v === 'all' ? '' : v); clearFieldError('dimension') }}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -975,6 +988,7 @@ export function BudgetsPage() {
                 </SelectContent>
               </Select>
             </div>
+            {fieldErrors.dimension && <p className="text-xs text-destructive">{fieldErrors.dimension}</p>}
 
             {formType === 'FIXED' ? (
               <div>
@@ -1006,7 +1020,6 @@ export function BudgetsPage() {
               <Label>备注（可选）</Label>
               <Input aria-label="备注" value={formRemark} onChange={(e) => setFormRemark(e.target.value)} placeholder="备注" />
             </div>
-            {formError && <p className="text-sm text-[#ef4444]">{formError}</p>}
           </div>
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>取消</Button>
@@ -1027,7 +1040,7 @@ export function BudgetsPage() {
           <div className="space-y-4">
             <div>
               <Label>类型</Label>
-              <Select value={batchType} onValueChange={(v) => setBatchType(v as BudgetType)}>
+              <Select value={batchType} onValueChange={(v) => { setBatchType(v as BudgetType); clearFieldError('dimension') }}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -1039,18 +1052,20 @@ export function BudgetsPage() {
             </div>
             <div>
               <Label>名称</Label>
-              <Input aria-label="名称" value={batchName} onChange={(e) => setBatchName(e.target.value)} placeholder="预算名称" />
+              <Input aria-label="名称" value={batchName} onChange={(e) => { setBatchName(e.target.value); clearFieldError('name') }} placeholder="预算名称" className={fieldErrors.name ? 'border-destructive' : undefined} />
+              {fieldErrors.name && <p className="mt-1 text-xs text-destructive">{fieldErrors.name}</p>}
             </div>
             <div>
               <Label>金额</Label>
-              <Input aria-label="金额" type="number" value={batchAmount} onChange={(e) => setBatchAmount(e.target.value)} />
+              <Input aria-label="金额" type="number" value={batchAmount} onChange={(e) => { setBatchAmount(e.target.value); clearFieldError('amount') }} className={fieldErrors.amount ? 'border-destructive' : undefined} />
+              {fieldErrors.amount && <p className="mt-1 text-xs text-destructive">{fieldErrors.amount}</p>}
             </div>
             <div>
               <Label>{BUDGET_DIMENSION_LABELS.category}（可选）</Label>
               <DictCombobox
                 groups={['transaction_category_expense', 'transaction_category_income']}
                 value={batchCategory}
-                onChange={setBatchCategory}
+                onChange={(v) => { setBatchCategory(v); clearFieldError('dimension') }}
                 placeholder="不限分类"
               />
             </div>
@@ -1058,14 +1073,14 @@ export function BudgetsPage() {
               <Label>标签（可选，多标签为或关系）</Label>
               <TagCombobox
                 value={batchTags}
-                onChange={setBatchTags}
+                onChange={(tags) => { setBatchTags(tags); clearFieldError('dimension') }}
                 bookId={currentBookId || ''}
                 placeholder="不限项目"
               />
             </div>
             <div>
               <Label>{BUDGET_DIMENSION_LABELS.member}（可选）</Label>
-              <Select value={batchOwner || 'all'} onValueChange={(v) => setBatchOwner(v === 'all' ? '' : v)}>
+              <Select value={batchOwner || 'all'} onValueChange={(v) => { setBatchOwner(v === 'all' ? '' : v); clearFieldError('dimension') }}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -1077,6 +1092,7 @@ export function BudgetsPage() {
                 </SelectContent>
               </Select>
             </div>
+            {fieldErrors.dimension && <p className="text-xs text-destructive">{fieldErrors.dimension}</p>}
             {batchType === 'FREE' && (
               <div className="flex gap-3">
                 <div className="flex-1">
@@ -1121,6 +1137,7 @@ export function BudgetsPage() {
                       </button>
                     ))}
                   </div>
+                  {fieldErrors.months && <p className="mt-1 text-xs text-destructive">{fieldErrors.months}</p>}
                 </div>
               </>
             )}
@@ -1241,16 +1258,18 @@ export function BudgetsPage() {
                 aria-label="金额"
                 type="number"
                 value={batchEditAmount}
-                onChange={(e) => setBatchEditAmount(e.target.value)}
+                onChange={(e) => { setBatchEditAmount(e.target.value); clearFieldError('amount'); clearFieldError('form') }}
                 placeholder="不修改"
+                className={fieldErrors.amount ? 'border-destructive' : undefined}
               />
+              {fieldErrors.amount && <p className="mt-1 text-xs text-destructive">{fieldErrors.amount}</p>}
             </div>
             <div>
               <Label>{BUDGET_DIMENSION_LABELS.category}（留空则不修改）</Label>
               <DictCombobox
                 groups={['transaction_category_expense', 'transaction_category_income']}
                 value={batchEditCategory}
-                onChange={setBatchEditCategory}
+                onChange={(v) => { setBatchEditCategory(v); clearFieldError('form') }}
                 placeholder="不修改"
               />
             </div>
@@ -1258,14 +1277,14 @@ export function BudgetsPage() {
               <Label>标签（留空则不修改）</Label>
               <TagCombobox
                 value={batchEditTags}
-                onChange={setBatchEditTags}
+                onChange={(tags) => { setBatchEditTags(tags); clearFieldError('form') }}
                 bookId={currentBookId || ''}
                 placeholder="不修改"
               />
             </div>
             <div>
               <Label>{BUDGET_DIMENSION_LABELS.member}（留空则不修改）</Label>
-              <Select value={batchEditOwner || 'all'} onValueChange={(v) => setBatchEditOwner(v === 'all' ? '' : v)}>
+              <Select value={batchEditOwner || 'all'} onValueChange={(v) => { setBatchEditOwner(v === 'all' ? '' : v); clearFieldError('form') }}>
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -1280,11 +1299,11 @@ export function BudgetsPage() {
             <div className="flex gap-3">
               <div className="flex-1">
                 <Label>统计起始日期（留空不修改）</Label>
-                <DatePicker value={batchEditStartDate} onChange={setBatchEditStartDate} placeholder="不修改" />
+                <DatePicker value={batchEditStartDate} onChange={(v) => { setBatchEditStartDate(v); clearFieldError('form') }} placeholder="不修改" />
               </div>
               <div className="flex-1">
                 <Label>统计结束日期（留空不修改）</Label>
-                <DatePicker value={batchEditEndDate} onChange={setBatchEditEndDate} placeholder="不修改" />
+                <DatePicker value={batchEditEndDate} onChange={(v) => { setBatchEditEndDate(v); clearFieldError('form') }} placeholder="不修改" />
               </div>
             </div>
             <div>
@@ -1292,12 +1311,12 @@ export function BudgetsPage() {
               <Input
                 aria-label="备注"
                 value={batchEditRemark}
-                onChange={(e) => setBatchEditRemark(e.target.value)}
+                onChange={(e) => { setBatchEditRemark(e.target.value); clearFieldError('form') }}
                 placeholder="不修改"
               />
             </div>
-            {batchEditError && <p className="text-sm text-[#ef4444]">{batchEditError}</p>}
           </div>
+          {fieldErrors.form && <p className="mt-2 text-xs text-destructive">{fieldErrors.form}</p>}
           <DialogFooter>
             <Button variant="outline" onClick={() => setBatchEditOpen(false)}>取消</Button>
             <Button onClick={handleBatchEdit} disabled={batchEditSaving}>

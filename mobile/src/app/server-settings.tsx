@@ -7,7 +7,7 @@ import { useTheme, paletteOrder, palettes } from '@/theme';
 import { useAuth } from '@/stores/auth';
 import { Text } from '@/components/ui/Text';
 import { Screen } from '@/components/Screen';
-import { Section, Field, Chips, Btn, ErrorText, OkText, LabeledInput } from '@/components/settings/shared';
+import { Section, Field, Chips, Btn, OkText, LabeledInput } from '@/components/settings/shared';
 import { AccountMappingManager, ApiKeyManager, CategoryMappingManager, DictManager, DICT_GROUPS } from '@/components/settings/Managers';
 import { McpSettings } from '@/components/settings/MCPSettings';
 import { AiAvatarSettingsCard } from '@/components/settings/AiAvatarSettingsCard';
@@ -23,7 +23,6 @@ const MEMORY_TYPE_LABELS: Record<string, string> = { habit: '习惯', preference
 function MemoryManager() {
   const { colors } = useTheme();
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [memories, setMemories] = useState<UserMemory[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [content, setContent] = useState('');
@@ -31,22 +30,21 @@ function MemoryManager() {
 
   const load = () => {
     setLoading(true);
-    memoryApi.fetchMemories().then(setMemories).catch(() => setError('加载记忆失败')).finally(() => setLoading(false));
+    memoryApi.fetchMemories().then(setMemories).catch(() => showToast('加载记忆失败')).finally(() => setLoading(false));
   };
   useEffect(() => { load(); }, []);
 
-  const startEdit = (m: UserMemory) => { setEditingId(m.id); setContent(m.content); setImportance(String(m.importance)); setError(''); };
+  const startEdit = (m: UserMemory) => { setEditingId(m.id); setContent(m.content); setImportance(String(m.importance)); };
 
   const saveEdit = async () => {
     const imp = parseFloat(importance);
-    if (isNaN(imp) || imp < 0 || imp > 1) { setError('重要程度需为 0-1 之间的数字'); return; }
+    if (isNaN(imp) || imp < 0 || imp > 1) { showToast('重要程度需为 0-1 之间的数字'); return; }
     try {
       await memoryApi.updateMemory(editingId!, { content, importance: imp });
       setMemories((prev) => prev.map((m) => (m.id === editingId ? { ...m, content, importance: imp } : m)));
       setEditingId(null);
-      setError('');
     } catch (e: any) {
-      setError(e?.message ?? '更新记忆失败');
+      showToast(e?.message ?? '更新记忆失败');
     }
   };
 
@@ -61,7 +59,7 @@ function MemoryManager() {
           await memoryApi.deleteMemory(m.id);
           setMemories((prev) => prev.filter((x) => x.id !== m.id));
         } catch (e: any) {
-          setError(e?.message ?? '删除记忆失败');
+          showToast(e?.message ?? '删除记忆失败');
         }
       },
     });
@@ -70,7 +68,6 @@ function MemoryManager() {
   return (
     <View style={{ gap: 12 }}>
       <Text variant="muted" style={{ fontSize: 12 }}>管理你的 AI 记忆。AI 会在对话中自动识别你的消费习惯和记账偏好并保存。</Text>
-      <ErrorText msg={error} />
       {loading ? (
         <Text variant="muted" style={{ fontSize: 12.5, textAlign: 'center', paddingVertical: 12 }}>加载中...</Text>
       ) : memories.length === 0 ? (
@@ -150,7 +147,6 @@ function GeneralSettings() {
   const { colors } = useTheme();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState('');
   const [cfg, setCfg] = useState({
     registrationOpen: true,
     defaultCurrency: 'CNY',
@@ -174,13 +170,12 @@ function GeneralSettings() {
         ...(typeof c.jwtExpiresIn === 'string' && JWT_EXPIRE_OPTIONS.some((o) => o.value === c.jwtExpiresIn) ? { jwtExpiresIn: c.jwtExpiresIn } : {}),
         ...(typeof c.auditLogRetentionDays === 'string' && AUDIT_RETENTION_OPTIONS.some((o) => o.value === c.auditLogRetentionDays) ? { auditLogRetentionDays: c.auditLogRetentionDays } : {}),
       })))
-      .catch(() => setError('加载配置失败'))
+      .catch(() => showToast('加载配置失败'))
       .finally(() => setLoading(false));
   }, []);
 
   const save = async () => {
     setSaving(true);
-    setError('');
     try {
       await settingsApi.updateConfig({
         registrationOpen: cfg.registrationOpen,
@@ -218,7 +213,6 @@ function GeneralSettings() {
 
   return (
     <View style={{ gap: 12 }}>
-      <ErrorText msg={error} />
       <Field label="开放注册" desc="关闭后登录页面将隐藏注册入口">
         <Chips options={[{ value: 'true', label: '已开启' }, { value: 'false', label: '已关闭' }]} value={String(cfg.registrationOpen)} onChange={(v) => setCfg((s) => ({ ...s, registrationOpen: v === 'true' }))} />
       </Field>
@@ -256,20 +250,16 @@ function GeneralSettings() {
 function AttachmentManager() {
   const [loading, setLoading] = useState(false);
   const [cleaning, setCleaning] = useState(false);
-  const [error, setError] = useState('');
   const [result, setResult] = useState<{ count: number; files: number } | null>(null);
-  const [cleaned, setCleaned] = useState<{ deletedFiles: number; deletedRecords: number } | null>(null);
 
   const query = async () => {
     setLoading(true);
-    setError('');
     setResult(null);
-    setCleaned(null);
     try {
       const items = await settingsApi.getOrphanAttachments();
       setResult({ count: items.length, files: items.filter((i) => i.fileExists).length });
     } catch (e: any) {
-      setError(e?.message ?? '查询失败');
+      showToast(e?.message ?? '查询失败');
     } finally {
       setLoading(false);
     }
@@ -284,13 +274,12 @@ function AttachmentManager() {
       confirmLabel: '确认清理',
       onConfirm: async () => {
         setCleaning(true);
-        setError('');
         try {
           const res = await settingsApi.cleanOrphanAttachments();
-          setCleaned(res);
+          showToast(`已清理 ${res.deletedFiles} 个文件、${res.deletedRecords} 条数据库记录`);
           setResult(null);
         } catch (e: any) {
-          setError(e?.message ?? '清理失败');
+          showToast(e?.message ?? '清理失败');
         } finally {
           setCleaning(false);
         }
@@ -303,9 +292,7 @@ function AttachmentManager() {
       <Text variant="muted" style={{ fontSize: 12 }}>
         无效附件包括:上传后未关联到流水的文件,以及数据库记录已删除但文件残留的孤儿文件。清理可释放磁盘空间。
       </Text>
-      <ErrorText msg={error} />
       {result && <OkText msg={`共 ${result.count} 条记录(${result.files} 个文件存在于磁盘)`} />}
-      {cleaned && <OkText msg={`已清理 ${cleaned.deletedFiles} 个文件、${cleaned.deletedRecords} 条数据库记录`} />}
       <View style={{ flexDirection: 'row', gap: 10 }}>
         <View style={{ flex: 1 }}><Btn title="查询无效附件" variant="secondary" onPress={query} loading={loading} /></View>
         <View style={{ flex: 1 }}><Btn title="清理所有无效附件" variant="danger" onPress={clean} disabled={cleaning || !result || result.count === 0} loading={cleaning} /></View>

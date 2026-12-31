@@ -16,6 +16,8 @@ import { RecordsPage } from './pages/RecordsPage'
 import { CalendarPage } from './pages/CalendarPage'
 import { BudgetsPage } from './pages/BudgetsPage'
 import { RecurringTransactionsPage } from './pages/RecurringTransactionsPage'
+import { TrashPage } from './pages/TrashPage'
+import { OperationLogPage } from './pages/OperationLogPage'
 import { useAuthStore } from './stores/auth'
 import * as React from "react";
 
@@ -64,6 +66,8 @@ function App() {
               <Route path="accounts" element={<AccountsPage />} />
               <Route path="budgets" element={<BudgetsPage />} />
               <Route path="recurring" element={<RecurringTransactionsPage />} />
+              <Route path="trash" element={<TrashPage />} />
+              <Route path="operation-logs" element={<OperationLogPage />} />
               <Route path="settings" element={<ProtectedRoute><SettingsPage /></ProtectedRoute>} />
               <Route path="admin/users" element={<AdminRoute><UsersPage /></AdminRoute>} />
               <Route path="admin/ai-audit" element={<AdminRoute><AIAuditPage /></AdminRoute>} />

@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import dayjs from 'dayjs';
+import { toast } from 'sonner';
 import { RECORD_TYPE_LABELS as TYPE_LABELS, RECORD_TYPE_TEXT_CLASS, RECORD_TYPE_BG_CLASS } from '@/lib/record-type'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
@@ -80,8 +81,17 @@ export function CalendarPage() {
   const [formPayer, setFormPayer] = useState('')
   const [formRemark, setFormRemark] = useState('')
   const [formTags, setFormTags] = useState<string[]>([])
-  const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
+  }
 
   // 加载账户
   const loadAccounts = useCallback(async () => {
@@ -170,6 +180,7 @@ export function CalendarPage() {
 
   // 打开编辑表单
   const openEdit = (r: RecordItem) => {
+    setFieldErrors({})
     setEditRecord(r)
     setFormType(r.type)
     setFormAmount(r.amount.toString())
@@ -180,11 +191,11 @@ export function CalendarPage() {
     setFormPayer(r.payer || '')
     setFormRemark(r.remark || '')
     setFormTags(r.tags || [])
-    setFormError('')
     setFormOpen(true)
   }
 
   const resetForm = () => {
+    setFieldErrors({})
     setEditRecord(null)
     setFormType('EXPENSE')
     setFormAmount('')
@@ -198,7 +209,6 @@ export function CalendarPage() {
     setFormPayer('')
     setFormRemark('')
     setFormTags([])
-    setFormError('')
   }
 
   // 过滤显示的账户（转账时显示所有，否则只显示非转账类）
@@ -207,17 +217,18 @@ export function CalendarPage() {
   const handleSubmit = async () => {
     if (!currentBookId || !selectedDate) return
     const amount = parseFloat(formAmount)
-    if (!amount || amount <= 0) { setFormError('请输入有效金额'); return }
+    const errors: Record<string, string> = {}
+    if (!amount || amount <= 0) errors.amount = '请输入有效金额'
     if (formType === 'TRANSFER') {
-      if (!formFromAccountId) { setFormError('请选择转出账户'); return }
-      if (!formToAccountId) { setFormError('请选择转入账户'); return }
-      if (formFromAccountId === formToAccountId) { setFormError('转出和转入账户不能相同'); return }
+      if (!formFromAccountId) errors.fromAccountId = '请选择转出账户'
+      if (!formToAccountId) errors.toAccountId = '请选择转入账户'
+      else if (formFromAccountId === formToAccountId) errors.toAccountId = '转出和转入账户不能相同'
     } else {
-      if (!formAccountId) { setFormError('请选择账户'); return }
+      if (!formAccountId) errors.accountId = '请选择账户'
     }
+    if (Object.keys(errors).length > 0) { setFieldErrors(errors); return }
 
     setSubmitting(true)
-    setFormError('')
     try {
       const baseData = {
         accountBookId: currentBookId,
@@ -246,7 +257,7 @@ export function CalendarPage() {
       await loadCalendar()
       await loadAccounts()
     } catch (e) {
-      setFormError(errorMessage(e))
+      toast.error(errorMessage(e, '保存流水失败'))
     } finally {
       setSubmitting(false)
     }
@@ -260,7 +271,7 @@ export function CalendarPage() {
       await loadDayRecords()
       await loadCalendar()
       await loadAccounts()
-    } catch { /* ignore */ }
+    } catch (e) { toast.error(errorMessage(e, '删除流水失败')) }
   }
 
   // 当日分类去重列表（供筛选下拉）
@@ -532,17 +543,8 @@ export function CalendarPage() {
           </DialogHeader>
 
           <div className="flex flex-col gap-4">
-            {formError && (
-              <div className="flex items-center gap-2 text-xs text-[#ef4444] bg-[#ef4444]/10 rounded-xl px-3 py-2.5">
-                <div className="w-4 h-4 rounded-full bg-[#ef4444]/20 flex items-center justify-center shrink-0">
-                  <span className="text-[10px] font-bold">!</span>
-                </div>
-                {formError}
-              </div>
-            )}
-
             {/* 类型切换 */}
-            <Tabs value={formType} onValueChange={(v) => { setFormType(v as RecordType); setFormCategoryCode('') }}>
+            <Tabs value={formType} onValueChange={(v) => { setFormType(v as RecordType); setFormCategoryCode(''); setFieldErrors({}) }}>
               <Label className="text-xs text-muted-foreground mb-2 block">类型</Label>
               <TabsList className="w-full bg-muted p-1 rounded-xl h-10">
                 {([
@@ -568,10 +570,11 @@ export function CalendarPage() {
                   type="number"
                   placeholder="0.00"
                   value={formAmount}
-                  onChange={(e) => { setFormAmount(e.target.value); setFormError('') }}
-                  className="bg-background border-border pl-7 text-base font-medium rounded-xl"
+                  onChange={(e) => { setFormAmount(e.target.value); clearFieldError('amount') }}
+                  className={`bg-background border-border pl-7 text-base font-medium rounded-xl ${fieldErrors.amount ? 'border-destructive' : ''}`}
                 />
               </div>
+              {fieldErrors.amount && <p className="mt-1 text-xs text-destructive">{fieldErrors.amount}</p>}
             </div>
 
             {/* 账户 */}
@@ -579,8 +582,8 @@ export function CalendarPage() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <Label className="text-xs text-muted-foreground mb-1.5 block">转出账户</Label>
-                  <Select value={formFromAccountId} onValueChange={setFormFromAccountId}>
-                    <SelectTrigger className="bg-background border-border rounded-xl">
+                  <Select value={formFromAccountId} onValueChange={(v) => { setFormFromAccountId(v); clearFieldError('fromAccountId'); clearFieldError('toAccountId') }}>
+                    <SelectTrigger className={`bg-background border-border rounded-xl ${fieldErrors.fromAccountId ? 'border-destructive' : ''}`}>
                       <SelectValue placeholder="选择转出账户" />
                     </SelectTrigger>
                     <SelectContent className="bg-card border-border">
@@ -589,11 +592,12 @@ export function CalendarPage() {
                       ))}
                     </SelectContent>
                   </Select>
+                  {fieldErrors.fromAccountId && <p className="mt-1 text-xs text-destructive">{fieldErrors.fromAccountId}</p>}
                 </div>
                 <div>
                   <Label className="text-xs text-muted-foreground mb-1.5 block">转入账户</Label>
-                  <Select value={formToAccountId} onValueChange={setFormToAccountId}>
-                    <SelectTrigger className="bg-background border-border rounded-xl">
+                  <Select value={formToAccountId} onValueChange={(v) => { setFormToAccountId(v); clearFieldError('toAccountId') }}>
+                    <SelectTrigger className={`bg-background border-border rounded-xl ${fieldErrors.toAccountId ? 'border-destructive' : ''}`}>
                       <SelectValue placeholder="选择转入账户" />
                     </SelectTrigger>
                     <SelectContent className="bg-card border-border">
@@ -602,13 +606,14 @@ export function CalendarPage() {
                       ))}
                     </SelectContent>
                   </Select>
+                  {fieldErrors.toAccountId && <p className="mt-1 text-xs text-destructive">{fieldErrors.toAccountId}</p>}
                 </div>
               </div>
             ) : (
               <div>
                 <Label className="text-xs text-muted-foreground mb-1.5 block">账户</Label>
-                <Select value={formAccountId} onValueChange={setFormAccountId}>
-                  <SelectTrigger className="bg-background border-border rounded-xl">
+                <Select value={formAccountId} onValueChange={(v) => { setFormAccountId(v); clearFieldError('accountId') }}>
+                  <SelectTrigger className={`bg-background border-border rounded-xl ${fieldErrors.accountId ? 'border-destructive' : ''}`}>
                     <SelectValue placeholder="选择账户" />
                   </SelectTrigger>
                   <SelectContent className="bg-card border-border">
@@ -617,6 +622,7 @@ export function CalendarPage() {
                     ))}
                   </SelectContent>
                 </Select>
+                {fieldErrors.accountId && <p className="mt-1 text-xs text-destructive">{fieldErrors.accountId}</p>}
               </div>
             )}
 

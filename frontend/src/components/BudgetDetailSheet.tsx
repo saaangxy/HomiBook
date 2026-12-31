@@ -15,6 +15,7 @@ import { RECORD_TYPE_HEX as TYPE_COLORS, RECORD_TYPE_TEXT_CLASS } from '@/lib/re
 import { recordApi, type RecordItem } from '@/api/record'
 import { accountApi, type AccountItem } from '@/api/account'
 import { accountLabel, isMultiOwnerAccounts, formatMoney, errorMessage } from '@homibook/core';
+import { toast } from 'sonner'
 
 
 
@@ -170,7 +171,6 @@ export function BudgetDetailSheet({ budget, bookId, onClose }: Props) {
   // Records tab
   const [records, setRecords] = useState<RecordItem[]>([])
   const [recordsLoading, setRecordsLoading] = useState(false)
-  const [recordsError, setRecordsError] = useState('')
   const [page, setPage] = useState(1)
   const [totalPages, setTotalPages] = useState(0)
   const pageSize = 20
@@ -197,7 +197,6 @@ export function BudgetDetailSheet({ budget, bookId, onClose }: Props) {
   // Stats tab
   const [statsLoaded, setStatsLoaded] = useState(false)
   const [statsLoading, setStatsLoading] = useState(false)
-  const [statsError, setStatsError] = useState('')
   const [pieData, setPieData] = useState<{ name: string; value: number }[]>([])
   const [trendPeriods, setTrendPeriods] = useState<string[]>([])
   const [trendCategories, setTrendCategories] = useState<{ name: string; data: number[] }[]>([])
@@ -205,7 +204,6 @@ export function BudgetDetailSheet({ budget, bookId, onClose }: Props) {
   const loadRecords = useCallback(async (p: number) => {
     if (!bookId || !filterParams || filterLoading) return
     setRecordsLoading(true)
-    setRecordsError('')
     try {
       const result = await recordApi.list({
         bookId,
@@ -225,7 +223,7 @@ export function BudgetDetailSheet({ budget, bookId, onClose }: Props) {
       setRecords(result.records)
       setTotalPages(result.totalPages)
     } catch (e) {
-      setRecordsError(errorMessage(e, '加载失败'))
+      toast.error(errorMessage(e, '加载失败'))
     } finally {
       setRecordsLoading(false)
     }
@@ -234,7 +232,6 @@ export function BudgetDetailSheet({ budget, bookId, onClose }: Props) {
   const loadStats = useCallback(async () => {
     if (!bookId || !filterParams || filterLoading || statsLoaded) return
     setStatsLoading(true)
-    setStatsError('')
     try {
       // 分类分布
       const categoryData = await recordApi.categorySummary({
@@ -287,7 +284,7 @@ export function BudgetDetailSheet({ budget, bookId, onClose }: Props) {
 
       setStatsLoaded(true)
     } catch (e) {
-      setStatsError(errorMessage(e, '加载统计失败'))
+      toast.error(errorMessage(e, '加载统计失败'))
     } finally {
       setStatsLoading(false)
     }
@@ -311,8 +308,6 @@ export function BudgetDetailSheet({ budget, bookId, onClose }: Props) {
   useEffect(() => {
     setActiveTab('records')
     setStatsLoaded(false)
-    setRecordsError('')
-    setStatsError('')
     setShowFilters(false)
     setFilterCategoryCode('')
     setFilterAccountId('')
@@ -492,14 +487,10 @@ export function BudgetDetailSheet({ budget, bookId, onClose }: Props) {
                     <Spinner />
                   </div>
                 )}
-                {recordsError && (
-                  <p className="text-sm text-[#ef4444] text-center py-8">{recordsError}</p>
-                )}
-                {!recordsLoading && !recordsError && records.length === 0 ? (
+                {!recordsLoading && records.length === 0 ? (
                   <p className="text-sm text-muted-foreground text-center py-8">暂无匹配记录</p>
                 ) : (
-                  !recordsError && (
-                    <Table>
+                  <Table>
                       <TableHeader>
                         <TableRow>
                           <TableHead className="text-xs whitespace-nowrap">日期</TableHead>
@@ -527,7 +518,6 @@ export function BudgetDetailSheet({ budget, bookId, onClose }: Props) {
                         ))}
                       </TableBody>
                     </Table>
-                  )
                 )}
               </div>
 
@@ -553,10 +543,7 @@ export function BudgetDetailSheet({ budget, bookId, onClose }: Props) {
                   <Spinner />
                 </div>
               )}
-              {statsError && (
-                <p className="text-sm text-[#ef4444] text-center py-8">{statsError}</p>
-              )}
-              {!statsLoading && !statsError && (
+              {!statsLoading && statsLoaded && (
                 <>
                   {/* Summary 卡片 */}
                   <div className="grid grid-cols-3 gap-2">

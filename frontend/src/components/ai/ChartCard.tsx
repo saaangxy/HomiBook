@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import ReactECharts from 'echarts-for-react'
 import type { EChartsOption } from 'echarts'
-import { formatMoney, formatMoneyShort, type ChartData, type ChartDrilldown } from '@homibook/core'
+import { formatMoney, formatMoneyShort, errorMessage, type ChartData, type ChartDrilldown } from '@homibook/core'
+import { toast } from 'sonner'
 import { useChartTheme, generateChartColors } from '@/hooks/useChartTheme'
 import { recordApi, type RecordItem } from '@/api/record'
 import { useBookStore } from '@/stores/book'
@@ -128,17 +129,15 @@ function DrilldownDetail({
   const [records, setRecords] = useState<RecordItem[]>([])
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
     let cancelled = false
     if (!bookId) {
       setLoading(false)
-      setError('缺少账本信息，无法查询明细')
+      toast.error('缺少账本信息，无法查询明细')
       return
     }
     setLoading(true)
-    setError(null)
     setRecords([])
     recordApi.list({
       bookId,
@@ -153,9 +152,9 @@ function DrilldownDetail({
       if (cancelled) return
       setRecords(res.records || [])
       setTotal(res.total || 0)
-    }).catch((e: any) => {
+    }).catch((e: unknown) => {
       if (cancelled) return
-      setError(e?.message || '查询明细失败')
+      toast.error(errorMessage(e, '查询明细失败'))
     }).finally(() => {
       if (!cancelled) setLoading(false)
     })
@@ -164,9 +163,6 @@ function DrilldownDetail({
 
   if (loading) {
     return <div className="flex items-center gap-2 py-8 justify-center text-xs text-muted-foreground"><Spinner size="sm" />正在加载明细...</div>
-  }
-  if (error) {
-    return <div className="py-8 text-center text-xs text-destructive">{error}</div>
   }
   if (records.length === 0) {
     return <div className="py-8 text-center text-xs text-muted-foreground">没有符合条件的流水</div>

@@ -3,6 +3,7 @@ import {prisma} from '../app.js'
 import {authenticate, assertIsMember} from '../middleware/auth.js'
 import {z} from 'zod'
 import {zSchema} from '../lib/schema-helpers.js'
+import {softDeleteMany} from '../services/soft-delete.js'
 import {parseCalendarDay, dateTimeKey} from '../lib/date-time.js'
 import {
   createRecurringSchema,
@@ -702,7 +703,8 @@ export async function recurringRoutes(app: FastifyInstance) {
     const userId = (req as any).user.id as string
     await assertIsMember(existing.accountBookId, userId)
 
-    await prisma.recurringTransaction.delete({ where: { id } })
+    // 软删除进回收站（A6 误删恢复）：保留还款计划与执行记录
+    await softDeleteMany(prisma, 'recurringTransaction', { id })
     return { success: true }
   })
 

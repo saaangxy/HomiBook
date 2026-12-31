@@ -12,6 +12,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useBookStore } from '../stores/book'
 import { cn } from '@/lib/utils'
+import { errorMessage } from '@homibook/core'
+import { toast } from 'sonner'
 
 const roleLabels: Record<string, string> = {
   owner: '归属人',
@@ -25,7 +27,7 @@ export function BookSwitcher() {
   const currentBook = books.find((b) => b.id === currentBookId)
 
   useEffect(() => {
-    fetchBooks()
+    fetchBooks().catch((e) => toast.error(errorMessage(e, '加载账本列表失败')))
   }, [fetchBooks])
 
   return (

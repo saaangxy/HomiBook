@@ -1,16 +1,14 @@
 import { useState, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Spinner } from '@/components/ui/spinner'
 import { Brain, Pencil, Trash2 } from 'lucide-react'
 import { fetchMemories, deleteMemory as deleteMemoryApi, updateMemory as updateMemoryApi, type UserMemory } from '@/api/chat'
 import { toast } from 'sonner'
-import { MEMORY_TYPE_LABELS } from '@homibook/core'
+import { MEMORY_TYPE_LABELS, errorMessage } from '@homibook/core'
 
 export function AIMemorySettings() {
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
   const [memories, setMemories] = useState<UserMemory[]>([])
   const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null)
   const [editMemoryContent, setEditMemoryContent] = useState('')
@@ -22,8 +20,8 @@ export function AIMemorySettings() {
     setLoading(true)
     try {
       setMemories(await fetchMemories())
-    } catch {
-      setError('加载记忆失败')
+    } catch (err) {
+      toast.error(errorMessage(err, '加载记忆失败'))
     } finally {
       setLoading(false)
     }
@@ -34,8 +32,8 @@ export function AIMemorySettings() {
       await deleteMemoryApi(id)
       toast.success('记忆已删除')
       setMemories((prev) => prev.filter((m) => m.id !== id))
-    } catch (err: any) {
-      setError(err.message || '删除记忆失败')
+    } catch (err) {
+      toast.error(errorMessage(err, '删除记忆失败'))
     }
   }
 
@@ -49,7 +47,7 @@ export function AIMemorySettings() {
     if (!editingMemoryId) return
     const importance = parseFloat(editMemoryImportance)
     if (isNaN(importance) || importance < 0 || importance > 1) {
-      setError('重要程度需为 0-1 之间的数字')
+      toast.error('重要程度需为 0-1 之间的数字')
       return
     }
     try {
@@ -59,9 +57,8 @@ export function AIMemorySettings() {
         m.id === editingMemoryId ? { ...m, content: editMemoryContent, importance } : m,
       ))
       setEditingMemoryId(null)
-      setError('')
-    } catch (err: any) {
-      setError(err.message || '更新记忆失败')
+    } catch (err) {
+      toast.error(errorMessage(err, '更新记忆失败'))
     }
   }
 
@@ -75,12 +72,6 @@ export function AIMemorySettings() {
 
   return (
     <div className="space-y-4">
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-
       <div>
         <div className="flex items-center gap-2 mb-4">
           <Brain size={16} className="text-muted-foreground" />

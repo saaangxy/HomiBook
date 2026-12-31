@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { errorMessage } from '@homibook/core'
 import {
   Cloud,
   Server,
@@ -15,7 +16,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Spinner } from '@/components/ui/spinner'
 import { HoldConfirmButton } from '@/components/ui/hold-confirm-button'
 import { useVoiceEnabled } from '@/hooks/use-voice-enabled'
@@ -100,21 +100,22 @@ export function VoiceSettings() {
 
   const [serverStatus, setServerStatus] = useState<VoiceModelStatus | null>(null)
   const [serverBusy, setServerBusy] = useState(false)
-  const [serverError, setServerError] = useState('')
+  const serverErrorRef = useRef('')
 
   // ---------- 服务器 TinyASR 模型 ----------
   const [tinyStatus, setTinyStatus] = useState<TinyAsrStatus | null>(null)
   const [tinyBusy, setTinyBusy] = useState(false)
-  const [tinyError, setTinyError] = useState('')
+  const tinyErrorRef = useRef('')
+  const tinyNativeWarnedRef = useRef(false)
   const [tinyDeletePack, setTinyDeletePack] = useState<TinyAsrPackStatus | null>(null)
 
   // ---------- 云配置弹窗 ----------
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<VoiceAsrConfig | null>(null)
   const [form, setForm] = useState({ name: '', baseURL: '', model: '', apiKey: '', shared: false })
-  const [formError, setFormError] = useState('')
   const [formSaving, setFormSaving] = useState(false)
   const [showKey, setShowKey] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
   // ---------- 确认弹窗 ----------
   const [deleteTarget, setDeleteTarget] = useState<VoiceAsrConfig | null>(null)
@@ -143,9 +144,10 @@ export function VoiceSettings() {
     try {
       const st = await voiceApi.fetchServerModelStatus()
       setServerStatus(st)
-      setServerError('')
+      if (st.error && st.error !== serverErrorRef.current) toast.error(st.error)
+      serverErrorRef.current = st.error || ''
     } catch (e) {
-      setServerError(e instanceof Error ? e.message : '读取服务器模型状态失败')
+      toast.error(errorMessage(e, '读取服务器模型状态失败'))
     }
   }, [])
 
@@ -153,9 +155,10 @@ export function VoiceSettings() {
     try {
       const st = await voiceApi.fetchTinyAsrStatus()
       setTinyStatus(st)
-      setTinyError('')
+      if (st.error && st.error !== tinyErrorRef.current) toast.error(st.error)
+      tinyErrorRef.current = st.error || ''
     } catch (e) {
-      setTinyError(e instanceof Error ? e.message : '读取 TinyASR 状态失败')
+      toast.error(errorMessage(e, '读取 TinyASR 状态失败'))
     }
   }, [])
 
@@ -168,6 +171,13 @@ export function VoiceSettings() {
     }, 0)
     return () => clearTimeout(timer)
   }, [loadConfigs, loadServerStatus, loadTinyStatus])
+
+  useEffect(() => {
+    if (mode !== 'server' || !tinyStatus || tinyStatus.nativeAvailable) return
+    if (tinyNativeWarnedRef.current) return
+    tinyNativeWarnedRef.current = true
+    toast.error('服务器未部署 TinyASR 原生扩展，无法加载语言包（请使用包含 Rust 原生扩展的部署版本）')
+  }, [mode, tinyStatus])
 
   // 服务器模型下载中：每秒轮询进度
   useEffect(() => {
@@ -205,33 +215,41 @@ export function VoiceSettings() {
   const openAdd = () => {
     setEditing(null)
     setForm({ name: '', baseURL: '', model: '', apiKey: '', shared: false })
-    setFormError('')
     setShowKey(false)
+    setFieldErrors({})
     setDialogOpen(true)
   }
 
   const openEdit = (c: VoiceAsrConfig) => {
     setEditing(c)
     setForm({ name: c.name, baseURL: c.baseURL, model: c.model, apiKey: '', shared: c.shared })
-    setFormError('')
     setShowKey(false)
+    setFieldErrors({})
     setDialogOpen(true)
+  }
+
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
   }
 
   const submitConfig = async () => {
     if (formSaving) return
     const baseURL = form.baseURL.trim()
     const model = form.model.trim()
-    if (!baseURL || !/^https?:\/\//i.test(baseURL)) {
-      setFormError('请填写 http/https 开头的接口地址')
+    const errors: Record<string, string> = {}
+    if (!baseURL || !/^https?:\/\//i.test(baseURL)) errors.baseURL = '请填写 http/https 开头的接口地址'
+    if (!model) errors.model = '请填写模型名称'
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors)
       return
     }
-    if (!model) {
-      setFormError('请填写模型名称')
-      return
-    }
+    setFieldErrors({})
     setFormSaving(true)
-    setFormError('')
     try {
       if (editing) {
         const updated = await voiceApi.updateAsrConfig(editing.id, {
@@ -261,7 +279,7 @@ export function VoiceSettings() {
       setDialogOpen(false)
       setEditing(null)
     } catch (e) {
-      setFormError(e instanceof Error ? e.message : '保存失败')
+      toast.error(errorMessage(e, '保存失败'))
     } finally {
       setFormSaving(false)
     }
@@ -291,15 +309,14 @@ export function VoiceSettings() {
   const runServerAction = async (fn: () => Promise<VoiceModelStatus>, okMsg?: string) => {
     if (serverBusy) return
     setServerBusy(true)
-    setServerError('')
     try {
       const st = await fn()
       setServerStatus(st)
+      if (st.error && st.error !== serverErrorRef.current) toast.error(st.error)
+      serverErrorRef.current = st.error || ''
       if (okMsg) toast.success(okMsg)
     } catch (e) {
-      const msg = e instanceof Error ? e.message : '操作失败'
-      setServerError(msg)
-      toast.error(msg)
+      toast.error(errorMessage(e, '操作失败'))
     } finally {
       setServerBusy(false)
     }
@@ -314,17 +331,16 @@ export function VoiceSettings() {
   const runTinyAction = async (fn: () => Promise<TinyAsrStatus>, okMsg?: string) => {
     if (tinyBusy) return
     setTinyBusy(true)
-    setTinyError('')
     try {
       const st = await fn()
       setTinyStatus(st)
+      if (st.error && st.error !== tinyErrorRef.current) toast.error(st.error)
+      tinyErrorRef.current = st.error || ''
       // 引擎切换会联动 SenseVoice 的激活状态
       void loadServerStatus()
       if (okMsg) toast.success(okMsg)
     } catch (e) {
-      const msg = e instanceof Error ? e.message : '操作失败'
-      setTinyError(msg)
-      toast.error(msg)
+      toast.error(errorMessage(e, '操作失败'))
     } finally {
       setTinyBusy(false)
     }
@@ -340,15 +356,12 @@ export function VoiceSettings() {
   const changeTinyDefaultLang = async (lang: string) => {
     if (!lang || tinyBusy) return
     setTinyBusy(true)
-    setTinyError('')
     try {
       await voiceApi.saveTinyAsrDefaultLang(lang)
       toast.success('默认语言已保存')
       await loadTinyStatus()
     } catch (e) {
-      const msg = e instanceof Error ? e.message : '保存失败'
-      setTinyError(msg)
-      toast.error(msg)
+      toast.error(errorMessage(e, '保存失败'))
     } finally {
       setTinyBusy(false)
     }
@@ -546,12 +559,6 @@ export function VoiceSettings() {
             服务器离线识别，下载一次全站共享；卸载只释放内存、不删文件。
           </p>
 
-          {(serverError || serverStatus?.error) && (
-            <Alert variant="destructive">
-              <AlertDescription>{serverError || serverStatus?.error}</AlertDescription>
-            </Alert>
-          )}
-
           {serverStatus && (serverStatus.downloading || serverStatus.phase === 'verifying' || (!serverStatus.installed && serverStatus.downloadedBytes > 0)) && (
             <div className="space-y-1.5">
               <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
@@ -668,18 +675,6 @@ export function VoiceSettings() {
               </div>
             </div>
           </div>
-
-          {tinyStatus && !tinyStatus.nativeAvailable && (
-            <Alert variant="destructive">
-              <AlertDescription>服务器未部署 TinyASR 原生扩展，无法加载语言包（请使用包含 Rust 原生扩展的部署版本）</AlertDescription>
-            </Alert>
-          )}
-
-          {(tinyError || tinyStatus?.error) && (
-            <Alert variant="destructive">
-              <AlertDescription>{tinyError || tinyStatus?.error}</AlertDescription>
-            </Alert>
-          )}
 
           {tinyStatus && (tinyStatus.downloading || tinyStatus.phase === 'verifying') && (
             <div className="space-y-1.5">
@@ -808,18 +803,13 @@ export function VoiceSettings() {
       )}
 
       {/* ==================== 弹窗：新增/编辑云配置 ==================== */}
-      <Dialog open={dialogOpen} onOpenChange={(open) => { setDialogOpen(open); if (!open) setEditing(null) }}>
+      <Dialog open={dialogOpen} onOpenChange={(open) => { setDialogOpen(open); if (!open) { setEditing(null); setFieldErrors({}) } }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{editing ? '编辑云语音识别配置' : '新增云语音识别配置'}</DialogTitle>
             <DialogDescription>配置 OpenAI 兼容的 /audio/transcriptions 接口，由服务端代理转发</DialogDescription>
           </DialogHeader>
           <div className="flex max-h-[60vh] flex-col gap-3 overflow-auto">
-            {formError && (
-              <Alert variant="destructive">
-                <AlertDescription>{formError}</AlertDescription>
-              </Alert>
-            )}
             <div className="space-y-1.5">
               <Label className="text-xs">名称（可选）</Label>
               <Input
@@ -833,19 +823,21 @@ export function VoiceSettings() {
               <Label className="text-xs">接口地址 Base URL</Label>
               <Input
                 value={form.baseURL}
-                onChange={(e) => setForm((f) => ({ ...f, baseURL: e.target.value }))}
+                onChange={(e) => { setForm((f) => ({ ...f, baseURL: e.target.value })); clearFieldError('baseURL') }}
                 placeholder="https://api.siliconflow.cn/v1"
-                className="text-xs"
+                className={`text-xs${fieldErrors.baseURL ? ' border-destructive' : ''}`}
               />
+              {fieldErrors.baseURL && <p className="mt-1 text-xs text-destructive">{fieldErrors.baseURL}</p>}
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">语音识别模型</Label>
               <Input
                 value={form.model}
-                onChange={(e) => setForm((f) => ({ ...f, model: e.target.value }))}
+                onChange={(e) => { setForm((f) => ({ ...f, model: e.target.value })); clearFieldError('model') }}
                 placeholder="FunAudioLLM/SenseVoiceSmall 或 whisper-1"
-                className="text-xs"
+                className={`text-xs${fieldErrors.model ? ' border-destructive' : ''}`}
               />
+              {fieldErrors.model && <p className="mt-1 text-xs text-destructive">{fieldErrors.model}</p>}
             </div>
             <div className="space-y-1.5">
               <Label className="text-xs">API Key{editing ? '（留空表示不修改）' : ''}</Label>

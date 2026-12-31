@@ -8,6 +8,7 @@ import scalar from '@scalar/fastify-api-reference'
 import path from 'path'
 import fs from 'fs'
 import { prisma, rawPrisma } from './lib/prisma.js'
+import { patchRequestContext, runWithContext } from './lib/request-context.js'
 import { APP_VERSION } from './version.js'
 
 export { prisma, rawPrisma }
@@ -24,6 +25,19 @@ export async function buildApp() {
   await app.register(cors, {
     origin: true,
     credentials: true,
+  })
+
+  // A7 操作日志：为每个请求建立 AsyncLocalStorage 上下文
+  // - 来源按 X-Client 头区分 Web / App（AI/导入/自动/短信在各自入口覆盖）
+  // - 操作人在 preHandler 从已认证的 request.user 补全（此时路由级 authenticate 已执行）
+  app.addHook('onRequest', (request, _reply, done) => {
+    const clientHeader = String(request.headers['x-client'] || '').toLowerCase()
+    const source = clientHeader === 'app' ? 'APP' : 'WEB'
+    runWithContext({ source }, done)
+  })
+  app.addHook('preHandler', async (request) => {
+    const user = (request as any).user as { id?: string } | undefined
+    if (user?.id) patchRequestContext({ actorId: user.id })
   })
 
   // JWT

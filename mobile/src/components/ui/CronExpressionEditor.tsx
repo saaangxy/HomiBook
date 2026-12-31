@@ -4,6 +4,7 @@ import { useTheme } from '@/theme';
 import { Text } from '@/components/ui/Text';
 import type { RecurringHolidayPolicy } from '@homibook/core';
 import { previewRecurringScheduleApi } from '@/services/recurring';
+import { showToast } from '@/components/chrome/Toast';
 
 interface Props {
   cron: string;
@@ -42,14 +43,16 @@ export function CronExpressionEditor({ cron, holidayPolicy, onChange }: Props) {
 
   const [times, setTimes] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
-  const [previewError, setPreviewError] = useState('');
+
+  useEffect(() => {
+    if (!validShape) showToast('Cron 表达式格式无效，需要 5 段（分 时 日 月 周）');
+  }, [validShape]);
 
   useEffect(() => {
     if (!validShape) return;
     let cancelled = false;
     const timer = setTimeout(() => {
       setLoading(true);
-      setPreviewError('');
       previewRecurringScheduleApi({ cron: normalized, holidayPolicy })
         .then((res) => {
           if (!cancelled) setTimes(res.times ?? []);
@@ -57,7 +60,7 @@ export function CronExpressionEditor({ cron, holidayPolicy, onChange }: Props) {
         .catch((e: any) => {
           if (!cancelled) {
             setTimes([]);
-            setPreviewError(e?.message ?? 'Cron 表达式无效');
+            showToast(e?.message ?? 'Cron 表达式无效');
           }
         })
         .finally(() => {
@@ -114,10 +117,6 @@ export function CronExpressionEditor({ cron, holidayPolicy, onChange }: Props) {
         </View>
       </View>
 
-      {!validShape ? (
-        <Text style={{ fontSize: 11.5, color: colors.expense }}>Cron 表达式格式无效，需要 5 段（分 时 日 月 周）</Text>
-      ) : null}
-
       <View style={{ borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.elevated, padding: 10, gap: 6 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           <Text style={{ fontSize: 12, fontWeight: '600' }}>最近 10 次执行时间</Text>
@@ -125,8 +124,6 @@ export function CronExpressionEditor({ cron, holidayPolicy, onChange }: Props) {
         </View>
         {!validShape ? (
           <Text variant="muted" style={{ fontSize: 11 }}>输入合法的 Cron 表达式后展示</Text>
-        ) : previewError ? (
-          <Text style={{ fontSize: 11, color: colors.expense }}>{previewError}</Text>
         ) : times.length === 0 ? (
           <Text variant="muted" style={{ fontSize: 11 }}>{loading ? '计算中...' : '暂无执行时间'}</Text>
         ) : (

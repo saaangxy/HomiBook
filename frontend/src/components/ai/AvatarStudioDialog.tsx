@@ -39,6 +39,7 @@ import { petxApi, type PetxMarketPet, type PetxMarketSourceId } from '@/api/petx
 import { live2dApi } from '@/api/live2d'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
+import { errorMessage } from '@homibook/core'
 import { AvatarRenameDialog, type AvatarRenameTarget } from './AvatarRenameDialog'
 
 /** 试播动作 → Live2D 桌宠状态（Live2D 只有四种状态动作，其余就近映射） */
@@ -101,10 +102,6 @@ function PackThumb({ pack, className }: { pack: PetxPack; className?: string }) 
   )
 }
 
-function errorMessage(error: unknown, fallback: string): string {
-  return error instanceof Error && error.message ? error.message : fallback
-}
-
 /** 校准数值：滑动条 + 右上角百分比（负数带符号） */
 function calibSlider(
   label: string,
@@ -165,7 +162,6 @@ export function AvatarStudioDialog({
   /** 顺序播放试播的游标 */
   const playCursor = useRef<Record<string, { index: number }>>({})
   const [busy, setBusy] = useState('')
-  const [error, setError] = useState('')
   const [importUrl, setImportUrl] = useState('')
   /** 精灵图市场卡片：拖入 zip 时高亮 */
   const [petDragOver, setPetDragOver] = useState(false)
@@ -176,7 +172,7 @@ export function AvatarStudioDialog({
   const [marketTotal, setMarketTotal] = useState(0)
   const [marketPage, setMarketPage] = useState(1)
   const [marketLoading, setMarketLoading] = useState(false)
-  const [marketError, setMarketError] = useState('')
+  const [marketFailed, setMarketFailed] = useState(false)
   const [marketImporting, setMarketImporting] = useState('')
   const [saving, setSaving] = useState(false)
   /** 正在让 AI 生成角色台词 */
@@ -197,7 +193,7 @@ export function AvatarStudioDialog({
   /** 在线市场：按页拉列表（后端带缓存，切来源/搜索/翻页时才请求） */
   const loadMarket = async (source: PetxMarketSourceId, query: string, page = 1) => {
     setMarketLoading(true)
-    setMarketError('')
+    setMarketFailed(false)
     // 先清空上一个来源/上次搜索的列表，避免加载期间展示其他市场的内容
     setMarketPets([])
     setMarketTotal(0)
@@ -208,7 +204,7 @@ export function AvatarStudioDialog({
       setMarketTotal(res.total)
       setMarketPage(res.page)
     } catch (e) {
-      setMarketError(errorMessage(e, '市场加载失败'))
+      setMarketFailed(true)
       toast.error(errorMessage(e, '市场加载失败'))
     } finally {
       setMarketLoading(false)
@@ -327,7 +323,6 @@ export function AvatarStudioDialog({
   const handleRevert = () => {
     setDraft(saved)
     setLinesText(saved.interactionTexts.join('\n'))
-    setError('')
   }
 
   /** 让 AI 根据当前角色形象 + 语气生成角色台词 */
@@ -338,7 +333,6 @@ export function AvatarStudioDialog({
         : draft.packName || '桌宠'
       : avatarDisplayName(draft.modelId, draft.modelName, draft.avatarNames) || draft.modelId || '桌宠'
     setGeneratingLines(true)
-    setError('')
     try {
       const res = await live2dApi.generateAvatarLines({
         name,
@@ -353,7 +347,7 @@ export function AvatarStudioDialog({
       setLinesText(lines.join('\n'))
       patch({ interactionTexts: lines })
     } catch (e) {
-      setError(errorMessage(e, 'AI 生成台词失败'))
+      toast.error(errorMessage(e, 'AI 生成台词失败'))
     } finally {
       setGeneratingLines(false)
     }
@@ -418,7 +412,6 @@ export function AvatarStudioDialog({
 
   const handleUpload = async (file: File) => {
     setBusy('upload')
-    setError('')
     try {
       const res = await petxApi.upload(file)
       invalidatePetxPacks()
@@ -427,7 +420,7 @@ export function AvatarStudioDialog({
       const created = list.find((p) => p.id === res.pack.id)
       if (created) applyPack(created)
     } catch (e) {
-      setError(errorMessage(e, '上传失败'))
+      toast.error(errorMessage(e, '上传失败'))
     } finally {
       setBusy('')
     }
@@ -436,7 +429,6 @@ export function AvatarStudioDialog({
   const handleImport = async () => {
     if (!importUrl.trim()) return
     setBusy('import')
-    setError('')
     try {
       await petxApi.importUrl(importUrl.trim())
       setImportUrl('')
@@ -453,7 +445,6 @@ export function AvatarStudioDialog({
   const handleMarketImport = async (pet: PetxMarketPet) => {
     const key = `${pet.source}:${pet.id}`
     setMarketImporting(key)
-    setError('')
     try {
       const res = await petxApi.importMarket(pet.source, pet.id)
       invalidatePetxPacks()
@@ -470,12 +461,11 @@ export function AvatarStudioDialog({
 
   const handleExportPack = async (pack: PetxPack) => {
     setBusy(`export:${pack.id}`)
-    setError('')
     try {
       // 未自定义改名时传空，由后端回退为形象包原始名称
       await petxApi.exportPack(pack.id, draft.avatarNames[pack.id]?.trim())
     } catch (e) {
-      setError(errorMessage(e, '导出失败'))
+      toast.error(errorMessage(e, '导出失败'))
     } finally {
       setBusy('')
     }
@@ -491,7 +481,7 @@ export function AvatarStudioDialog({
       await reload()
       if (draft.packId === pack.id) patch({ packId: null, packName: '', packEntry: '' })
     } catch (e) {
-      setError(errorMessage(e, '删除失败'))
+      toast.error(errorMessage(e, '删除失败'))
     } finally {
       setBusy('')
     }
@@ -923,7 +913,6 @@ export function AvatarStudioDialog({
             <span className="block text-[11px] text-muted-foreground">
               {draft.interactionTexts.length}/{AI_PET_INTERACTION_MAX_COUNT} 条 · 只控制角色短句，不影响自主活动与系统通知
             </span>
-            {error && <p className="text-[11px] text-destructive">{error}</p>}
           </div>
         </Card>
       )
@@ -1331,8 +1320,6 @@ export function AvatarStudioDialog({
                 </Button>
               </div>
 
-              {error && <p className="mt-2 text-xs text-destructive">{error}</p>}
-
               <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
                 {packs.map((pack) => {
                   const active = pack.id === draft.packId
@@ -1487,7 +1474,7 @@ export function AvatarStudioDialog({
                     {marketLoading ? '加载中…' : '搜索'}
                   </Button>
                 </div>
-                {!marketLoading && marketPets.length === 0 && !marketError && (
+                {!marketLoading && marketPets.length === 0 && !marketFailed && (
                   <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-[11px] text-muted-foreground">
                     这个来源暂无可用形象，换个来源或关键词试试
                   </p>

@@ -324,7 +324,12 @@ export const importExportApi = {
     })()
     const headers: Record<string, string> = {}
     if (token) headers['Authorization'] = `Bearer ${token}`
-    const res = await fetch(url, { headers })
+    let res: Response
+    try {
+      res = await fetch(url, { headers })
+    } catch (e) {
+      throw new Error('网络异常，请检查网络连接后重试', { cause: e })
+    }
     if (!res.ok) {
       // 这里为拿 blob 而自持 fetch,401 同样要上报给上层统一处理
       notifyUnauthorized(res.status, token, url)

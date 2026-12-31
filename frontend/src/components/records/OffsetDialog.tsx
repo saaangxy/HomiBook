@@ -187,7 +187,6 @@ export function OffsetDialog({ open, onOpenChange, bookId, accounts, categories,
   const leaveTimersRef = useRef<Record<string, ReturnType<typeof setTimeout>>>({})
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
 
   // ---- 自动配对 ----
   const [step, setStep] = useState<'filter' | 'result'>('filter')
@@ -276,7 +275,6 @@ export function OffsetDialog({ open, onOpenChange, bookId, accounts, categories,
 
   const runMatch = async () => {
     setLoading(true)
-    setError('')
     try {
       const res = await recordApi.offsetPreview({
         ...filterPayload(),
@@ -291,7 +289,7 @@ export function OffsetDialog({ open, onOpenChange, bookId, accounts, categories,
       setState(Object.fromEntries(res.groups.map((g) => [g.key, 'pending' as GroupState])))
       goStep('result')
     } catch (e) {
-      setError(errorMessage(e))
+      toast.error(errorMessage(e, '匹配失败'))
     } finally {
       setLoading(false)
     }
@@ -300,7 +298,6 @@ export function OffsetDialog({ open, onOpenChange, bookId, accounts, categories,
   /** 按筛选条件查询左侧待平账列表(必须先查询,不再默认拉全量) */
   const queryLeft = async () => {
     setLoading(true)
-    setError('')
     try {
       const res = await recordApi.list({ ...filterPayload(), page: 1, pageSize: 100 })
       setLeftRows(res.records.filter((r) => r.type === 'INCOME' || r.type === 'EXPENSE'))
@@ -309,7 +306,7 @@ export function OffsetDialog({ open, onOpenChange, bookId, accounts, categories,
       setAnchorGroups([])
       setAnchorTruncated(false)
     } catch (e) {
-      setError(errorMessage(e))
+      toast.error(errorMessage(e, '查询待平账记录失败'))
     } finally {
       setLoading(false)
     }
@@ -321,7 +318,6 @@ export function OffsetDialog({ open, onOpenChange, bookId, accounts, categories,
     setAnchorGroups([])
     setAnchorTruncated(false)
     setAnchorLoading(true)
-    setError('')
     try {
       const res = await recordApi.offsetAnchorGroups({
         bookId,
@@ -334,7 +330,7 @@ export function OffsetDialog({ open, onOpenChange, bookId, accounts, categories,
       setAnchorGroups(res.groups)
       setAnchorTruncated(res.truncated)
     } catch (e) {
-      setError(errorMessage(e))
+      toast.error(errorMessage(e, '生成候选组失败'))
     } finally {
       setAnchorLoading(false)
     }
@@ -389,7 +385,7 @@ export function OffsetDialog({ open, onOpenChange, bookId, accounts, categories,
       onComplete()
       onOpenChange(false)
     } catch (e) {
-      setError(errorMessage(e))
+      toast.error(errorMessage(e, '保存失败'))
     } finally {
       setSaving(false)
     }
@@ -415,8 +411,6 @@ export function OffsetDialog({ open, onOpenChange, bookId, accounts, categories,
             手动配对
           </Button>
         </div>
-
-        {error && <Alert variant="destructive"><AlertDescription>{error}</AlertDescription></Alert>}
 
         <div className="flex-1 overflow-y-auto py-2">
         {/* 页面切换:按方向滑入淡入(自动/手动页签、筛选 ↔ 结果步骤) */}

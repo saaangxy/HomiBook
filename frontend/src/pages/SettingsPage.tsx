@@ -40,6 +40,7 @@ import {
   Mic,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { toast } from 'sonner'
 
 /** 与 backend/src/services/github-release.ts 的 LatestReleaseInfo 对应 */
 interface LatestRelease {
@@ -165,18 +166,16 @@ export function SettingsPage() {
   // 失败不抛错,原因以 error 字段返回,这里只做提示
   const [release, setRelease] = useState<LatestRelease | null>(null)
   const [checking, setChecking] = useState(false)
-  const [checkError, setCheckError] = useState('')
 
   const checkUpdate = async () => {
     setChecking(true)
-    setCheckError('')
     try {
       const res = await fetch('/api/version/latest')
       const data = await res.json() as LatestRelease
-      if (data.error) setCheckError(data.error)
+      if (data.error) toast.error(data.error)
       else setRelease(data)
     } catch {
-      setCheckError('检查更新失败')
+      toast.error('检查更新失败')
     } finally {
       setChecking(false)
     }
@@ -470,20 +469,18 @@ export function SettingsPage() {
                       {checking ? '检查中…' : '检查更新'}
                     </Button>
                     <span className="text-xs">
-                      {checkError
-                        ? <span className="text-destructive">{checkError}</span>
-                        : release && (release.hasUpdate ? (
-                          <a
-                            href={release.releaseUrl ?? 'https://github.com/saaangxy/HomiBook/releases'}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="font-medium text-primary hover:underline"
-                          >
-                            发现新版本 v{release.latest}
-                          </a>
-                        ) : (
-                          <span className="text-muted-foreground">已是最新版本</span>
-                        ))}
+                      {release && (release.hasUpdate ? (
+                        <a
+                          href={release.releaseUrl ?? 'https://github.com/saaangxy/HomiBook/releases'}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-medium text-primary hover:underline"
+                        >
+                          发现新版本 v{release.latest}
+                        </a>
+                      ) : (
+                        <span className="text-muted-foreground">已是最新版本</span>
+                      ))}
                     </span>
                   </div>
 

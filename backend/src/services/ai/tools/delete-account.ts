@@ -56,7 +56,7 @@ export const deleteAccountTool: ToolDef = {
 
     await prisma.account.update({
       where: { id: args.id },
-      data: { status: 'ARCHIVED', deletedAt: new Date() },
+      data: { status: 'ARCHIVED', deletedAt: new Date(), deletedBy: ctx.userId },
     })
 
     return desensitize({ deleted: true })

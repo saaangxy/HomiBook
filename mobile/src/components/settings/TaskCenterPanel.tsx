@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { View } from 'react-native';
 import { useTheme } from '@/theme';
 import { Text } from '@/components/ui/Text';
-import { Btn, ErrorText } from '@/components/settings/shared';
+import { Btn } from '@/components/settings/shared';
+import { showToast } from '@/components/chrome/Toast';
 import { fetchTasks, runTask, type TaskStatus } from '@/services/tasks';
 
 function formatTime(iso: string | null | undefined): string {
@@ -18,14 +19,13 @@ export function TaskCenterPanel() {
   const { colors } = useTheme();
   const [tasks, setTasks] = useState<TaskStatus[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [busyKey, setBusyKey] = useState('');
 
   const load = (silent = false) => {
     if (!silent) setLoading(true);
     return fetchTasks()
-      .then((list) => { setTasks(list); setError(''); })
-      .catch((e: any) => setError(e?.message ?? '加载定时任务失败'))
+      .then((list) => { setTasks(list); })
+      .catch((e: any) => showToast(e?.message ?? '加载定时任务失败'))
       .finally(() => { setLoading(false); });
   };
 
@@ -35,13 +35,12 @@ export function TaskCenterPanel() {
 
   const handleRun = async (key: string) => {
     setBusyKey(key);
-    setError('');
     try {
       const exec = await runTask(key);
-      if (exec?.status === 'FAILED') setError(`执行失败：${exec.error || '未知错误'}`);
+      if (exec?.status === 'FAILED') showToast(`执行失败：${exec.error || '未知错误'}`);
       await load(true);
     } catch (e: any) {
-      setError(e?.message ?? '执行失败');
+      showToast(e?.message ?? '执行失败');
     } finally {
       setBusyKey('');
     }
@@ -52,7 +51,6 @@ export function TaskCenterPanel() {
       <Text variant="muted" style={{ fontSize: 12 }}>
         服务端内置定时任务；可手动运行。
       </Text>
-      <ErrorText msg={error} />
       {loading ? (
         <Text variant="muted" style={{ fontSize: 12.5, textAlign: 'center', paddingVertical: 12 }}>加载中...</Text>
       ) : tasks.length === 0 ? (

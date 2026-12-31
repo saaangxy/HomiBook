@@ -96,6 +96,7 @@ export function RecordModal() {
   const [formAttachments, setFormAttachments] = useState<{ id: string; url: string; originalFilename: string }[]>([]);
   const [uploadingAtt, setUploadingAtt] = useState(false);
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   // 加载账本成员(归属人选项)
   useEffect(() => {
     if (!bookId) return;
@@ -119,6 +120,7 @@ export function RecordModal() {
   // 打开时:编辑模式预填表单;新建则重置默认
   useEffect(() => {
     if (!recordOpen) return;
+    setFieldErrors({});
     if (editingRecord) {
       setMode('manual');
       setType(editingRecord.type);
@@ -183,16 +185,29 @@ export function RecordModal() {
     }
   };
 
+  const clearFieldError = (key: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
   const save = async () => {
+    if (saving) return;
     const amt = parseFloat(amount);
-    if (!amt || amt <= 0 || saving) return;
+    const from = accounts.find((a) => a.id === accountId) ?? accounts[0];
+    const to = accounts.find((a) => a.id === toId) ?? accounts[1] ?? accounts[0];
+    const nextErrors: Record<string, string> = {};
+    if (!amt || amt <= 0) nextErrors.amount = '请输入有效金额';
+    if (type === 'TRANSFER' && from?.id === to?.id) nextErrors.transfer = '转出和转入账户不能相同';
+    setFieldErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
     // 归属人:本人(id 为当前用户)时显示"我",否则取成员名
     const ownerLabel = members.find((m) => m.id === ownerId)?.label ?? (ownerId === user?.id ? '我' : '本人');
     const owner = { ownerId: ownerId || user?.id || '', ownerName: ownerId ? ownerLabel : '我' };
     if (type === 'TRANSFER') {
-      const from = accounts.find((a) => a.id === accountId) ?? accounts[0];
-      const to = accounts.find((a) => a.id === toId) ?? accounts[1] ?? accounts[0];
-      if (from?.id === to?.id) return;
       const payload = {
         type: 'TRANSFER' as const,
         amount: amt,
@@ -280,6 +295,7 @@ export function RecordModal() {
   const fieldLabel = (t: string) => (
     <Text style={{ fontSize: 12, color: colors.mutedForeground, marginBottom: 6, marginTop: 2 }}>{t}</Text>
   );
+  const errorText = (msg?: string) => (msg ? <Text style={{ fontSize: 11.5, color: colors.expense, marginTop: 4 }}>{msg}</Text> : null);
 
   // 入场动画(共享值驱动,替代 entering —— 见 useAppearAnimation.ts 顶部说明)
   const appear = useAppearProgress({ active: recordOpen });
@@ -370,7 +386,7 @@ export function RecordModal() {
                   return (
                     <Pressable
                       key={t.key}
-                      onPress={() => setType(t.key)}
+                      onPress={() => { setType(t.key); clearFieldError('transfer'); }}
                       style={{
                         flex: 1, paddingVertical: 10, borderRadius: 9, alignItems: 'center', justifyContent: 'center',
                         backgroundColor: active ? colors.card : 'transparent',
@@ -390,13 +406,14 @@ export function RecordModal() {
                   <Text style={{ fontSize: 24, fontWeight: '700', color: amountColor }}>¥</Text>
                   <TextInput
                     value={amount}
-                    onChangeText={setAmount}
+                    onChangeText={(v) => { setAmount(v); clearFieldError('amount'); }}
                     keyboardType="decimal-pad"
                     placeholder="0.00"
                     placeholderTextColor={colors.mutedForeground}
                     style={[{ flex: 1, fontSize: 22, fontWeight: '700', color: amountColor, fontVariant: ['tabular-nums'] }, inputStyle]}
                   />
                 </View>
+                {errorText(fieldErrors.amount)}
               </View>
 
               {/* 账户:转账为转出/转入,其余为单账户 */}
@@ -404,11 +421,14 @@ export function RecordModal() {
                 <>
                   {fieldLabel('转出账户')}
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
-                    {accounts.map((a) => chip(a.id, accountLabel(a, multiOwnerAccounts), accountId === a.id, () => setAccountId(a.id)))}
+                    {accounts.map((a) => chip(a.id, accountLabel(a, multiOwnerAccounts), accountId === a.id, () => { setAccountId(a.id); clearFieldError('transfer'); }))}
                   </View>
                   {fieldLabel('转入账户')}
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
-                    {accounts.map((a) => chip(a.id, accountLabel(a, multiOwnerAccounts), toId === a.id, () => setToId(a.id)))}
+                  <View style={{ marginBottom: 14 }}>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                      {accounts.map((a) => chip(a.id, accountLabel(a, multiOwnerAccounts), toId === a.id, () => { setToId(a.id); clearFieldError('transfer'); }))}
+                    </View>
+                    {errorText(fieldErrors.transfer)}
                   </View>
                 </>
               ) : (

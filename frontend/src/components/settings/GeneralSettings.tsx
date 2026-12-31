@@ -2,7 +2,6 @@ import { errorMessage } from '@homibook/core'
 import { useState, useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   Select,
   SelectContent,
@@ -38,6 +37,14 @@ const AUDIT_RETENTION_OPTIONS = [
   { value: '180', label: '180 天' },
 ]
 
+const TRASH_RETENTION_OPTIONS = [
+  { value: '0', label: '不自动清理' },
+  { value: '7', label: '7 天' },
+  { value: '30', label: '30 天' },
+  { value: '90', label: '90 天' },
+  { value: '180', label: '180 天' },
+]
+
 // 通用设置（仅管理员可见）
 export function GeneralSettings() {
   const [registrationOpen, setRegistrationOpen] = useState(true)
@@ -47,9 +54,9 @@ export function GeneralSettings() {
   const [defaultTheme, setDefaultTheme] = useState('system')
   const [jwtExpiresIn, setJwtExpiresIn] = useState('7d')
   const [auditLogRetentionDays, setAuditLogRetentionDays] = useState('7')
+  const [trashRetentionDays, setTrashRetentionDays] = useState('30')
   const [configLoading, setConfigLoading] = useState(true)
   const [configSaving, setConfigSaving] = useState(false)
-  const [configError, setConfigError] = useState('')
   const [syncingHolidays, setSyncingHolidays] = useState(false)
 
   // 加载通用配置
@@ -63,8 +70,9 @@ export function GeneralSettings() {
         if (typeof config.defaultTheme === 'string') setDefaultTheme(config.defaultTheme)
         if (typeof config.jwtExpiresIn === 'string' && JWT_EXPIRE_OPTIONS.some(o => o.value === config.jwtExpiresIn)) setJwtExpiresIn(config.jwtExpiresIn)
         if (typeof config.auditLogRetentionDays === 'string' && AUDIT_RETENTION_OPTIONS.some(o => o.value === config.auditLogRetentionDays)) setAuditLogRetentionDays(config.auditLogRetentionDays)
+        if (typeof config.trashRetentionDays === 'number' && TRASH_RETENTION_OPTIONS.some(o => o.value === String(config.trashRetentionDays))) setTrashRetentionDays(String(config.trashRetentionDays))
       })
-      .catch(() => setConfigError('加载配置失败'))
+      .catch((e) => toast.error(errorMessage(e, '加载配置失败')))
       .finally(() => setConfigLoading(false))
   }, [])
 
@@ -84,12 +92,11 @@ export function GeneralSettings() {
   // 保存配置
   const handleSaveConfig = async () => {
     setConfigSaving(true)
-    setConfigError('')
     try {
-      await settingsApi.updateConfig({ registrationOpen, defaultCurrency, amountHighlightThreshold, holidayApiUrl, defaultTheme, jwtExpiresIn, auditLogRetentionDays })
+      await settingsApi.updateConfig({ registrationOpen, defaultCurrency, amountHighlightThreshold, holidayApiUrl, defaultTheme, jwtExpiresIn, auditLogRetentionDays, trashRetentionDays: Number(trashRetentionDays) })
       toast.success('配置已保存')
     } catch (e) {
-      setConfigError(errorMessage(e))
+      toast.error(errorMessage(e, '保存配置失败'))
     } finally {
       setConfigSaving(false)
     }
@@ -101,12 +108,6 @@ export function GeneralSettings() {
           <Spinner className="py-8" />
         ) : (
           <div className="space-y-5">
-            {configError && (
-              <Alert variant="destructive">
-                <AlertDescription>{configError}</AlertDescription>
-              </Alert>
-            )}
-
             {/* 开放注册 */}
             <div className="flex items-start justify-between gap-8">
               <div className="flex-1">
@@ -208,6 +209,29 @@ export function GeneralSettings() {
                 </SelectTrigger>
                 <SelectContent className="bg-card border-border">
                   {AUDIT_RETENTION_OPTIONS.map((opt) => (
+                    <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            {/* 分隔 */}
+            <div className="border-t" />
+
+            {/* 回收站保留 */}
+            <div className="flex items-start justify-between gap-8">
+              <div className="flex-1">
+                <h4 className="text-sm font-medium">回收站保留</h4>
+                <p className="text-xs text-muted-foreground mt-1">
+                  误删的流水、账户、预算、固定收支在回收站保留的天数，过期后自动彻底删除；选择「不自动清理」则仅手动清空
+                </p>
+              </div>
+              <Select value={trashRetentionDays} onValueChange={setTrashRetentionDays}>
+                <SelectTrigger className="w-32 bg-background border-border h-9">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className="bg-card border-border">
+                  {TRASH_RETENTION_OPTIONS.map((opt) => (
                     <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>
                   ))}
                 </SelectContent>

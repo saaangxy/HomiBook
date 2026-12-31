@@ -1,7 +1,9 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Eye, EyeOff, Palette, AlertCircle, Compass } from 'lucide-react'
+import { Eye, EyeOff, Palette, Compass } from 'lucide-react'
 import { authApi } from '../api/auth'
+import { errorMessage } from '@homibook/core'
+import { toast } from 'sonner'
 import { settingsApi } from '../api/settings'
 import { useAuthStore } from '../stores/auth'
 import { resetAccountCaches } from '../stores/reset-account'
@@ -250,16 +252,6 @@ const styles = {
     backgroundColor: 'rgba(255, 255, 255, 0.15)',
     borderColor: 'rgba(255, 255, 255, 1)',
   },
-  errorText: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: '6px',
-    color: 'hsl(var(--destructive))',
-    fontSize: '13px',
-    marginTop: '8px',
-    marginBottom: '4px',
-  },
 }
 
 /** 登录/注册失败时输入框抖动（UI Moments Code Shake · MIT） */
@@ -287,7 +279,6 @@ export function LoginPage() {
   const [registerNickname, setRegisterNickname] = useState('')
   const [registerEmail, setRegisterEmail] = useState('')
   const [registerPassword, setRegisterPassword] = useState('')
-  const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [showLoginPass, setShowLoginPass] = useState(false)
   const [showRegPass, setShowRegPass] = useState(false)
@@ -316,13 +307,8 @@ export function LoginPage() {
       .finally(() => setConfigLoaded(true))
   }, [])
 
-  useEffect(() => {
-    setError('')
-  }, [isActive])
-
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault()
-    setError('')
     setIsLoading(true)
 
     try {
@@ -332,7 +318,7 @@ export function LoginPage() {
       setAuth(res.token, res.user)
       navigate('/')
     } catch (err: any) {
-      setError(err.message || '登录失败')
+      toast.error(errorMessage(err, '登录失败'))
       shakeElement(loginFormRef.current)
     } finally {
       setIsLoading(false)
@@ -341,7 +327,6 @@ export function LoginPage() {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault()
-    setError('')
     setIsLoading(true)
 
     try {
@@ -355,9 +340,8 @@ export function LoginPage() {
         return
       }
       setIsActive(false)
-      setError('')
     } catch (err: any) {
-      setError(err.message || '注册失败')
+      toast.error(errorMessage(err, '注册失败'))
       shakeElement(registerFormRef.current)
     } finally {
       setIsLoading(false)
@@ -416,12 +400,6 @@ export function LoginPage() {
           {showLoginPass ? <EyeOff size={18} /> : <Eye size={18} />}
         </button>
       </div>
-      {error && (
-        <div style={styles.errorText}>
-          <AlertCircle size={14} />
-          <span>{error}</span>
-        </div>
-      )}
       <a
         href="#"
         style={{
@@ -525,12 +503,6 @@ export function LoginPage() {
           {showRegPass ? <EyeOff size={18} /> : <Eye size={18} />}
         </button>
       </div>
-      {error && (
-        <div style={styles.errorText}>
-          <AlertCircle size={14} />
-          <span>{error}</span>
-        </div>
-      )}
       <div style={{ width: '100%' }}>
         <PasswordStrength password={registerPassword} />
       </div>

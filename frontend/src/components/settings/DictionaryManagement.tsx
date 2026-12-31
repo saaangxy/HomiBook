@@ -9,7 +9,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   Dialog,
   DialogContent,
@@ -53,7 +52,6 @@ export function DictionaryManagement() {
   const [dictTab, setDictTab] = useState('account_type')
   const [dictItems, setDictItems] = useState<DictItem[]>([])
   const [dictLoading, setDictLoading] = useState(false)
-  const [dictError, setDictError] = useState('')
 
   // 字典弹窗
   const [addOpen, setAddOpen] = useState(false)
@@ -62,17 +60,16 @@ export function DictionaryManagement() {
   const [formLabel, setFormLabel] = useState('')
   const [formCode, setFormCode] = useState('')
   const [formOrder, setFormOrder] = useState('0')
-  const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
   // 加载字典
   const loadDict = useCallback(async (group: string) => {
     setDictLoading(true)
-    setDictError('')
     try {
       setDictItems(await settingsApi.getDictionary(group))
-    } catch {
-      setDictError('加载字典失败')
+    } catch (e) {
+      toast.error(errorMessage(e, '加载字典失败'))
     } finally {
       setDictLoading(false)
     }
@@ -82,9 +79,9 @@ export function DictionaryManagement() {
 
   // 添加字典项
   const handleAdd = async () => {
-    if (!formLabel.trim()) { setFormError('请输入名称'); return }
+    if (!formLabel.trim()) { setFieldErrors({ label: '请输入名称' }); return }
+    setFieldErrors({})
     setSubmitting(true)
-    setFormError('')
     try {
       await settingsApi.createDictionaryItem({
         group: dictTab,
@@ -97,7 +94,7 @@ export function DictionaryManagement() {
       resetForm()
       await loadDict(dictTab)
     } catch (e) {
-      setFormError(errorMessage(e))
+      toast.error(errorMessage(e, '添加字典项失败'))
     } finally {
       setSubmitting(false)
     }
@@ -106,9 +103,9 @@ export function DictionaryManagement() {
   // 编辑字典项
   const handleEdit = async () => {
     if (!editTarget) return
-    if (!formLabel.trim()) { setFormError('请输入名称'); return }
+    if (!formLabel.trim()) { setFieldErrors({ label: '请输入名称' }); return }
+    setFieldErrors({})
     setSubmitting(true)
-    setFormError('')
     try {
       await settingsApi.updateDictionaryItem(editTarget.id, {
         code: formCode.trim() || undefined,
@@ -120,7 +117,7 @@ export function DictionaryManagement() {
       resetForm()
       await loadDict(dictTab)
     } catch (e) {
-      setFormError(errorMessage(e))
+      toast.error(errorMessage(e, '更新字典项失败'))
     } finally {
       setSubmitting(false)
     }
@@ -135,7 +132,7 @@ export function DictionaryManagement() {
       setDeleteTarget(null)
       await loadDict(dictTab)
     } catch (e) {
-      setDictError(errorMessage(e))
+      toast.error(errorMessage(e, '删除字典项失败'))
     }
   }
 
@@ -143,8 +140,8 @@ export function DictionaryManagement() {
     setFormLabel('')
     setFormCode('')
     setFormOrder('0')
-    setFormError('')
     setSubmitting(false)
+    setFieldErrors({})
   }
 
   const openEdit = (item: DictItem) => {
@@ -152,8 +149,8 @@ export function DictionaryManagement() {
     setFormLabel(item.label)
     setFormCode(item.code)
     setFormOrder(item.order.toString())
-    setFormError('')
     setSubmitting(false)
+    setFieldErrors({})
   }
 
   return (
@@ -168,12 +165,6 @@ export function DictionaryManagement() {
           </div>
         </AccordionTrigger>
         <AccordionContent className="pt-2 pb-5">
-          {dictError && (
-            <Alert variant="destructive" className="mb-4">
-              <AlertDescription>{dictError}</AlertDescription>
-            </Alert>
-          )}
-
           <Tabs value={dictTab} onValueChange={setDictTab}>
             <TabsList className="mb-5 flex-wrap h-auto gap-1 bg-muted p-1 rounded-lg">
               {DICT_GROUPS.map((g) => (
@@ -267,7 +258,7 @@ export function DictionaryManagement() {
       </AccordionItem>
 
       {/* 添加字典弹窗 */}
-      <Dialog open={addOpen} onOpenChange={setAddOpen}>
+      <Dialog open={addOpen} onOpenChange={(open) => { setAddOpen(open); if (!open) setFieldErrors({}) }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
@@ -275,21 +266,17 @@ export function DictionaryManagement() {
             </DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-3">
-            {formError && (
-              <Alert variant="destructive">
-                <AlertDescription>{formError}</AlertDescription>
-              </Alert>
-            )}
             <div>
               <Label className="text-xs text-muted-foreground mb-1 block">名称</Label>
               <Input
                 aria-label="名称"
                 placeholder="显示名称"
                 value={formLabel}
-                onChange={(e) => { setFormLabel(e.target.value); setFormError('') }}
-                className="bg-background border-border"
+                onChange={(e) => { setFormLabel(e.target.value); setFieldErrors({}) }}
+                className={`bg-background border-border${fieldErrors.label ? ' border-destructive' : ''}`}
                 autoFocus
               />
+              {fieldErrors.label && <p className="mt-1 text-xs text-destructive">{fieldErrors.label}</p>}
             </div>
             <div>
               <Label className="text-xs text-muted-foreground mb-1 block">编码</Label>
@@ -326,25 +313,21 @@ export function DictionaryManagement() {
       </Dialog>
 
       {/* 编辑字典弹窗 */}
-      <Dialog open={!!editTarget} onOpenChange={() => setEditTarget(null)}>
+      <Dialog open={!!editTarget} onOpenChange={(open) => { if (!open) { setEditTarget(null); setFieldErrors({}) } }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>编辑字典项</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-3">
-            {formError && (
-              <Alert variant="destructive">
-                <AlertDescription>{formError}</AlertDescription>
-              </Alert>
-            )}
             <div>
               <Label className="text-xs text-muted-foreground mb-1 block">名称</Label>
               <Input
                 aria-label="名称"
                 value={formLabel}
-                onChange={(e) => { setFormLabel(e.target.value); setFormError('') }}
-                className="bg-background border-border"
+                onChange={(e) => { setFormLabel(e.target.value); setFieldErrors({}) }}
+                className={`bg-background border-border${fieldErrors.label ? ' border-destructive' : ''}`}
               />
+              {fieldErrors.label && <p className="mt-1 text-xs text-destructive">{fieldErrors.label}</p>}
             </div>
             <div>
               <Label className="text-xs text-muted-foreground mb-1 block">编码</Label>

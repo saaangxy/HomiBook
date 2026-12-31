@@ -4,12 +4,10 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Spinner } from '@/components/ui/spinner'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog'
 import {
   Globe,
-  Check,
   Eye,
   EyeOff,
   Trash2,
@@ -38,6 +36,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { AssistantProfileSettings, type AssistantProfileSettingsHandle } from './AssistantProfileSettings'
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
 import { toast } from 'sonner'
+import { errorMessage } from '@homibook/core'
 import { useAuthStore } from '@/stores/auth'
 import { setAiAssistantEnabled } from '@/stores/ai-enabled'
 
@@ -88,7 +87,6 @@ export function AIAssistantSettings() {
   // ---------- 通用状态 ----------
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
   /** 助手个性化配置保存由下方「保存配置」统一触发 */
   const assistantProfileRef = useRef<AssistantProfileSettingsHandle>(null)
 
@@ -145,12 +143,10 @@ export function AIAssistantSettings() {
   const [formShared, setFormShared] = useState(false)
   const [formModels, setFormModels] = useState('')
   const [formSaving, setFormSaving] = useState(false)
-  const [formError, setFormError] = useState('')
   const [showKey, setShowKey] = useState(false)
 
   // ---------- 弹窗：测试连接 ----------
   const [testing, setTesting] = useState(false)
-  const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null)
   const [testingId, setTestingId] = useState<string | null>(null)
 
   // ---------- 弹窗：模型获取 ----------
@@ -190,8 +186,9 @@ export function AIAssistantSettings() {
       setSearchEngines(engineSettings.engines)
       setDeepseekConfigId(engineSettings.deepseekConfigId || '')
       setMyDeepseekConfigId(engineSettings.myDeepseekConfigId || '')
-    } catch {
-      // ignore
+    } catch (e) {
+      // 加载失败不能静默展示默认值，否则用户可能误以为配置为空而覆盖保存
+      toast.error(errorMessage(e, '加载 AI 设置失败'))
     } finally {
       setLoading(false)
     }
@@ -308,7 +305,6 @@ export function AIAssistantSettings() {
   // ==================== 助手配置保存 ====================
   const handleSaveAIConfig = async () => {
     setSaving(true)
-    setError('')
     try {
       await updateAIConfig({
         enabled,
@@ -327,8 +323,8 @@ export function AIAssistantSettings() {
       // 助手个性化配置与 AI 配置共用这一个保存按钮
       const profileSaved = (await assistantProfileRef.current?.save()) !== false
       if (profileSaved) toast.success('助手配置已保存')
-    } catch (err: any) {
-      setError(err.message || '保存失败')
+    } catch (err) {
+      toast.error(errorMessage(err, '保存失败'))
     } finally {
       setSaving(false)
     }
@@ -348,9 +344,7 @@ export function AIAssistantSettings() {
     setFormShared(false)
     setFormModels('')
     setFormModelList([])
-    setFormError('')
     setShowKey(false)
-    setTestResult(null)
     setDialogOpen(true)
   }
 
@@ -367,9 +361,7 @@ export function AIAssistantSettings() {
     setFormShared(!!config.shared)
     setFormModels(config.models)
     setFormModelList([])
-    setFormError('')
     setShowKey(false)
-    setTestResult(null)
     setDialogOpen(true)
   }
 
@@ -380,8 +372,8 @@ export function AIAssistantSettings() {
       if (simpleConfigId === id) setSimpleConfigId(null)
       if (complexConfigId === id) setComplexConfigId(null)
       toast.success('模型配置已删除')
-    } catch (err: any) {
-      setError(err.message || '删除失败')
+    } catch (err) {
+      toast.error(errorMessage(err, '删除失败'))
     }
   }
 
@@ -390,14 +382,13 @@ export function AIAssistantSettings() {
       const newConfig = await copyProviderConfig(id)
       setConfigs((prev) => [...prev, newConfig])
       toast.success('模型配置已复制')
-    } catch (err: any) {
-      setError(err.message || '复制失败')
+    } catch (err) {
+      toast.error(errorMessage(err, '复制失败'))
     }
   }
 
   const handleSaveConfig = async () => {
     setFormSaving(true)
-    setFormError('')
     try {
       const data = {
         provider: formProvider,
@@ -421,8 +412,8 @@ export function AIAssistantSettings() {
       }
       setDialogOpen(false)
       toast.success(editingConfig ? '模型配置已更新' : '模型配置已创建')
-    } catch (err: any) {
-      setFormError(err.message || '保存失败')
+    } catch (err) {
+      toast.error(errorMessage(err, '保存失败'))
     } finally {
       setFormSaving(false)
     }
@@ -457,8 +448,9 @@ export function AIAssistantSettings() {
     try {
       const res = await fetchProviderModels(formProvider, formBaseURL || undefined, formApiKey || undefined, editingConfig?.id)
       setFormModelList(res.models)
-    } catch {
+    } catch (e) {
       setFormModelList(getDefaultModels(formProvider))
+      toast.error(errorMessage(e, '获取模型列表失败，已使用默认列表'))
     } finally {
       setFormFetchingModels(false)
     }
@@ -467,7 +459,6 @@ export function AIAssistantSettings() {
   // 测试连接
   const handleTestConnection = async () => {
     setTesting(true)
-    setTestResult(null)
     try {
       const res = await testProviderConnection({
         provider: formProvider,
@@ -476,7 +467,11 @@ export function AIAssistantSettings() {
         model: formModels || undefined,
         configId: editingConfig?.id,
       })
-      setTestResult(res)
+      if (res.success) {
+        toast.success(res.message || '连接成功')
+      } else {
+        toast.error(res.message || '测试连接失败')
+      }
       if (res.success && res.models?.length) {
         setFormModelList(res.models)
         setFormModelSuggestOpen(true)
@@ -484,8 +479,8 @@ export function AIAssistantSettings() {
           setFormModels(res.models[0])
         }
       }
-    } catch (err: any) {
-      setTestResult({ success: false, message: err.message || '测试请求失败' })
+    } catch (err) {
+      toast.error(errorMessage(err, '测试请求失败'))
     } finally {
       setTesting(false)
     }
@@ -512,13 +507,13 @@ export function AIAssistantSettings() {
       } else {
         toast.error(res.message)
       }
-    } catch (err: any) {
+    } catch (err) {
       setConfigs(prev => prev.map(c =>
         c.id === config.id
           ? { ...c, testStatus: 'fail', lastTestedAt: dayjs().format('YYYY-MM-DD HH:mm:ss') }
           : c
       ))
-      toast.error(err?.message || '测试请求失败')
+      toast.error(errorMessage(err, '测试请求失败'))
     } finally {
       setTestingId(null)
     }
@@ -596,12 +591,6 @@ export function AIAssistantSettings() {
 
   return (
     <>
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-
       {/* ==================== 启用开关 ==================== */}
       <div className="flex items-center gap-3 p-3 bg-card border border-border rounded-lg">
         <div className="flex-1">
@@ -969,17 +958,6 @@ export function AIAssistantSettings() {
             <DialogDescription>配置 AI 模型供应商的连接信息，包括 API Key、端点地址和模型列表</DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3 max-h-[60vh] overflow-auto">
-            {formError && (
-              <Alert variant="destructive">
-                <AlertDescription>{formError}</AlertDescription>
-              </Alert>
-            )}
-            {testResult && (
-              <Alert variant={testResult.success ? undefined : 'destructive'}>
-                {testResult.success ? <Check size={16} /> : null}
-                <AlertDescription>{testResult.message}</AlertDescription>
-              </Alert>
-            )}
             {/* 供应商类型 */}
             <div className="space-y-1.5">
               <Label className="text-xs">供应商</Label>

@@ -4,6 +4,7 @@ import Svg, { Circle, Line as SvgLine, Path, Polygon, Polyline, Rect, Text as Sv
 import { useTheme, alpha, useChartColors, semanticTypeColor } from '@/theme';
 import { Text } from '@/components/ui/Text';
 import { FormSheet } from '@/components/chrome/FormSheet';
+import { showToast } from '@/components/chrome/Toast';
 import { fetchRecords } from '@/services/records';
 import type { RecordItem } from '@/types';
 import {
@@ -709,17 +710,15 @@ function DrilldownDetail({
   const { colors } = useTheme();
   const [records, setRecords] = useState<RecordItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     let cancelled = false;
     if (!bookId) {
       setLoading(false);
-      setError('缺少账本信息，无法查询明细');
+      showToast('缺少账本信息，无法查询明细');
       return;
     }
     setLoading(true);
-    setError(null);
     setRecords([]);
     fetchRecords(bookId, {
       page: 1,
@@ -732,7 +731,7 @@ function DrilldownDetail({
     }).then((list) => {
       if (!cancelled) setRecords(list);
     }).catch((e: any) => {
-      if (!cancelled) setError(e?.message || '查询明细失败');
+      if (!cancelled) showToast(e?.message || '查询明细失败');
     }).finally(() => {
       if (!cancelled) setLoading(false);
     });
@@ -746,9 +745,6 @@ function DrilldownDetail({
         <Text variant="muted" style={{ fontSize: 12 }}>正在加载明细...</Text>
       </View>
     );
-  }
-  if (error) {
-    return <Text style={{ fontSize: 12, color: colors.expense, textAlign: 'center', paddingVertical: 28 }}>{error}</Text>;
   }
   if (records.length === 0) {
     return <Text variant="muted" style={{ fontSize: 12, textAlign: 'center', paddingVertical: 28 }}>没有符合条件的流水</Text>;

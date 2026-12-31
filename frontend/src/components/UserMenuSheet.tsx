@@ -38,25 +38,21 @@ function ProfileDialog({
   const { user } = useAuthStore()
   const [nickname, setNickname] = useState(user?.nickname || '')
   const [saving, setSaving] = useState(false)
-  const [msg, setMsg] = useState('')
-  const [isError, setIsError] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
   const handleSaveNickname = async () => {
     if (!nickname.trim()) {
-      setIsError(true)
-      setMsg('昵称不能为空')
+      setFieldErrors({ nickname: '昵称不能为空' })
       return
     }
+    setFieldErrors({})
     setSaving(true)
-    setMsg('')
     try {
       const updated = await authApi.updateProfile(nickname.trim())
       useAuthStore.getState().updateUser(updated)
-      setMsg('')
       toast.success('保存成功')
     } catch (e) {
-      setIsError(true)
-      setMsg(errorMessage(e))
+      toast.error(errorMessage(e, '保存失败'))
     } finally {
       setSaving(false)
     }
@@ -65,9 +61,8 @@ function ProfileDialog({
   const handleOpenChange = (open: boolean) => {
     if (open) {
       setNickname(user?.nickname || '')
-      setMsg('')
-      setIsError(false)
     }
+    setFieldErrors({})
     onOpenChange(open)
   }
 
@@ -86,14 +81,17 @@ function ProfileDialog({
           <div>
             <Label htmlFor="profile-name">昵称</Label>
             <div className="flex gap-2 mt-1.5">
-              <Input
-                id="profile-name"
-                value={nickname}
-                onChange={(e) => setNickname(e.target.value)}
-                placeholder="输入昵称"
-                maxLength={30}
-                className="flex-1"
-              />
+              <div className="flex-1">
+                <Input
+                  id="profile-name"
+                  value={nickname}
+                  onChange={(e) => { setNickname(e.target.value); setFieldErrors({}) }}
+                  placeholder="输入昵称"
+                  maxLength={30}
+                  className={fieldErrors.nickname ? 'border-destructive' : ''}
+                />
+                {fieldErrors.nickname && <p className="mt-1 text-xs text-destructive">{fieldErrors.nickname}</p>}
+              </div>
               <Button
                 onClick={handleSaveNickname}
                 disabled={saving}
@@ -103,10 +101,6 @@ function ProfileDialog({
               </Button>
             </div>
           </div>
-
-          {msg && (
-            <p className={`text-xs ${isError ? 'text-red-500' : 'text-green-500'}`}>{msg}</p>
-          )}
         </div>
       </DialogContent>
     </Dialog>
@@ -124,44 +118,42 @@ function PasswordDialog({
   const [newPassword, setNewPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [changing, setChanging] = useState(false)
-  const [msg, setMsg] = useState('')
-  const [isError, setIsError] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
   const passwordValid =
     newPassword.length >= 8 &&
     /[a-z]/.test(newPassword) &&
     /[A-Z]/.test(newPassword) &&
     /[0-9]/.test(newPassword)
-  const passwordsMatch = confirmPassword === '' || newPassword === confirmPassword
+
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
+  }
 
   const handleChange = async () => {
-    if (!currentPassword) {
-      setIsError(true)
-      setMsg('请输入当前密码')
+    const errors: Record<string, string> = {}
+    if (!currentPassword) errors.currentPassword = '请输入当前密码'
+    if (!passwordValid) errors.newPassword = '新密码不满足安全要求'
+    if (newPassword !== confirmPassword) errors.confirmPassword = '两次输入的密码不一致'
+    if (Object.keys(errors).length > 0) {
+      setFieldErrors(errors)
       return
     }
-    if (!passwordValid) {
-      setIsError(true)
-      setMsg('新密码不满足安全要求')
-      return
-    }
-    if (newPassword !== confirmPassword) {
-      setIsError(true)
-      setMsg('两次输入的密码不一致')
-      return
-    }
+    setFieldErrors({})
     setChanging(true)
-    setMsg('')
     try {
       await authApi.changePassword(currentPassword, newPassword)
-      setMsg('')
       toast.success('密码修改成功')
       setCurrentPassword('')
       setNewPassword('')
       setConfirmPassword('')
     } catch (e) {
-      setIsError(true)
-      setMsg(errorMessage(e))
+      toast.error(errorMessage(e, '修改密码失败'))
     } finally {
       setChanging(false)
     }
@@ -172,9 +164,8 @@ function PasswordDialog({
       setCurrentPassword('')
       setNewPassword('')
       setConfirmPassword('')
-      setMsg('')
-      setIsError(false)
     }
+    setFieldErrors({})
     onOpenChange(open)
   }
 
@@ -192,10 +183,11 @@ function PasswordDialog({
               id="current-password"
               type="password"
               value={currentPassword}
-              onChange={(e) => setCurrentPassword(e.target.value)}
+              onChange={(e) => { setCurrentPassword(e.target.value); clearFieldError('currentPassword') }}
               placeholder="输入当前密码"
-              className="mt-1.5"
+              className={`mt-1.5${fieldErrors.currentPassword ? ' border-destructive' : ''}`}
             />
+            {fieldErrors.currentPassword && <p className="mt-1 text-xs text-destructive">{fieldErrors.currentPassword}</p>}
           </div>
           <div>
             <Label htmlFor="new-password">新密码</Label>
@@ -203,10 +195,11 @@ function PasswordDialog({
               id="new-password"
               type="password"
               value={newPassword}
-              onChange={(e) => setNewPassword(e.target.value)}
+              onChange={(e) => { setNewPassword(e.target.value); clearFieldError('newPassword') }}
               placeholder="输入新密码"
-              className="mt-1.5"
+              className={`mt-1.5${fieldErrors.newPassword ? ' border-destructive' : ''}`}
             />
+            {fieldErrors.newPassword && <p className="mt-1 text-xs text-destructive">{fieldErrors.newPassword}</p>}
             <PasswordStrength password={newPassword} />
           </div>
           <div>
@@ -215,13 +208,11 @@ function PasswordDialog({
               id="confirm-password"
               type="password"
               value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
+              onChange={(e) => { setConfirmPassword(e.target.value); clearFieldError('confirmPassword') }}
               placeholder="再次输入新密码"
-              className="mt-1.5"
+              className={`mt-1.5${fieldErrors.confirmPassword ? ' border-destructive' : ''}`}
             />
-            {confirmPassword && !passwordsMatch && (
-              <p className="text-xs text-red-500 mt-1">两次输入的密码不一致</p>
-            )}
+            {fieldErrors.confirmPassword && <p className="mt-1 text-xs text-destructive">{fieldErrors.confirmPassword}</p>}
           </div>
           <Button
             onClick={handleChange}
@@ -230,9 +221,6 @@ function PasswordDialog({
           >
             {changing ? '修改中...' : '修改密码'}
           </Button>
-          {msg && (
-            <p className={`text-xs ${isError ? 'text-red-500' : 'text-green-500'}`}>{msg}</p>
-          )}
         </div>
       </DialogContent>
     </Dialog>

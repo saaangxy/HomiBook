@@ -8,7 +8,6 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   Dialog,
   DialogContent,
@@ -44,12 +43,11 @@ import { toast } from 'sonner'
 export function ApiKeyManagement() {
   const [apiKeys, setApiKeys] = useState<ApiKeyItem[]>([])
   const [apiKeysLoading, setApiKeysLoading] = useState(false)
-  const [apiKeysError, setApiKeysError] = useState('')
 
   const [createApiKeyOpen, setCreateApiKeyOpen] = useState(false)
   const [apiKeyFormName, setApiKeyFormName] = useState('')
-  const [apiKeyFormError, setApiKeyFormError] = useState('')
   const [apiKeySubmitting, setApiKeySubmitting] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [createdKey, setCreatedKey] = useState<ApiKeyCreated | null>(null)
   const [keyCopied, setKeyCopied] = useState(false)
 
@@ -58,11 +56,10 @@ export function ApiKeyManagement() {
   // 数据加载
   const loadApiKeys = useCallback(async () => {
     setApiKeysLoading(true)
-    setApiKeysError('')
     try {
       setApiKeys(await apikeyApi.list())
     } catch (e) {
-      setApiKeysError(errorMessage(e))
+      toast.error(errorMessage(e, '加载 API Key 失败'))
     } finally {
       setApiKeysLoading(false)
     }
@@ -73,9 +70,9 @@ export function ApiKeyManagement() {
 
   // 创建 API Key
   const handleCreateApiKey = async () => {
-    if (!apiKeyFormName.trim()) { setApiKeyFormError('请输入名称'); return }
+    if (!apiKeyFormName.trim()) { setFieldErrors({ name: '请输入名称' }); return }
+    setFieldErrors({})
     setApiKeySubmitting(true)
-    setApiKeyFormError('')
     try {
       const result = await apikeyApi.create({ name: apiKeyFormName.trim() })
       toast.success('API Key 已创建')
@@ -84,7 +81,7 @@ export function ApiKeyManagement() {
       resetApiKeyForm()
       await loadApiKeys()
     } catch (e) {
-      setApiKeyFormError(errorMessage(e))
+      toast.error(errorMessage(e, '创建 API Key 失败'))
     } finally {
       setApiKeySubmitting(false)
     }
@@ -98,14 +95,14 @@ export function ApiKeyManagement() {
       setDeleteApiKeyTarget(null)
       await loadApiKeys()
     } catch (e) {
-      setApiKeysError(errorMessage(e))
+      toast.error(errorMessage(e, '删除 API Key 失败'))
     }
   }
 
   const resetApiKeyForm = () => {
     setApiKeyFormName('')
-    setApiKeyFormError('')
     setApiKeySubmitting(false)
+    setFieldErrors({})
   }
 
   return (
@@ -157,12 +154,6 @@ export function ApiKeyManagement() {
             </div>
           )}
 
-          {apiKeysError && (
-            <Alert variant="destructive" className="mb-4">
-              <AlertDescription>{apiKeysError}</AlertDescription>
-            </Alert>
-          )}
-
           {/* 操作栏 */}
           <div className="flex items-center justify-between mb-3">
             <span className="text-sm text-muted-foreground">
@@ -170,7 +161,7 @@ export function ApiKeyManagement() {
             </span>
             <Button
               size="sm"
-              onClick={() => { resetApiKeyForm(); setCreateApiKeyOpen(true); setApiKeysError('') }}
+              onClick={() => { resetApiKeyForm(); setCreateApiKeyOpen(true) }}
               className="bg-primary hover:bg-primary/90 text-primary-foreground h-8 text-xs"
             >
               <Plus size={14} /> 创建 API Key
@@ -238,27 +229,23 @@ export function ApiKeyManagement() {
       </AccordionItem>
 
       {/* 创建 API Key 弹窗 */}
-      <Dialog open={createApiKeyOpen} onOpenChange={setCreateApiKeyOpen}>
+      <Dialog open={createApiKeyOpen} onOpenChange={(open) => { setCreateApiKeyOpen(open); if (!open) setFieldErrors({}) }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>创建 API Key</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-3">
-            {apiKeyFormError && (
-              <Alert variant="destructive">
-                <AlertDescription>{apiKeyFormError}</AlertDescription>
-              </Alert>
-            )}
             <div>
               <Label className="text-xs text-muted-foreground mb-1 block">名称</Label>
               <Input
                 aria-label="API Key 名称"
                 placeholder="例如：数据分析脚本、自动化任务"
                 value={apiKeyFormName}
-                onChange={(e) => { setApiKeyFormName(e.target.value); setApiKeyFormError('') }}
-                className="bg-background border-border"
+                onChange={(e) => { setApiKeyFormName(e.target.value); setFieldErrors({}) }}
+                className={`bg-background border-border${fieldErrors.name ? ' border-destructive' : ''}`}
                 autoFocus
               />
+              {fieldErrors.name && <p className="mt-1 text-xs text-destructive">{fieldErrors.name}</p>}
             </div>
           </div>
           <DialogFooter>

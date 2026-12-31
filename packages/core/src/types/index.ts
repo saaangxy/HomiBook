@@ -6,6 +6,7 @@ export * from './category.js';
 export * from './book.js';
 export * from './user.js';
 export * from './audit.js';
+export * from './operation-log.js';
 export * from './chat.js';
 export * from './chart.js';
 export * from './memory.js';

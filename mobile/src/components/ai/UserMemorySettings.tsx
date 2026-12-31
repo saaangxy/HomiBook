@@ -4,6 +4,7 @@ import { useTheme, inputTheme } from '@/theme';
 import { memoryApi, type UserMemory } from '@/services/settings';
 import { Text } from '@/components/ui/Text';
 import { ConfirmSheet } from '@/components/chrome/ConfirmSheet';
+import { showToast } from '@/components/chrome/Toast';
 import { MEMORY_TYPE_LABELS } from '@homibook/core';
 
 // 我的 AI 记忆(所有用户可见,对齐 web 设置页 AIMemorySettings):
@@ -11,7 +12,6 @@ import { MEMORY_TYPE_LABELS } from '@homibook/core';
 export function UserMemorySettings() {
   const { colors, palette } = useTheme();
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [memories, setMemories] = useState<UserMemory[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [content, setContent] = useState('');
@@ -22,7 +22,7 @@ export function UserMemorySettings() {
   useEffect(() => {
     memoryApi.fetchMemories()
       .then(setMemories)
-      .catch(() => setError('加载记忆失败'))
+      .catch(() => showToast('加载记忆失败'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -30,19 +30,17 @@ export function UserMemorySettings() {
     setEditingId(m.id);
     setContent(m.content);
     setImportance(String(m.importance));
-    setError('');
   };
 
   const saveEdit = async () => {
     const imp = parseFloat(importance);
-    if (isNaN(imp) || imp < 0 || imp > 1) { setError('重要程度需为 0-1 之间的数字'); return; }
+    if (isNaN(imp) || imp < 0 || imp > 1) { showToast('重要程度需为 0-1 之间的数字'); return; }
     try {
       await memoryApi.updateMemory(editingId!, { content, importance: imp });
       setMemories((prev) => prev.map((m) => (m.id === editingId ? { ...m, content, importance: imp } : m)));
       setEditingId(null);
-      setError('');
     } catch (e: any) {
-      setError(e?.message ?? '更新记忆失败');
+      showToast(e?.message ?? '更新记忆失败');
     }
   };
 
@@ -52,7 +50,7 @@ export function UserMemorySettings() {
       await memoryApi.deleteMemory(deleteTarget.id);
       setMemories((prev) => prev.filter((x) => x.id !== deleteTarget.id));
     } catch (e: any) {
-      setError(e?.message ?? '删除记忆失败');
+      showToast(e?.message ?? '删除记忆失败');
     } finally {
       setDeleteTarget(null);
     }
@@ -72,7 +70,6 @@ export function UserMemorySettings() {
 
   return (
     <View style={{ gap: 10 }}>
-      {error ? <Text style={{ fontSize: 12, color: colors.expense }}>{error}</Text> : null}
       {loading ? (
         <Text variant="muted" style={{ fontSize: 12.5, textAlign: 'center', paddingVertical: 10 }}>加载中...</Text>
       ) : memories.length === 0 ? (

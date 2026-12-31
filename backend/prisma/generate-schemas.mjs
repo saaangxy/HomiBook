@@ -30,6 +30,7 @@ const LONG_TEXT_FIELDS = {
   RecurringTransaction: ['scheduleRule'],
   RecurringExecution: ['error'],
   CustomTheme: ['webManifest', 'webCss', 'mobileManifest'],
+  OperationLog: ['changes'],
 }
 
 /**

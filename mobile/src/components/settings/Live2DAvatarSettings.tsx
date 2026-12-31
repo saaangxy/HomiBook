@@ -3,7 +3,7 @@ import { ActivityIndicator, Pressable, View } from 'react-native';
 import { Package, Trash2, Upload } from 'lucide-react-native';
 import { alpha, useTheme } from '@/theme';
 import { Text } from '@/components/ui/Text';
-import { Btn, Chips, ErrorText, Field, LabeledInput, Slider } from './shared';
+import { Btn, Chips, Field, LabeledInput, Slider } from './shared';
 import { useConfirm } from '@/components/chrome/ConfirmSheet';
 import { showToast } from '@/components/chrome/Toast';
 import { useAuth } from '@/stores/auth';
@@ -95,7 +95,6 @@ export function Live2DAvatarSettings({
   const [loading, setLoading] = useState(true);
   const [autoSaving, setAutoSaving] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState('');
   const [cfg, setCfg] = useState<Live2DAvatarConfig>(EMPTY_CONFIG);
   const avatar = value ?? cfg;
   const [models, setModels] = useState<Live2DModelInfo[]>([]);
@@ -103,10 +102,9 @@ export function Live2DAvatarSettings({
   const [core, setCore] = useState<Live2DCoreStatus | null>(null);
   /** 互动文本用多行文本编辑（一行一条），保存时再拆成数组 */
   const [interactionText, setInteractionText] = useState(() => (value?.interactionTexts ?? []).join('\n'));
-  /** AI 生成台词：补充提示词 / 生成中 / 错误 */
+  /** AI 生成台词：补充提示词 / 生成中 */
   const [linePrompt, setLinePrompt] = useState('');
   const [generatingLines, setGeneratingLines] = useState(false);
-  const [lineError, setLineError] = useState('');
   const linesKeyRef = useRef('');
   const linesKey = `${avatar.kind}:${avatar.modelId ?? ''}:${avatar.packId ?? ''}`;
   useEffect(() => {
@@ -114,7 +112,6 @@ export function Live2DAvatarSettings({
     linesKeyRef.current = linesKey;
     setInteractionText((avatar.interactionTexts ?? []).join('\n'));
     setLinePrompt('');
-    setLineError('');
   }, [linesKey, avatar.interactionTexts]);
 
   const handleGenerateLines = async () => {
@@ -123,7 +120,6 @@ export function Live2DAvatarSettings({
       avatar.modelId ||
       '桌宠';
     setGeneratingLines(true);
-    setLineError('');
     try {
       const res = await generateAvatarLines({
         name,
@@ -137,14 +133,13 @@ export function Live2DAvatarSettings({
       setInteractionText(lines.join('\n'));
       applyChange({ interactionTexts: lines });
     } catch (e) {
-      setLineError(e instanceof Error && e.message ? e.message : 'AI 生成台词失败');
+      showToast(e instanceof Error && e.message ? e.message : 'AI 生成台词失败');
     } finally {
       setGeneratingLines(false);
     }
   };
   const load = useCallback(async () => {
     setLoading(true);
-    setError('');
     try {
       const [configRes, builtin, uploaded, uploadStatus, coreRes] = await Promise.all([
         fetchLive2DAvatarConfig().catch(() => ({ config: null })),
@@ -163,7 +158,7 @@ export function Live2DAvatarSettings({
       setUploadEnabled(uploadStatus.enabled);
       setCore(coreRes);
     } catch (e: any) {
-      setError(e?.message ?? '加载 AI 形象配置失败');
+      showToast(e?.message ?? '加载 AI 形象配置失败');
     } finally {
       setLoading(false);
     }
@@ -179,14 +174,13 @@ export function Live2DAvatarSettings({
 
   const persist = useCallback(async (next: Live2DAvatarConfig) => {
     setAutoSaving(true);
-    setError('');
     try {
       const res = await saveLive2DAvatarConfig(next);
       setCfg(res.config);
       // 已在别处挂着的桌宠立即重新拉取配置（换模型/尺寸后不用重开聊天）
       refreshLive2DAvatar();
     } catch (e: any) {
-      setError(e?.message ?? '保存失败');
+      showToast(e?.message ?? '保存失败');
     } finally {
       setAutoSaving(false);
     }
@@ -302,8 +296,6 @@ export function Live2DAvatarSettings({
 
   return (
     <View style={{ gap: 14 }}>
-      <ErrorText msg={error} />
-
       {/* 启用开关/形象类型/工作室入口都在「AI 形象」总开关卡里，这里只保留模型相关配置 */}
 
       {/* 模型列表 */}
@@ -493,7 +485,6 @@ export function Live2DAvatarSettings({
             />
           </View>
         </View>
-        {lineError ? <Text style={{ fontSize: 11.5, color: colors.expense }}>{lineError}</Text> : null}
       </View>
 
       {/* 运行库（服务端共享） */}

@@ -11,6 +11,7 @@ import { Text } from '@/components/ui/Text';
 import { FadeInView } from '@/components/FadeInView';
 import { AIAssistantSettings } from '@/components/settings/AIAssistantSettings';
 import { ConfirmProvider } from '@/components/chrome/ConfirmSheet';
+import { showToast } from '@/components/chrome/Toast';
 import { useVoiceEnabled } from '@/hooks/useVoiceEnabled';
 import { fetchAppVersion, fetchLatestRelease, type LatestRelease } from '@/services/settings';
 
@@ -33,25 +34,23 @@ function useAboutInfo() {
   // 失败只提示,不抛错、不影响其它功能
   const [release, setRelease] = useState<LatestRelease | null>(null);
   const [checking, setChecking] = useState(false);
-  const [checkError, setCheckError] = useState('');
 
   const checkUpdate = useCallback(async () => {
     if (checking) return;
     await haptics.tap();
     setChecking(true);
-    setCheckError('');
     try {
       const data = await fetchLatestRelease();
-      if (data.error) setCheckError(data.error);
+      if (data.error) showToast(data.error);
       else setRelease(data);
     } catch (e) {
-      setCheckError(e instanceof Error ? e.message : '检查更新失败');
+      showToast(e instanceof Error ? e.message : '检查更新失败');
     } finally {
       setChecking(false);
     }
   }, [checking]);
 
-  return { appVersion, serverVersion, release, checking, checkError, checkUpdate };
+  return { appVersion, serverVersion, release, checking, checkUpdate };
 }
 
 // 设置页(App 本身;服务端管理拆分至 server-settings 页面)
@@ -246,9 +245,6 @@ export default function SettingsScreen() {
                   {about.release.hasUpdate ? `新版本 v${about.release.latest} · 点击前往更新` : `已是最新版本 v${about.release.latest}`}
                 </Text>
               </Pressable>
-            ) : null}
-            {about.checkError ? (
-              <Text style={{ fontSize: 11.5, color: colors.destructive, marginTop: 8 }}>{about.checkError}</Text>
             ) : null}
           </Card>
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Keyboard, Pressable, ScrollView, TextInput, View } from 'react-native';
 import { useRouter } from 'expo-router';
-import { ChevronLeft } from 'lucide-react-native';
+import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react-native';
 import { useTheme, alpha, haptics, inputTheme } from '@/theme';
 import { useAuth } from '@/stores/auth';
 import { apiChangePassword } from '@/services/auth';
@@ -35,14 +35,12 @@ export default function ProfileScreen() {
   // 昵称
   const [nickname, setNickname] = useState(user?.nickname ?? '');
   const [nickSaving, setNickSaving] = useState(false);
-  const [nickError, setNickError] = useState('');
 
   // 改密
   const [curPwd, setCurPwd] = useState('');
   const [newPwd, setNewPwd] = useState('');
   const [confirmPwd, setConfirmPwd] = useState('');
   const [pwdSaving, setPwdSaving] = useState(false);
-  const [pwdError, setPwdError] = useState('');
 
   // 键盘高度监听:动态撑高滚动区底部,保证键盘不遮挡输入框与按钮
   // (采用 Keyboard 监听 + JS 计算方案,与项目内 Modal 键盘处理先例一致)
@@ -57,16 +55,15 @@ export default function ProfileScreen() {
 
   const saveNickname = async () => {
     const nick = nickname.trim();
-    if (!nick) { setNickError('昵称不能为空'); return; }
-    if (nick === user?.nickname) { setNickError(''); showToast('昵称未变化'); return; }
+    if (!nick) { showToast('昵称不能为空'); return; }
+    if (nick === user?.nickname) { showToast('昵称未变化'); return; }
     setNickSaving(true);
-    setNickError('');
     try {
       await updateNickname(nick);
       await haptics.success();
       showToast('昵称已更新');
     } catch (e: any) {
-      setNickError(e?.message ?? '保存失败,请重试');
+      showToast(e?.message ?? '保存失败,请重试');
     } finally {
       setNickSaving(false);
     }
@@ -82,19 +79,18 @@ export default function ProfileScreen() {
   };
 
   const savePassword = async () => {
-    if (!curPwd) { setPwdError('请输入当前密码'); return; }
+    if (!curPwd) { showToast('请输入当前密码'); return; }
     const strengthErr = pwdStrengthError(newPwd);
-    if (strengthErr) { setPwdError(strengthErr); return; }
-    if (newPwd !== confirmPwd) { setPwdError('两次输入的新密码不一致'); return; }
+    if (strengthErr) { showToast(strengthErr); return; }
+    if (newPwd !== confirmPwd) { showToast('两次输入的新密码不一致'); return; }
     setPwdSaving(true);
-    setPwdError('');
     try {
       await apiChangePassword(curPwd, newPwd);
       await haptics.success();
       showToast('密码已修改');
       setCurPwd(''); setNewPwd(''); setConfirmPwd('');
     } catch (e: any) {
-      setPwdError(e?.message ?? '修改失败,请确认当前密码是否正确');
+      showToast(e?.message ?? '修改失败,请确认当前密码是否正确');
     } finally {
       setPwdSaving(false);
     }
@@ -142,6 +138,24 @@ export default function ProfileScreen() {
             </Card>
           </FadeInView>
 
+          {/* 回收站入口（A6 误删恢复） */}
+          <FadeInView index={1}>
+            <Card
+              className="px-5 py-4 mb-4"
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}
+              onPress={() => { haptics.tap(); router.push('/trash'); }}
+            >
+              <View style={{ width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', backgroundColor: alpha(colors.primary, 0.12) }}>
+                <Trash2 size={18} color={colors.primary} />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 15, fontWeight: '600' }}>回收站</Text>
+                <Text variant="muted" style={{ fontSize: 12, marginTop: 2 }}>误删的流水、账户、预算、固定收支可在这里恢复</Text>
+              </View>
+              <ChevronRight size={18} color={colors.mutedForeground} />
+            </Card>
+          </FadeInView>
+
           {/* 昵称修改 */}
           <FadeInView index={1}>
             <Card className="px-5 py-4 mb-4">
@@ -155,7 +169,6 @@ export default function ProfileScreen() {
                 placeholderTextColor={colors.mutedForeground}
                 maxLength={20}
               />
-              {!!nickError && <Text style={{ fontSize: 12, color: colors.expense, marginTop: 8 }}>{nickError}</Text>}
               <Pressable
                 onPress={saveNickname}
                 disabled={nickSaving}
@@ -178,7 +191,6 @@ export default function ProfileScreen() {
               <PasswordStrength password={newPwd} />
               <Text style={labelStyle}>确认新密码</Text>
               <TextInput value={confirmPwd} onChangeText={setConfirmPwd} secureTextEntry style={inputStyle(colors, palette)} placeholder="再次输入新密码" placeholderTextColor={colors.mutedForeground} />
-              {!!pwdError && <Text style={{ fontSize: 12, color: colors.expense, marginTop: 8 }}>{pwdError}</Text>}
               <Pressable
                 onPress={savePassword}
                 disabled={pwdSaving}

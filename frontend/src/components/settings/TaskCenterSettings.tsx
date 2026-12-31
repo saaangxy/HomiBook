@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { errorMessage } from '@homibook/core'
 import cronstrue from 'cronstrue/i18n'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -51,7 +51,6 @@ export function TaskCenterSettings() {
   const [tasks, setTasks] = useState<TaskStatus[]>([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
-  const [error, setError] = useState('')
   const [runningKey, setRunningKey] = useState('')
 
   const [history, setHistory] = useState<TaskExecution[]>([])
@@ -79,7 +78,7 @@ export function TaskCenterSettings() {
         setUpcoming(upRes.upcoming)
       })
       .catch((e) => {
-        if (!cancelled) setError(errorMessage(e))
+        if (!cancelled) toast.error(errorMessage(e, '加载定时任务失败'))
       })
       .finally(() => {
         if (cancelled) return
@@ -101,9 +100,8 @@ export function TaskCenterSettings() {
       })
       setHistory(res.items)
       setHistoryTotal(res.total)
-      setError('')
     } catch (e) {
-      setError(errorMessage(e))
+      toast.error(errorMessage(e, '加载执行历史失败'))
     } finally {
       setHistoryLoading(false)
     }
@@ -128,11 +126,10 @@ export function TaskCenterSettings() {
 
   const refreshAll = async () => {
     setRefreshing(true)
-    setError('')
     try {
       await reloadDashboard(historyPage, filterTask, filterStatus)
     } catch (e) {
-      setError(errorMessage(e))
+      toast.error(errorMessage(e, '刷新失败'))
     } finally {
       setRefreshing(false)
     }
@@ -140,15 +137,14 @@ export function TaskCenterSettings() {
 
   const handleRun = async (task: TaskStatus) => {
     setRunningKey(task.key)
-    setError('')
     try {
       const exec = await tasksApi.run(task.key)
       if (exec?.status === 'FAILED') {
-        setError(`${task.name} 执行失败：${exec.error || '未知错误'}`)
+        toast.error(`${task.name} 执行失败：${exec.error || '未知错误'}`)
       }
       await reloadDashboard(historyPage, filterTask, filterStatus)
     } catch (e) {
-      setError(errorMessage(e))
+      toast.error(errorMessage(e, '运行任务失败'))
     } finally {
       setRunningKey('')
     }
@@ -185,12 +181,6 @@ export function TaskCenterSettings() {
           刷新
         </Button>
       </div>
-
-      {error && (
-        <Alert variant="destructive">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
 
       {/* 任务列表（紧凑） */}
       {loading ? (

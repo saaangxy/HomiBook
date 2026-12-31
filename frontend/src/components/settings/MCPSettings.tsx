@@ -8,7 +8,6 @@ import {
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Spinner } from '@/components/ui/spinner'
 import { CopyIcon } from '@/components/ui/copy-icon'
 import { mcpApi, type McpInfo, type McpToolInfo } from '@/api/mcp'
@@ -52,7 +51,6 @@ export function MCPSettings() {
 
   const [info, setInfo] = useState<McpInfo | null>(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [copied, setCopied] = useState(false)
   const [endpointCopied, setEndpointCopied] = useState(false)
@@ -60,7 +58,7 @@ export function MCPSettings() {
   useEffect(() => {
     mcpApi.info()
       .then(setInfo)
-      .catch((e) => setError(errorMessage(e)))
+      .catch((e) => toast.error(errorMessage(e, '加载 MCP 配置失败')))
       .finally(() => setLoading(false))
   }, [])
 
@@ -74,7 +72,6 @@ export function MCPSettings() {
 
   const updateFlag = async (key: 'mcpEnabled' | 'mcpWriteEnabled' | 'mcpThemeEnabled', value: boolean) => {
     setSaving(true)
-    setError('')
     try {
       // 关闭服务时一并收回写权限与主题工具权限，避免下次开启时仍保留高危权限
       const turningOff = key === MCP_CONFIG_KEYS.enabled && !value
@@ -105,7 +102,7 @@ export function MCPSettings() {
             : (value ? '已允许 MCP 主题工具' : '已禁止 MCP 主题工具'),
       )
     } catch (e) {
-      toast.error(errorMessage(e))
+      toast.error(errorMessage(e, '更新 MCP 配置失败'))
     } finally {
       setSaving(false)
     }
@@ -132,12 +129,6 @@ export function MCPSettings() {
           <Spinner className="py-8" />
         ) : (
           <div className="space-y-5">
-            {error && (
-              <Alert variant="destructive">
-                <AlertDescription>{error}</AlertDescription>
-              </Alert>
-            )}
-
             <p className="text-xs text-muted-foreground">
               开启后，可通过 MCP（Model Context Protocol）把 HomiBook 的账本能力接入 Cursor、Claude Code、
               Cherry Studio 等 AI 客户端，让它们直接查询与操作你的账本数据。

@@ -56,9 +56,8 @@ export const useBookStore = create<BookState>()(
             if (!get().currentBookId && books.length > 0) {
               set({ currentBookId: books[0].id })
             }
-          } catch {
-            // 失败时保持现有列表，不抛错打断页面
           } finally {
+            // 失败时保持现有列表；错误自然抛给调用方，由页面提示后端原因
             fetchInflight = null
           }
         })()

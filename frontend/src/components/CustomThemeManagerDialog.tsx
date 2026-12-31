@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { errorMessage } from '@homibook/core'
 import { zipSync } from 'fflate'
 import dayjs from 'dayjs'
 import { toast } from 'sonner'
@@ -47,8 +48,6 @@ export function CustomThemeManagerDialog({
   const folderInputRef = useRef<HTMLInputElement>(null)
   const [uploading, setUploading] = useState(false)
   const [deletingId, setDeletingId] = useState<string | null>(null)
-  const [error, setError] = useState('')
-  const [notice, setNotice] = useState('')
   const [publishGlobal, setPublishGlobal] = useState(false)
   const [guideLoading, setGuideLoading] = useState(false)
 
@@ -60,17 +59,15 @@ export function CustomThemeManagerDialog({
   }, [])
 
   const upload = async (file: File) => {
-    setError('')
-    setNotice('')
     setUploading(true)
     try {
       const scope: 'personal' | 'global' = publishGlobal && isAdmin ? 'global' : 'personal'
       const res = await themesApi.uploadZip(file, scope)
       const name = res.theme.web?.name ?? res.theme.mobile?.name ?? res.theme.id
-      setNotice(`主题「${name}」已上传${scope === 'global' ? '（全局）' : ''}`)
+      toast.success(`主题「${name}」已上传${scope === 'global' ? '（全局）' : ''}`)
       await refreshThemes()
     } catch (err) {
-      setError(err instanceof Error ? err.message : '上传失败')
+      toast.error(errorMessage(err, '上传失败'))
     } finally {
       setUploading(false)
     }
@@ -88,25 +85,22 @@ export function CustomThemeManagerDialog({
     e.target.value = ''
     if (files.length === 0) return
     try {
-      setError('')
       const zip = await zipFolder(files)
       await upload(zip)
     } catch (err) {
-      setError(err instanceof Error ? err.message : '文件夹打包失败')
+      toast.error(errorMessage(err, '文件夹打包失败'))
     }
   }
 
   const handleDelete = async (id: string, name: string) => {
     if (!window.confirm(`确定删除主题「${name}」？正在使用它的用户会自动回退到跟随系统/内置主题。`)) return
-    setError('')
-    setNotice('')
     setDeletingId(id)
     try {
       await themesApi.deleteTheme(id)
-      setNotice(`主题「${name}」已删除`)
+      toast.success(`主题「${name}」已删除`)
       await refreshThemes()
     } catch (err) {
-      setError(err instanceof Error ? err.message : '删除失败')
+      toast.error(errorMessage(err, '删除失败'))
     } finally {
       setDeletingId(null)
     }
@@ -128,7 +122,7 @@ export function CustomThemeManagerDialog({
       await navigator.clipboard.writeText(markdown)
       toast.success('已复制 AI 主题编写指南')
     } catch (err) {
-      setError(err instanceof Error ? err.message : '复制失败')
+      toast.error(errorMessage(err, '复制失败'))
     }
   }
 
@@ -145,7 +139,7 @@ export function CustomThemeManagerDialog({
       a.remove()
       setTimeout(() => URL.revokeObjectURL(url), 1000)
     } catch (err) {
-      setError(err instanceof Error ? err.message : '下载失败')
+      toast.error(errorMessage(err, '下载失败'))
     }
   }
 
@@ -202,8 +196,6 @@ export function CustomThemeManagerDialog({
             <p className="text-xs text-muted-foreground">
               压缩包或文件夹根目录需包含 theme.json 和/或 mobile.json；同一所有者重复上传相同 id 会覆盖更新对应端的定义（总大小 ≤ 16MB）。
             </p>
-            {error && <p className="text-xs text-destructive">{error}</p>}
-            {notice && <p className="text-xs text-primary">{notice}</p>}
           </section>
 
           {/* 已上传列表 */}

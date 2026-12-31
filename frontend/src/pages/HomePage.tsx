@@ -13,6 +13,8 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter,
 } from '@/components/ui/dialog'
 import { recurringApi, type RecurringTransaction } from '../api/recurring'
+import { errorMessage } from '@homibook/core'
+import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { useBookStore } from '../stores/book'
 import { useThemeContext } from '@/components/ThemeProvider'
@@ -280,8 +282,8 @@ export function HomePage() {
         setTrend(trendData)
         setCategoryStats(categoryData)
       })
-      .catch(() => {
-        // ignore errors silently
+      .catch((e) => {
+        toast.error(errorMessage(e, '首页数据加载失败'))
       })
       .finally(() => setLoading(false))
   }, [currentBookId])

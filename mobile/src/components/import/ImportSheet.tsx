@@ -302,7 +302,6 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
   const [source, setSource] = useState<ImportSource>('alipay');
   const [file, setFile] = useState<PickedFile | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
 
   // CSV 分析结果
   const [csvHeaders, setCsvHeaders] = useState<string[]>([]);
@@ -385,7 +384,6 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
     setSource('alipay');
     setFile(null);
     setLoading(false);
-    setError('');
     setCsvHeaders([]);
     setCsvSampleRows([]);
     setCsvTotalRows(0);
@@ -435,7 +433,7 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
     const asset = result.assets[0];
     const name = asset.name || 'bill.csv';
     if (!isBillFile(name)) {
-      setError(`不支持的格式「${name}」:请选择 CSV / XLS / XLSX / PDF 格式的账单文件`);
+      showToast(`不支持的格式「${name}」:请选择 CSV / XLS / XLSX / PDF 格式的账单文件`);
       return null;
     }
     return { uri: asset.uri, name, size: asset.size ?? 0 };
@@ -447,7 +445,6 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
     setSource(src);
     // 切换来源重新进入上传步骤时,清空上一次选择的文件
     setFile(null);
-    setError('');
     goStep('upload');
     await haptics.tap();
   };
@@ -457,17 +454,15 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
       const f = await pickFile();
       if (f) {
         setFile(f);
-        setError('');
       }
     } catch (e: any) {
-      setError(e.message);
+      showToast(e?.message || '选择文件失败');
     }
   };
 
   const handleAnalyze = async () => {
     if (!file) return;
     setLoading(true);
-    setError('');
     try {
       const hr = headerRow.trim() ? parseInt(headerRow.trim(), 10) : undefined;
       const result = await analyzeImportCsv(file.uri, file.name, Number.isNaN(hr as number) ? undefined : hr);
@@ -484,7 +479,7 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
       }
       goStep('columnMapping');
     } catch (e: any) {
-      setError(e.message);
+      showToast(e?.message || '分析文件失败');
     } finally {
       setLoading(false);
     }
@@ -493,7 +488,6 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
   const handleParse = async () => {
     if (!file || !bookId) return;
     setLoading(true);
-    setError('');
     try {
       const result = await previewImport(file.uri, file.name, {
         source,
@@ -506,7 +500,7 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
       applyPreview(result);
       goStep('preview');
     } catch (e: any) {
-      setError(e.message);
+      showToast(e?.message || '解析失败');
     } finally {
       setLoading(false);
     }
@@ -1009,7 +1003,6 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
     const { payload, allCount } = buildImportData();
     if (allCount === 0) return;
     setLoading(true);
-    setError('');
     try {
       const result = await confirmImport(payload);
       setImportResult(result);
@@ -1018,7 +1011,7 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
       notifyPageRefresh();
       onImported?.(result);
     } catch (e: any) {
-      setError(e.message);
+      showToast(e?.message || '导入失败');
     } finally {
       setLoading(false);
     }
@@ -1215,12 +1208,6 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
       <FormSheet visible={visible} title={STEP_TITLE[step]} onClose={handleClose}>
         <StepTransition key={step} direction={stepDir}>
         <ScrollView style={{ maxHeight: scrollMaxHeight }} contentContainerStyle={{ paddingBottom: 8 }} showsVerticalScrollIndicator={false}>
-          {error ? (
-            <View style={{ padding: 10, borderRadius: 10, backgroundColor: alpha(colors.expense, 0.1), marginBottom: 12 }}>
-              <Text style={{ fontSize: 12, color: colors.expense }}>{error}</Text>
-            </View>
-          ) : null}
-
           {/* ── Step 1: 来源 ── */}
           {step === 'source' &&
             IMPORT_SOURCE_DEFS.map((def) => {
@@ -1995,7 +1982,6 @@ export function ImportSheet({ visible, onClose, bookId, dictCodes, presetPreview
             {!isPreset && step !== 'source' && step !== 'result' ? (
               <Pressable
                 onPress={() => {
-                  setError('');
                   goStep(step === 'confirm' ? 'preview' : step === 'preview' ? (source === 'csv' ? 'columnMapping' : 'upload') : step === 'columnMapping' ? 'upload' : 'source');
                 }}
                 style={{ flex: 1, height: 46, borderRadius: palette.radius.button, borderWidth: 1, borderColor: colors.border, alignItems: 'center', justifyContent: 'center' }}

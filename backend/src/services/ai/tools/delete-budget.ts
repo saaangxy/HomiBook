@@ -3,6 +3,7 @@ import { BUDGET_TYPE_LABELS } from '@homibook/core'
 import { dateKey } from '../../../lib/date-time.js'
 import { desensitize, ToolError } from '../security.js'
 import { genericPreview, type ConfirmPreview } from '../runtime/preview-format.js'
+import { softDeleteMany } from '../../soft-delete.js'
 import type { PreviewScope } from '../runtime/preview-scope.js'
 import type { ToolDef, ToolContext } from './types.js'
 
@@ -55,7 +56,7 @@ export const deleteBudgetTool: ToolDef = {
       throw new ToolError('无权删除该预算', false)
     }
 
-    await prisma.budget.delete({ where: { id: args.id } })
+    await softDeleteMany(prisma, 'budget', { id: args.id })
     return desensitize({ deleted: true })
   },
 }

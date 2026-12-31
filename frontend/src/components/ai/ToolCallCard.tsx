@@ -302,13 +302,10 @@ export function ToolCallCard({ toolCall, stale }: Props) {
   const confirmResult = isConfirmImport && effectiveStatus === 'success' ? ((toolCall.result as any)?.data ?? null) : null
   const isConfirmCard = confirmResult && (confirmResult.mode === 'confirm_preview' || confirmResult.imported != null)
 
-  const [confirmError, setConfirmError] = useState(false)
-
   const handleConfirm = (approved: boolean) => {
     const { currentBookId } = useBookStore.getState()
     if (!currentBookId) return
     markSubmitted(toolCall.toolCallId)
-    setConfirmError(false)
     // 保持 submitted 标记，防止重复提交；块状态变为 pending 后 ConfirmPreviewView 会卸载
     useChatStore.getState().confirmAndContinue(currentBookId, toolCall.toolCallId, approved)
   }
@@ -563,12 +560,6 @@ export function ToolCallCard({ toolCall, stale }: Props) {
               submitted={isSubmitted(toolCall.toolCallId)}
             />
           </div>
-          {confirmError && (
-            <div className="flex items-center gap-1.5 text-red-600 dark:text-red-400 text-xs mt-1">
-              <XCircle size={12} />
-              <span>此操作已过期，请重新发起请求</span>
-            </div>
-          )}
         </>
       )}
 

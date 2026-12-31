@@ -13,7 +13,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
   AlertDialogAction,
@@ -44,6 +43,7 @@ import {
 import { Spinner } from '@/components/ui/spinner'
 import { DateTimePicker } from '@/components/ui/datetime-picker'
 import dayjs from 'dayjs'
+import { toast } from 'sonner'
 import { DictCombobox } from '@/components/DictCombobox'
 import { useBookStore } from '../stores/book'
 import { useAuthStore } from '../stores/auth'
@@ -78,7 +78,6 @@ export function AccountsPage() {
   const currentUser = useAuthStore((s) => s.user)
   const [accounts, setAccounts] = useState<AccountItem[]>([])
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
   const [filterStatus, setFilterStatus] = useState<'ALL' | 'ACTIVE' | 'ARCHIVED'>('ALL')
 
   // Dialog states
@@ -98,14 +97,22 @@ export function AccountsPage() {
   const [formAccountNo, setFormAccountNo] = useState('')
   const [formBankName, setFormBankName] = useState('')
   const [formVisibility, setFormVisibility] = useState<'PUBLIC' | 'PRIVATE'>('PUBLIC')
-  const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
+  }
 
   // Adjustment form
   const [adjustDate, setAdjustDate] = useState('')
   const [adjustBalanceAfter, setAdjustBalanceAfter] = useState('')
   const [adjustRemark, setAdjustRemark] = useState('')
-  const [adjustError, setAdjustError] = useState('')
 
   // History
   const [adjustments, setAdjustments] = useState<BalanceAdjustment[]>([])
@@ -114,9 +121,8 @@ export function AccountsPage() {
   const loadAccounts = useCallback(async () => {
     if (!currentBookId) { setAccounts([]); return }
     setLoading(true)
-    setError('')
     try { setAccounts(await accountApi.list(currentBookId)) }
-    catch { setError('获取账户列表失败') }
+    catch (e) { toast.error(errorMessage(e, '获取账户列表失败')) }
     finally { setLoading(false) }
   }, [currentBookId])
 
@@ -129,16 +135,18 @@ export function AccountsPage() {
     setFormAccountNo('')
     setFormBankName('')
     setFormVisibility('PUBLIC')
-    setFormError('')
     setSubmitting(false)
+    setFieldErrors({})
   }
 
   const handleCreate = async () => {
-    if (!formName.trim()) { setFormError('请输入账户名称'); return }
-    if (!currentBookId) { setFormError('请先选择账本'); return }
+    const errors: Record<string, string> = {}
+    if (!formName.trim()) errors.name = '请输入账户名称'
     const initialBalance = formInitialBalance ? parseFloat(formInitialBalance) : 0
-    if (isNaN(initialBalance)) { setFormError('初始余额格式错误'); return }
-    if (formType === 'CREDIT_CARD' && initialBalance > 0) { setFormError('信用卡余额不能大于0'); return }
+    if (isNaN(initialBalance)) errors.initialBalance = '初始余额格式错误'
+    else if (formType === 'CREDIT_CARD' && initialBalance > 0) errors.initialBalance = '信用卡余额不能大于0'
+    if (Object.keys(errors).length > 0) { setFieldErrors(errors); return }
+    if (!currentBookId) { toast.error('请先选择账本'); return }
 
     setSubmitting(true)
     try {
@@ -154,13 +162,13 @@ export function AccountsPage() {
       setCreateOpen(false)
       resetForm()
       await loadAccounts()
-    } catch (e) { setFormError(errorMessage(e)) }
+    } catch (e) { toast.error(errorMessage(e, '创建账户失败')) }
     finally { setSubmitting(false) }
   }
 
   const handleUpdate = async () => {
     if (!editAccount) return
-    if (!formName.trim()) { setFormError('请输入账户名称'); return }
+    if (!formName.trim()) { setFieldErrors({ name: '请输入账户名称' }); return }
 
     setSubmitting(true)
     try {
@@ -174,18 +182,18 @@ export function AccountsPage() {
       setEditAccount(null)
       resetForm()
       await loadAccounts()
-    } catch (e) { setFormError(errorMessage(e)) }
+    } catch (e) { toast.error(errorMessage(e, '保存账户失败')) }
     finally { setSubmitting(false) }
   }
 
   const handleAdjust = async () => {
     if (!adjustAccount) return
     const balanceAfter = parseFloat(adjustBalanceAfter)
-    if (isNaN(balanceAfter)) { setAdjustError('请输入有效数字'); return }
-    if (adjustAccount.type === 'CREDIT_CARD' && balanceAfter > 0) {
-      setAdjustError('信用卡余额不能大于0'); return
-    }
-    if (!adjustDate) { setAdjustError('请选择调整日期'); return }
+    const errors: Record<string, string> = {}
+    if (isNaN(balanceAfter)) errors.balanceAfter = '请输入有效数字'
+    else if (adjustAccount.type === 'CREDIT_CARD' && balanceAfter > 0) errors.balanceAfter = '信用卡余额不能大于0'
+    if (!adjustDate) errors.date = '请选择调整日期'
+    if (Object.keys(errors).length > 0) { setFieldErrors(errors); return }
 
     setSubmitting(true)
     try {
@@ -198,10 +206,9 @@ export function AccountsPage() {
       setAdjustDate('')
       setAdjustBalanceAfter('')
       setAdjustRemark('')
-      setAdjustError('')
       setSubmitting(false)
       await loadAccounts()
-    } catch (e) { setAdjustError(errorMessage(e)); setSubmitting(false) }
+    } catch (e) { toast.error(errorMessage(e, '调整余额失败')); setSubmitting(false) }
   }
 
   const handleDelete = async () => {
@@ -210,7 +217,10 @@ export function AccountsPage() {
       await accountApi.delete(deleteTarget.id)
       setDeleteTarget(null)
       await loadAccounts()
-    } catch (e) { setError(errorMessage(e)) }
+    } catch (e) {
+      // 删除确认弹窗仍打开时页面级错误会被遮罩挡住，必须用 toast 提示后端拒绝原因（如账户下仍有流水）
+      toast.error(errorMessage(e, '删除账户失败'))
+    }
   }
 
   const handleToggleStatus = async (account: AccountItem) => {
@@ -218,26 +228,26 @@ export function AccountsPage() {
     try {
       await accountApi.update(account.id, { status: newStatus } as any)
       await loadAccounts()
-    } catch (e) { setError(errorMessage(e)) }
+    } catch (e) { toast.error(errorMessage(e, '操作失败')) }
   }
 
   const openEdit = (account: AccountItem) => {
+    setFieldErrors({})
     setEditAccount(account)
     setFormName(account.name)
     setFormType(account.type)
     setFormVisibility(account.visibility)
     setFormAccountNo(account.accountNo || '')
     setFormBankName(account.bankName || '')
-    setFormError('')
     setSubmitting(false)
   }
 
   const openAdjust = (account: AccountItem) => {
+    setFieldErrors({})
     setAdjustAccount(account)
     setAdjustDate(dayjs().format('YYYY-MM-DDTHH:mm:ss'))
     setAdjustBalanceAfter(account.computedBalance?.toString() || '0')
     setAdjustRemark('')
-    setAdjustError('')
     setSubmitting(false)
   }
 
@@ -283,12 +293,6 @@ export function AccountsPage() {
           <Plus size={16} /> 添加账户
         </Button>
       </div>
-
-      {error && (
-        <Alert variant="destructive" className="mb-6">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
 
       {/* 筛选 Tabs */}
       <div className="mb-4">
@@ -443,24 +447,24 @@ export function AccountsPage() {
             <DialogTitle>添加账户</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-3">
-            {formError && <Alert variant="destructive"><AlertDescription>{formError}</AlertDescription></Alert>}
             <div>
               <Label className="text-xs text-muted-foreground mb-1 block">账户名称</Label>
               <Input
                 aria-label="账户名称"
                 placeholder="账户名称"
                 value={formName}
-                onChange={(e) => { setFormName(e.target.value); setFormError('') }}
+                onChange={(e) => { setFormName(e.target.value); clearFieldError('name') }}
                 autoFocus
-                className="bg-background border-border"
+                className={`bg-background border-border ${fieldErrors.name ? 'border-destructive' : ''}`}
               />
+              {fieldErrors.name && <p className="mt-1 text-xs text-destructive">{fieldErrors.name}</p>}
             </div>
             <div>
               <Label className="text-xs text-muted-foreground mb-1 block">账户类型</Label>
               <DictCombobox
                 group="account_type"
                 value={formType}
-                onChange={(v) => setFormType(v as AccountType)}
+                onChange={(v) => { setFormType(v as AccountType); clearFieldError('initialBalance') }}
                 placeholder="选择账户类型"
               />
             </div>
@@ -474,9 +478,10 @@ export function AccountsPage() {
                 type="number"
                 placeholder="初始余额"
                 value={formInitialBalance}
-                onChange={(e) => { setFormInitialBalance(e.target.value); setFormError('') }}
-                className="bg-background border-border"
+                onChange={(e) => { setFormInitialBalance(e.target.value); clearFieldError('initialBalance') }}
+                className={`bg-background border-border ${fieldErrors.initialBalance ? 'border-destructive' : ''}`}
               />
+              {fieldErrors.initialBalance && <p className="mt-1 text-xs text-destructive">{fieldErrors.initialBalance}</p>}
             </div>
             <div>
               <Label className="text-xs text-muted-foreground mb-1 block">卡号/账号（可选）</Label>
@@ -530,16 +535,16 @@ export function AccountsPage() {
             <DialogTitle>编辑账户</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-3">
-            {formError && <Alert variant="destructive"><AlertDescription>{formError}</AlertDescription></Alert>}
             <div>
               <Label className="text-xs text-muted-foreground mb-1 block">账户名称</Label>
               <Input
                 aria-label="账户名称"
                 placeholder="账户名称"
                 value={formName}
-                onChange={(e) => { setFormName(e.target.value); setFormError('') }}
-                className="bg-background border-border"
+                onChange={(e) => { setFormName(e.target.value); clearFieldError('name') }}
+                className={`bg-background border-border ${fieldErrors.name ? 'border-destructive' : ''}`}
               />
+              {fieldErrors.name && <p className="mt-1 text-xs text-destructive">{fieldErrors.name}</p>}
             </div>
             <div>
               <Label className="text-xs text-muted-foreground mb-1 block">账户类型</Label>
@@ -605,7 +610,6 @@ export function AccountsPage() {
             <DialogTitle>调整余额 — {adjustAccount?.name}</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-3">
-            {adjustError && <Alert variant="destructive"><AlertDescription>{adjustError}</AlertDescription></Alert>}
             <div className="p-3 bg-background border border-border rounded-lg">
               <Label className="text-xs text-muted-foreground mb-1">当前余额</Label>
               <div className={`text-lg font-bold tabular-nums ${
@@ -624,16 +628,18 @@ export function AccountsPage() {
                 type="number"
                 placeholder="输入调整后的余额"
                 value={adjustBalanceAfter}
-                onChange={(e) => { setAdjustBalanceAfter(e.target.value); setAdjustError('') }}
-                className="bg-background border-border"
+                onChange={(e) => { setAdjustBalanceAfter(e.target.value); clearFieldError('balanceAfter') }}
+                className={`bg-background border-border ${fieldErrors.balanceAfter ? 'border-destructive' : ''}`}
               />
+              {fieldErrors.balanceAfter && <p className="mt-1 text-xs text-destructive">{fieldErrors.balanceAfter}</p>}
             </div>
             <div>
               <Label className="text-xs text-muted-foreground mb-1 block">调整日期</Label>
               <DateTimePicker
                 value={adjustDate}
-                onChange={(v) => { setAdjustDate(v); setAdjustError('') }}
+                onChange={(v) => { setAdjustDate(v); clearFieldError('date') }}
               />
+              {fieldErrors.date && <p className="mt-1 text-xs text-destructive">{fieldErrors.date}</p>}
             </div>
             <div>
               <Label className="text-xs text-muted-foreground mb-1 block">备注（可选）</Label>

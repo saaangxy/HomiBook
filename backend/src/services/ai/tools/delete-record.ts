@@ -1,5 +1,6 @@
 import { prisma } from '../../../app.js'
 import { refreshAccountBalance } from '../../account.js'
+import { softDeleteMany } from '../../soft-delete.js'
 import { ToolError } from '../security.js'
 import { genericPreview, recordToRow, type ConfirmPreview } from '../runtime/preview-format.js'
 import type { PreviewScope } from '../runtime/preview-scope.js'
@@ -43,7 +44,7 @@ export const deleteRecordTool: ToolDef = {
       throw new ToolError('禁止跨账本操作记录，先切换账本')
     }
 
-    await prisma.record.delete({ where: { id: args.recordId } })
+    await softDeleteMany(prisma, 'record', { id: args.recordId })
 
     // 删除后就查不到这条记录属于谁了，余额缓存只能在删之前拿到
     const touched = new Set(

@@ -8,6 +8,7 @@ export const updateConfigSchema = z.object({
   defaultTheme: z.string().optional().describe('默认主题'),
   jwtExpiresIn: z.enum(['1d', '7d', '30d']).optional().describe('JWT过期时间'),
   auditLogRetentionDays: z.enum(['7', '30', '90', '180']).optional().describe('日志保留天数（AI审计日志与定时任务执行历史）'),
+  trashRetentionDays: z.number().int().min(0).max(3650).optional().describe('回收站保留天数（0 表示不自动清理）'),
   mcpEnabled: z.boolean().optional().describe('是否启用 MCP 服务'),
   mcpWriteEnabled: z.boolean().optional().describe('MCP 是否允许写操作'),
   mcpThemeEnabled: z.boolean().optional().describe('MCP 是否允许主题工具（编写/上传/删除自定义主题）'),

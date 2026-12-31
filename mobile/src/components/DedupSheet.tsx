@@ -90,7 +90,6 @@ export function DedupSheet({ visible, onClose, bookId }: DedupSheetProps) {
   const [groups, setGroups] = useState<DuplicateGroup[]>([]);
   const [detected, setDetected] = useState(false);
   const [detecting, setDetecting] = useState(false);
-  const [error, setError] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   // 处理方式(合并 / 删除):勾选语义两种模式一致 —— 勾选 = 该记录会被处理,切模式不动勾选
   const [mode, setMode] = useState<'merge' | 'delete'>('merge');
@@ -137,7 +136,6 @@ export function DedupSheet({ visible, onClose, bookId }: DedupSheetProps) {
     setDetected(false);
     setDetecting(false);
     setRunning(false);
-    setError('');
     setSelectedIds(new Set());
     setMatchFields(DEFAULT_DEDUP_MATCH_FIELDS);
     setMatchOpen(true);
@@ -159,7 +157,6 @@ export function DedupSheet({ visible, onClose, bookId }: DedupSheetProps) {
 
   const handleDetect = async () => {
     setDetecting(true);
-    setError('');
     setDetected(false);
     setGroups([]);
     setSelectedIds(new Set());
@@ -183,7 +180,7 @@ export function DedupSheet({ visible, onClose, bookId }: DedupSheetProps) {
       }
       setSelectedIds(toDelete);
     } catch (e: any) {
-      setError(e.message);
+      showToast(e?.message || '检测重复失败');
     } finally {
       setDetecting(false);
     }
@@ -220,7 +217,6 @@ export function DedupSheet({ visible, onClose, bookId }: DedupSheetProps) {
   const doDelete = async () => {
     setConfirmOpen(false);
     setRunning(true);
-    setError('');
     try {
       // 只删「已确认」组里被勾选的记录
       const ids = confirmedGroups.flatMap((g) => g.records.filter((r) => selectedIds.has(r.id)).map((r) => r.id));
@@ -230,7 +226,7 @@ export function DedupSheet({ visible, onClose, bookId }: DedupSheetProps) {
       notifyPageRefresh();
       handleClose();
     } catch (e: any) {
-      setError(e.message);
+      showToast(e?.message || '删除失败');
     } finally {
       setRunning(false);
     }
@@ -359,7 +355,6 @@ export function DedupSheet({ visible, onClose, bookId }: DedupSheetProps) {
   const doMerge = async () => {
     setConfirmOpen(false);
     setRunning(true);
-    setError('');
     try {
       // 只提交「已确认」且未被阻断的组
       const targets = mergePlans.filter((p) => groupStates[p.group.key] === 'confirmed' && !p.plan.blocked);
@@ -380,7 +375,7 @@ export function DedupSheet({ visible, onClose, bookId }: DedupSheetProps) {
       // 重新检测:合并后组会消失,列表与真实状态保持一致
       await handleDetect();
     } catch (e: any) {
-      setError(e.message);
+      showToast(e?.message || '合并失败');
     } finally {
       setRunning(false);
     }
@@ -417,12 +412,6 @@ export function DedupSheet({ visible, onClose, bookId }: DedupSheetProps) {
     <>
       <FormSheet visible={visible} title="去重检测" onClose={handleClose}>
       <ScrollView style={{ maxHeight: Math.max(420, Math.round(windowHeight * 0.92) - 110) }} contentContainerStyle={{ paddingBottom: 16 }} showsVerticalScrollIndicator={false}>
-        {error ? (
-          <View style={{ padding: 10, borderRadius: 10, backgroundColor: alpha(colors.expense, 0.1), marginBottom: 12 }}>
-            <Text style={{ fontSize: 12, color: colors.expense }}>{error}</Text>
-          </View>
-        ) : null}
-
         {/* 筛选范围(可折叠,默认展开):限制「在哪些流水里找重复」,与「匹配条件」(怎么算同一笔)独立;点「检测重复」后自动收起 */}
         <View style={{ marginBottom: 12 }}>
           <View style={{ flexDirection: 'row', alignItems: 'center' }}>

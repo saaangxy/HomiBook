@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { Mail, Lock, User } from 'lucide-react'
 import { authApi } from '../api/auth'
+import { errorMessage } from '@homibook/core'
+import { toast } from 'sonner'
 import * as React from "react";
 
 const styles = {
@@ -121,15 +123,6 @@ const styles = {
     transform: 'translateY(-2px)',
     boxShadow: '0 10px 30px -10px rgba(102, 126, 234, 0.5)',
   },
-  error: {
-    padding: '14px 16px',
-    backgroundColor: '#fef2f2',
-    border: '1px solid #fecaca',
-    borderRadius: '12px',
-    color: '#dc2626',
-    fontSize: '14px',
-    textAlign: 'center' as const,
-  },
   footer: {
     marginTop: '24px',
     textAlign: 'center' as const,
@@ -148,7 +141,6 @@ export function RegisterPage() {
   const [nickname, setNickname] = useState('')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [error, setError] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [isHovering, setIsHovering] = useState(false)
   const [focusedInput, setFocusedInput] = useState<string | null>(null)
@@ -156,14 +148,13 @@ export function RegisterPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
-    setError('')
     setIsLoading(true)
 
     try {
       await authApi.register(username, email, password, nickname || undefined)
       navigate('/login')
     } catch (err: any) {
-      setError(err.message || 'Registration failed')
+      toast.error(errorMessage(err, 'Registration failed'))
     } finally {
       setIsLoading(false)
     }
@@ -250,8 +241,6 @@ export function RegisterPage() {
               required
             />
           </div>
-
-          {error && <div style={styles.error}>{error}</div>}
 
           <button
             type="submit"

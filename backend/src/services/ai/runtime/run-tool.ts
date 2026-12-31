@@ -1,7 +1,28 @@
+import { randomUUID } from 'node:crypto'
 import type { ToolCallEntry } from '@homibook/core'
 import type { ToolContext, ToolDef } from '../tools/types.js'
 import { classifyToolError, type ToolResult } from '../security.js'
 import type { PreviewScope } from './preview-scope.js'
+import { patchRequestContext, runWithSource } from '../../../lib/request-context.js'
+
+/** 会产生多条实体变更的 AI 工具：统一打批次标识，让操作日志按批次归组 */
+const AI_BATCH_TOOLS = new Set([
+  'batch_create_records',
+  'batch_update_records',
+  'batch_delete_records',
+  'batch_create_budgets',
+  'offset_records',
+  'confirm_import',
+  'copy_budgets',
+])
+
+/** 以 AI 来源执行工具（操作日志 source=AI），批量工具附带 batchId */
+function executeToolWithContext(tool: ToolDef, args: any, ctx: ToolContext) {
+  return runWithSource('AI', () => {
+    if (AI_BATCH_TOOLS.has(tool.name)) patchRequestContext({ batchId: randomUUID() })
+    return tool.execute(args, ctx)
+  })
+}
 
 /** 工具挂起、等用户决策的原因 */
 export type PauseReason = 'confirm' | 'suggestion' | 'switch-book'
@@ -107,7 +128,7 @@ export async function runTool(input: RunToolInput): Promise<ToolOutcome> {
   // 3. 执行前挂起：建议选项 / 切换账本（执行后把结构化数据交给调用方）
   if (tool.pause === 'suggestion' || tool.pause === 'switch-book') {
     try {
-      const data = await tool.execute(args, ctx)
+      const data = await executeToolWithContext(tool, args, ctx)
       return {
         kind: 'paused',
         reason: tool.pause,
@@ -159,7 +180,7 @@ export async function runTool(input: RunToolInput): Promise<ToolOutcome> {
   // 5. 执行：工具返回业务数据，异常统一归类成可回传的错误结果
   let result: ToolResult
   try {
-    result = { success: true, data: await tool.execute(args, ctx), retryable: false }
+    result = { success: true, data: await executeToolWithContext(tool, args, ctx), retryable: false }
   } catch (err) {
     const info = classifyToolError(err)
     result = { success: false, error: `[${tool.displayName}] ${info.message}`, retryable: info.retryable }

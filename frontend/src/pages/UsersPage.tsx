@@ -26,20 +26,20 @@ import {
 } from '@/components/ui/select'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { Badge } from '@/components/ui/badge'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Spinner } from '@/components/ui/spinner'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Trash2, Key, Shield, ShieldOff, Eye, EyeOff } from 'lucide-react'
 import { adminApi, type AdminUser } from '../api/admin'
 import { useAuthStore } from '../stores/auth'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { errorMessage } from '@homibook/core'
+import { toast } from 'sonner'
 
 export function UsersPage() {
   const currentUser = useAuthStore((s) => s.user)
   const isMobile = useIsMobile()
   const [users, setUsers] = useState<AdminUser[]>([])
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
 
   const [createOpen, setCreateOpen] = useState(false)
   const [passwordOpen, setPasswordOpen] = useState(false)
@@ -50,19 +50,18 @@ export function UsersPage() {
   const [formUsername, setFormUsername] = useState('')
   const [formNickname, setFormNickname] = useState('')
   const [formRole, setFormRole] = useState('USER')
-  const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [targetUserId, setTargetUserId] = useState<string | null>(null)
   const [targetUser, setTargetUser] = useState<AdminUser | null>(null)
   const [showPassword, setShowPassword] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
   const fetchUsers = useCallback(async () => {
     try {
-      setError('')
       const data = await adminApi.listUsers()
       setUsers(data)
     } catch (err: any) {
-      setError(err.message || '加载失败')
+      toast.error(errorMessage(err, '加载失败'))
     } finally {
       setLoading(false)
     }
@@ -76,22 +75,35 @@ export function UsersPage() {
     setFormUsername('')
     setFormNickname('')
     setFormRole('USER')
-    setFormError('')
     setSubmitting(false)
     setShowPassword(false)
+    setFieldErrors({})
+  }
+
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
   }
 
   const handleCreate = async () => {
-    setFormError('')
-    if (!formUsername || !formEmail || !formPassword) { setFormError('请填写账号、邮箱和密码'); return }
-    if (formPassword.length < 6) { setFormError('密码至少6位'); return }
+    const errors: Record<string, string> = {}
+    if (!formUsername) errors.username = '请填写账号'
+    if (!formEmail) errors.email = '请填写邮箱'
+    if (!formPassword) errors.password = '请填写密码'
+    else if (formPassword.length < 6) errors.password = '密码至少6位'
+    if (Object.keys(errors).length > 0) { setFieldErrors(errors); return }
+    setFieldErrors({})
     setSubmitting(true)
     try {
       await adminApi.createUser({ username: formUsername, email: formEmail, password: formPassword, nickname: formNickname || undefined, role: formRole })
       setCreateOpen(false)
       resetForm()
       await fetchUsers()
-    } catch (err: any) { setFormError(err.message || '创建失败') }
+    } catch (err: any) { toast.error(errorMessage(err, '创建失败')) }
     finally { setSubmitting(false) }
   }
 
@@ -100,7 +112,7 @@ export function UsersPage() {
     try {
       await adminApi.updateUser(user.id, { role: newRole })
       await fetchUsers()
-    } catch (err: any) { setError(err.message || '操作失败') }
+    } catch (err: any) { toast.error(errorMessage(err, '操作失败')) }
   }
 
   const handleToggleStatus = async (user: AdminUser) => {
@@ -108,19 +120,19 @@ export function UsersPage() {
     try {
       await adminApi.updateUser(user.id, { status: newStatus })
       await fetchUsers()
-    } catch (err: any) { setError(err.message || '操作失败') }
+    } catch (err: any) { toast.error(errorMessage(err, '操作失败')) }
   }
 
   const handleChangePassword = async () => {
     if (!targetUserId) return
-    setFormError('')
-    if (formPassword.length < 6) { setFormError('密码至少6位'); return }
+    if (formPassword.length < 6) { setFieldErrors({ password: '密码至少6位' }); return }
+    setFieldErrors({})
     setSubmitting(true)
     try {
       await adminApi.changePassword(targetUserId, formPassword)
       setPasswordOpen(false)
       resetForm()
-    } catch (err: any) { setFormError(err.message || '修改失败') }
+    } catch (err: any) { toast.error(errorMessage(err, '修改失败')) }
     finally { setSubmitting(false) }
   }
 
@@ -132,7 +144,7 @@ export function UsersPage() {
       setDeleteOpen(false)
       setTargetUser(null)
       await fetchUsers()
-    } catch (err: any) { setFormError(err.message || '删除失败') }
+    } catch (err: any) { toast.error(errorMessage(err, '删除失败')) }
     finally { setSubmitting(false) }
   }
 
@@ -149,12 +161,6 @@ export function UsersPage() {
           + 创建用户
         </Button>
       </div>
-
-      {error && (
-        <Alert variant="destructive" className="mb-6">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
 
       {isMobile ? (
         <div className="space-y-2">
@@ -187,10 +193,10 @@ export function UsersPage() {
                   <Button size="sm" variant="outline" className="text-xs h-7" onClick={() => handleToggleStatus(user)} title={user.status === 'ACTIVE' ? '禁用' : '启用'}>
                     {user.status === 'ACTIVE' ? '禁用' : '启用'}
                   </Button>
-                  <Button size="sm" variant="outline" className="text-xs h-7" onClick={() => { setFormPassword(''); setFormError(''); setShowPassword(false); setTargetUserId(user.id); setPasswordOpen(true) }}>
+                  <Button size="sm" variant="outline" className="text-xs h-7" onClick={() => { setFormPassword(''); setShowPassword(false); setFieldErrors({}); setTargetUserId(user.id); setPasswordOpen(true) }}>
                     <Key size={13} /> 密码
                   </Button>
-                  <Button size="sm" variant="outline" className="text-xs h-7 text-[#ef4444] border-[#ef4444]/30 hover:bg-[#ef4444]/15" onClick={() => { setFormError(''); setTargetUser(user); setDeleteOpen(true) }}>
+                  <Button size="sm" variant="outline" className="text-xs h-7 text-[#ef4444] border-[#ef4444]/30 hover:bg-[#ef4444]/15" onClick={() => { setTargetUser(user); setDeleteOpen(true) }}>
                     <Trash2 size={13} /> 删除
                   </Button>
                 </div>
@@ -281,7 +287,7 @@ export function UsersPage() {
                               aria-label="修改密码"
                               variant="outline"
                               size="icon"
-                              onClick={() => { setFormPassword(''); setFormError(''); setShowPassword(false); setTargetUserId(user.id); setPasswordOpen(true) }}
+                              onClick={() => { setFormPassword(''); setShowPassword(false); setFieldErrors({}); setTargetUserId(user.id); setPasswordOpen(true) }}
                               className="h-8 w-8 border-border text-muted-foreground hover:bg-accent hover:text-foreground rounded-lg"
                             >
                               <Key size={14} />
@@ -295,7 +301,7 @@ export function UsersPage() {
                               aria-label="删除用户"
                               variant="outline"
                               size="icon"
-                              onClick={() => { setFormError(''); setTargetUser(user); setDeleteOpen(true) }}
+                              onClick={() => { setTargetUser(user); setDeleteOpen(true) }}
                               className="h-8 w-8 border-[#ef4444]/30 text-[#ef4444] hover:bg-[#ef4444]/15 rounded-lg"
                             >
                               <Trash2 size={14} />
@@ -316,32 +322,40 @@ export function UsersPage() {
 
 
       {/* 创建用户弹窗 */}
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+      <Dialog open={createOpen} onOpenChange={(open) => { setCreateOpen(open); if (!open) setFieldErrors({}) }}>
         <DialogTrigger />
         <DialogContent>
           <DialogHeader>
             <DialogTitle>创建用户</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-3">
-            {formError && <Alert variant="destructive"><AlertDescription>{formError}</AlertDescription></Alert>}
-            <Input aria-label="账号" type="text" placeholder="账号" value={formUsername} onChange={(e) => setFormUsername(e.target.value)} className="bg-background border-border h-11 rounded-[10px]" />
-            <Input aria-label="邮箱" type="email" placeholder="邮箱地址" value={formEmail} onChange={(e) => setFormEmail(e.target.value)} className="bg-background border-border h-11 rounded-[10px]" />
-            <div className="relative">
-              <Input
-                aria-label="密码"
-                type={showPassword ? 'text' : 'password'}
-                placeholder="密码（至少6位）"
-                value={formPassword}
-                onChange={(e) => setFormPassword(e.target.value)}
-                className="bg-background border-border h-11 rounded-[10px] pr-10"
-              />
-              <button
-                type="button"
-                className="absolute right-3 top-1/2 -translate-y-1/2 bg-transparent border-none cursor-pointer text-muted-foreground"
-                onClick={() => setShowPassword(!showPassword)}
-              >
-                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
+            <div>
+              <Input aria-label="账号" type="text" placeholder="账号" value={formUsername} onChange={(e) => { setFormUsername(e.target.value); clearFieldError('username') }} className={`bg-background border-border h-11 rounded-[10px]${fieldErrors.username ? ' border-destructive' : ''}`} />
+              {fieldErrors.username && <p className="mt-1 text-xs text-destructive">{fieldErrors.username}</p>}
+            </div>
+            <div>
+              <Input aria-label="邮箱" type="email" placeholder="邮箱地址" value={formEmail} onChange={(e) => { setFormEmail(e.target.value); clearFieldError('email') }} className={`bg-background border-border h-11 rounded-[10px]${fieldErrors.email ? ' border-destructive' : ''}`} />
+              {fieldErrors.email && <p className="mt-1 text-xs text-destructive">{fieldErrors.email}</p>}
+            </div>
+            <div>
+              <div className="relative">
+                <Input
+                  aria-label="密码"
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="密码（至少6位）"
+                  value={formPassword}
+                  onChange={(e) => { setFormPassword(e.target.value); clearFieldError('password') }}
+                  className={`bg-background border-border h-11 rounded-[10px] pr-10${fieldErrors.password ? ' border-destructive' : ''}`}
+                />
+                <button
+                  type="button"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 bg-transparent border-none cursor-pointer text-muted-foreground"
+                  onClick={() => setShowPassword(!showPassword)}
+                >
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
+              {fieldErrors.password && <p className="mt-1 text-xs text-destructive">{fieldErrors.password}</p>}
             </div>
             <Input aria-label="昵称" placeholder="昵称（可选）" value={formNickname} onChange={(e) => setFormNickname(e.target.value)} className="bg-background border-border h-11 rounded-[10px]" />
             <Select value={formRole} onValueChange={setFormRole}>
@@ -364,30 +378,32 @@ export function UsersPage() {
       </Dialog>
 
       {/* 修改密码弹窗 */}
-      <Dialog open={passwordOpen} onOpenChange={setPasswordOpen}>
+      <Dialog open={passwordOpen} onOpenChange={(open) => { setPasswordOpen(open); if (!open) setFieldErrors({}) }}>
         <DialogTrigger />
         <DialogContent>
           <DialogHeader>
             <DialogTitle>修改密码</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-3">
-            {formError && <Alert variant="destructive"><AlertDescription>{formError}</AlertDescription></Alert>}
-            <div className="relative">
-              <Input
-                aria-label="新密码"
-                type={showPassword ? 'text' : 'password'}
-                placeholder="新密码（至少6位）"
-                value={formPassword}
-                onChange={(e) => setFormPassword(e.target.value)}
-                className="bg-background border-border h-11 rounded-[10px] pr-10"
-              />
-              <button
-                type="button"
-                className="absolute right-3 top-1/2 -translate-y-1/2 bg-transparent border-none cursor-pointer text-muted-foreground"
-                onClick={() => setShowPassword(!showPassword)}
-              >
-                {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
+            <div>
+              <div className="relative">
+                <Input
+                  aria-label="新密码"
+                  type={showPassword ? 'text' : 'password'}
+                  placeholder="新密码（至少6位）"
+                  value={formPassword}
+                  onChange={(e) => { setFormPassword(e.target.value); clearFieldError('password') }}
+                  className={`bg-background border-border h-11 rounded-[10px] pr-10${fieldErrors.password ? ' border-destructive' : ''}`}
+                />
+                <button
+                  type="button"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 bg-transparent border-none cursor-pointer text-muted-foreground"
+                  onClick={() => setShowPassword(!showPassword)}
+                >
+                  {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
+                </button>
+              </div>
+              {fieldErrors.password && <p className="mt-1 text-xs text-destructive">{fieldErrors.password}</p>}
             </div>
           </div>
           <DialogFooter>
@@ -407,7 +423,6 @@ export function UsersPage() {
             <DialogTitle>确认删除</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-3">
-            {formError && <Alert variant="destructive"><AlertDescription>{formError}</AlertDescription></Alert>}
             <p className="text-sm text-muted-foreground leading-relaxed">
               确定要删除用户 <strong className="text-foreground">{targetUser?.nickname || targetUser?.email}</strong> 吗？此操作不可撤销。
             </p>

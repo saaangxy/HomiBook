@@ -2,6 +2,8 @@
 import { prisma } from '../app.js'
 import { BACKUP_SCHEDULES } from '@homibook/core'
 import { cleanupExpiredAuditLogs, getLogRetentionDays } from './ai/audit.js'
+import { purgeExpiredTrash } from './trash.js'
+import { getRequestContext, runWithContext } from '../lib/request-context.js'
 import { ALL_BACKUP_MODULES, cleanupAfterScheduledBackup, createSnapshot } from './backup/snapshot.js'
 import { syncHolidays } from './holiday-sync.js'
 import {
@@ -103,10 +105,18 @@ function registerDefaultTasks(center: TaskCenter) {
   center.register({
     key: 'audit.cleanup',
     name: '历史记录清理',
-    description: '每天 03:00 清理过期审计日志与定时任务执行历史（按通用设置日志保留天数）',
+    description: '每天 03:00 清理过期审计日志、操作日志与定时任务执行历史（按通用设置日志保留天数）',
     group: 'maintenance',
     cron: '0 3 * * *',
     handler: (ctx) => runHistoryCleanup(ctx.client),
+  })
+  center.register({
+    key: 'trash.cleanup',
+    name: '回收站过期清理',
+    description: '每天 03:30 彻底删除超过保留期的回收站条目（按通用设置回收站保留天数，0 不清理）',
+    group: 'maintenance',
+    cron: '30 3 * * *',
+    handler: () => runTrashCleanup(),
   })
   center.register({
     key: 'holiday.sync',
@@ -146,7 +156,10 @@ export function getTaskCenter(): TaskCenter {
 
 /** 固定收支 tick：处理到期条目与失败重试（单条隔离） */
 export async function runRecurringTick(client: any = prisma, now?: Date): Promise<TaskOutcome> {
-  const stats = await runRecurringTickEngine(client, now)
+  // A7 操作日志：定时生成的流水来源记为「自动记账」（手动触发任务中心时保留当前操作人）
+  const base = getRequestContext() ?? {}
+  const ctx = { ...base, actorId: base.actorId ?? 'system', actorName: base.actorName ?? '系统', source: 'AUTO' as const }
+  const stats = await runWithContext(ctx, () => runRecurringTickEngine(client, now))
   if (stats.due === 0 && stats.retried === 0) {
     return { summary: '没有到期的固定收支', recordsHistory: false }
   }
@@ -164,9 +177,24 @@ async function runHistoryCleanup(client: TaskPrisma): Promise<TaskOutcome> {
   const retentionDays = await getLogRetentionDays()
   const deletedAudit = await cleanupExpiredAuditLogs(retentionDays)
   const deletedTasks = await cleanupExpiredTaskExecutions(client, new Date(), retentionDays)
-  console.log(`[Scheduler] 历史记录清理完成（保留 ${retentionDays} 天），删除审计日志 ${deletedAudit} 条、任务执行记录 ${deletedTasks} 条`)
+  const cutoff = new Date(Date.now() - retentionDays * 86400000)
+  const deletedOpLogs = await prisma.operationLog
+    .deleteMany({ where: { createdAt: { lt: cutoff } } })
+    .then((r) => r.count)
+    .catch(() => 0)
+  console.log(`[Scheduler] 历史记录清理完成（保留 ${retentionDays} 天），删除审计日志 ${deletedAudit} 条、操作日志 ${deletedOpLogs} 条、任务执行记录 ${deletedTasks} 条`)
   return {
-    summary: `清理审计日志 ${deletedAudit} 条、任务历史 ${deletedTasks} 条（保留 ${retentionDays} 天）`,
+    summary: `清理审计日志 ${deletedAudit} 条、操作日志 ${deletedOpLogs} 条、任务历史 ${deletedTasks} 条（保留 ${retentionDays} 天）`,
+    recordsHistory: true,
+  }
+}
+
+/** 回收站过期清理：物理删除超过保留期的条目（按通用设置「回收站保留天数」，0=不清理） */
+async function runTrashCleanup(): Promise<TaskOutcome> {
+  const result = await runWithContext({ actorId: 'system', actorName: '系统', source: 'AUTO' }, () => purgeExpiredTrash())
+  console.log(`[Scheduler] 回收站过期清理完成：彻底删除 ${result.purged} 条（涉及 ${result.books} 个账本）`)
+  return {
+    summary: `彻底删除过期回收站条目 ${result.purged} 条`,
     recordsHistory: true,
   }
 }

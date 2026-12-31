@@ -51,9 +51,11 @@ export default function UsersScreen() {
   const [nPassword, setNPassword] = useState('');
   const [nNickname, setNNickname] = useState('');
   const [nRole, setNRole] = useState<UserRole>('USER');
+  const [createErrors, setCreateErrors] = useState<Record<string, string>>({});
 
   // 改密字段
   const [newPwd, setNewPwd] = useState('');
+  const [pwdError, setPwdError] = useState('');
 
   // 键盘高度:e2e 下 adjustResize 不生效,底部弹层需自行避让(同账本管理页方案)
   const winH = useRef(Dimensions.get('window').height).current;
@@ -90,17 +92,20 @@ export default function UsersScreen() {
     setNPassword('');
     setNNickname('');
     setNRole('USER');
+    setCreateErrors({});
   };
 
   const create = async () => {
-    if (!nUsername || !nEmail || !nPassword) {
-      showToast('请填写账号、邮箱和密码');
+    const errs: Record<string, string> = {};
+    if (!nUsername) errs.username = '请填写账号';
+    if (!nEmail) errs.email = '请填写邮箱';
+    if (!nPassword) errs.password = '请填写密码';
+    else if (nPassword.length < 6) errs.password = '密码至少6位';
+    if (Object.keys(errs).length > 0) {
+      setCreateErrors(errs);
       return;
     }
-    if (nPassword.length < 6) {
-      showToast('密码至少6位');
-      return;
-    }
+    setCreateErrors({});
     if (!beginBusy('create')) return;
     try {
       await createUser({
@@ -153,13 +158,15 @@ export default function UsersScreen() {
     const u = pwdTarget;
     if (!u) return;
     if (!newPwd || newPwd.length < 6) {
-      showToast('密码至少6位');
+      setPwdError('密码至少6位');
       return;
     }
+    setPwdError('');
     if (!beginBusy('pwd')) return;
     try {
       await changeUserPassword(u.id, newPwd);
       setNewPwd('');
+      setPwdError('');
       setPwdTarget(null);
       showToast('密码已重置');
     } catch (e: any) {
@@ -283,7 +290,7 @@ export default function UsersScreen() {
                       {busy === `status:${u.id}` ? <ActivityIndicator size="small" color={colors.foreground} /> : active ? <Power size={13} color={colors.foreground} /> : <PowerOff size={13} color={colors.foreground} />}
                       <Text style={{ fontSize: 12, color: colors.foreground }}>{active ? '停用' : '启用'}</Text>
                     </Pressable>
-                    <Pressable disabled={!!busy} onPress={() => { setNewPwd(''); setPwdTarget(u); }} style={[opBtn, { opacity: busy ? 0.5 : 1 }]}>
+                    <Pressable disabled={!!busy} onPress={() => { setNewPwd(''); setPwdError(''); setPwdTarget(u); }} style={[opBtn, { opacity: busy ? 0.5 : 1 }]}>
                       <KeyRound size={13} color={colors.foreground} />
                       <Text style={{ fontSize: 12, color: colors.foreground }}>改密</Text>
                     </Pressable>
@@ -305,11 +312,14 @@ export default function UsersScreen() {
       <FormSheet visible={createOpen} title="创建用户" onClose={() => { if (busy !== 'create') setCreateOpen(false); }} onSave={create} saveLabel="创建" saveLoading={busy === 'create'}>
         <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ maxHeight: 420 }}>
           <Text style={labelStyle}>账号</Text>
-          <TextInput value={nUsername} onChangeText={setNUsername} placeholder="username" placeholderTextColor={colors.mutedForeground} autoCapitalize="none" style={inputStyle} />
+          <TextInput value={nUsername} onChangeText={(v) => { setNUsername(v); setCreateErrors((e) => ({ ...e, username: '' })); }} placeholder="username" placeholderTextColor={colors.mutedForeground} autoCapitalize="none" style={inputStyle} />
+          {createErrors.username ? <Text style={{ fontSize: 11.5, color: colors.expense, marginTop: 4 }}>{createErrors.username}</Text> : null}
           <Text style={labelStyle}>邮箱</Text>
-          <TextInput value={nEmail} onChangeText={setNEmail} placeholder="user@example.com" placeholderTextColor={colors.mutedForeground} autoCapitalize="none" style={inputStyle} />
+          <TextInput value={nEmail} onChangeText={(v) => { setNEmail(v); setCreateErrors((e) => ({ ...e, email: '' })); }} placeholder="user@example.com" placeholderTextColor={colors.mutedForeground} autoCapitalize="none" style={inputStyle} />
+          {createErrors.email ? <Text style={{ fontSize: 11.5, color: colors.expense, marginTop: 4 }}>{createErrors.email}</Text> : null}
           <Text style={labelStyle}>密码</Text>
-          <TextInput value={nPassword} onChangeText={setNPassword} placeholder="至少 6 位" placeholderTextColor={colors.mutedForeground} secureTextEntry style={inputStyle} />
+          <TextInput value={nPassword} onChangeText={(v) => { setNPassword(v); setCreateErrors((e) => ({ ...e, password: '' })); }} placeholder="至少 6 位" placeholderTextColor={colors.mutedForeground} secureTextEntry style={inputStyle} />
+          {createErrors.password ? <Text style={{ fontSize: 11.5, color: colors.expense, marginTop: 4 }}>{createErrors.password}</Text> : null}
           <Text style={labelStyle}>昵称</Text>
           <TextInput value={nNickname} onChangeText={setNNickname} placeholder="选填" placeholderTextColor={colors.mutedForeground} style={inputStyle} />
           <Text style={labelStyle}>角色</Text>
@@ -328,10 +338,11 @@ export default function UsersScreen() {
       </FormSheet>
 
       {/* 重置密码 */}
-      <FormSheet visible={!!pwdTarget} title={`重置密码 · ${pwdTarget?.nickname ?? ''}`} onClose={() => { if (busy !== 'pwd') { setPwdTarget(null); setNewPwd(''); } }} onSave={confirmPwd} saveLabel="保存新密码" saveLoading={busy === 'pwd'}>
+      <FormSheet visible={!!pwdTarget} title={`重置密码 · ${pwdTarget?.nickname ?? ''}`} onClose={() => { if (busy !== 'pwd') { setPwdTarget(null); setNewPwd(''); setPwdError(''); } }} onSave={confirmPwd} saveLabel="保存新密码" saveLoading={busy === 'pwd'}>
         <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ maxHeight: Math.min(420, winH - 180 - kbH) }}>
           <Text style={labelStyle}>新密码</Text>
-          <TextInput value={newPwd} onChangeText={setNewPwd} placeholder="输入新密码(≥6位)" placeholderTextColor={colors.mutedForeground} secureTextEntry autoCapitalize="none" style={inputStyle} />
+          <TextInput value={newPwd} onChangeText={(v) => { setNewPwd(v); setPwdError(''); }} placeholder="输入新密码(≥6位)" placeholderTextColor={colors.mutedForeground} secureTextEntry autoCapitalize="none" style={inputStyle} />
+          {pwdError ? <Text style={{ fontSize: 11.5, color: colors.expense, marginTop: 4 }}>{pwdError}</Text> : null}
         </ScrollView>
       </FormSheet>
 

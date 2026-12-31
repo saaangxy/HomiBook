@@ -9,7 +9,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, } from '@/components/ui/alert-dialog'
 import { HoldConfirmButton } from '@/components/ui/hold-confirm-button'
@@ -129,7 +128,6 @@ export function RecordsPage() {
   // 列表数据
   const [records, setRecords] = useState<RecordItem[]>([])
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
 
   // 汇总
   const [summary, setSummary] = useState<RecordSummary>({ income: 0, expense: 0, transfer: 0, netIncome: 0 })
@@ -292,7 +290,6 @@ export function RecordsPage() {
   const loadRecords = useCallback(async () => {
     if (!currentBookId) return
     setLoading(true)
-    setError('')
     try {
       const res = await recordApi.list({
         bookId: currentBookId,
@@ -317,7 +314,7 @@ export function RecordsPage() {
       setRecords(res.records)
       setTotal(res.total)
     } catch (e) {
-      setError(errorMessage(e))
+      toast.error(errorMessage(e, '获取流水列表失败'))
     } finally {
       setLoading(false)
     }
@@ -380,7 +377,10 @@ export function RecordsPage() {
       await loadRecords()
       await loadSummary()
       await loadAccounts()
-    } catch (e) { setError(errorMessage(e)) }
+    } catch (e) {
+      // 确认弹窗仍打开时页面级错误会被遮罩挡住，用 toast 保证提示可见
+      toast.error(errorMessage(e, '删除流水失败'))
+    }
   }
 
   const handleBatchDelete = async () => {
@@ -392,7 +392,7 @@ export function RecordsPage() {
       await loadRecords()
       await loadSummary()
       await loadAccounts()
-    } catch (e) { setError(errorMessage(e)) }
+    } catch (e) { toast.error(errorMessage(e, '批量删除失败')) }
   }
 
   /**
@@ -408,7 +408,7 @@ export function RecordsPage() {
       await loadSummary()
       await loadAccounts()
     } catch (e) {
-      setError(errorMessage(e))
+      toast.error(errorMessage(e, '取消平账失败'))
     }
   }
 
@@ -421,7 +421,7 @@ export function RecordsPage() {
       await loadSummary()
       await loadAccounts()
       toast.success(offset ? `已平账 ${res.updated} 条` : `已取消平账 ${res.updated} 条`)
-    } catch (e) { setError(errorMessage(e)) }
+    } catch (e) { toast.error(errorMessage(e, '平账操作失败')) }
   }
 
 
@@ -454,7 +454,7 @@ export function RecordsPage() {
       await loadRecords()
       await loadSummary()
       await loadAccounts()
-    } catch (e) { setError(errorMessage(e)) }
+    } catch (e) { toast.error(errorMessage(e, '复制流水失败')) }
   }
 
   // 编辑模式辅助函数
@@ -494,7 +494,7 @@ export function RecordsPage() {
       await loadRecords()
       await loadSummary()
       await loadAccounts()
-    } catch (e) { setError(errorMessage(e)) }
+    } catch (e) { toast.error(errorMessage(e, '保存修改失败')) }
     finally { setSavingEdits(false) }
   }
 
@@ -518,7 +518,7 @@ export function RecordsPage() {
     if (filters.amountTo) params.amountTo = filters.amountTo
     if (filters.remark) params.remark = filters.remark
     if (filters.tags.length > 0) params.tags = filters.tags.join(',')
-    importExportApi.exportCsv(params).catch(e => setError(errorMessage(e)))
+    importExportApi.exportCsv(params).catch(e => toast.error(errorMessage(e, '导出失败')))
   }
 
   // 空状态
@@ -542,12 +542,6 @@ export function RecordsPage() {
 
   return (
     <div>
-      {error && (
-        <Alert variant="destructive" className="mb-6">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-
       {/* 汇总卡片 */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         {([

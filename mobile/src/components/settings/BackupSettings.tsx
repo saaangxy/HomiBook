@@ -19,7 +19,7 @@ import { useAuth } from '@/stores/auth';
 import { useConfirm } from '@/components/chrome/ConfirmSheet';
 import { showToast } from '@/components/chrome/Toast';
 import { backupApi } from '@/services/backup';
-import { Btn, Chips, ErrorText, Field } from './shared';
+import { Btn, Chips, Field } from './shared';
 
 const ON_OFF = [{ value: 'on', label: '已开启' }, { value: 'off', label: '已关闭' }];
 
@@ -55,13 +55,11 @@ export function BackupSettingsPanel() {
   const [refreshing, setRefreshing] = useState(false);
   const [restoringId, setRestoringId] = useState<string | null>(null);
 
-  const [error, setError] = useState('');
-
   const loadSnapshots = (silent = false) => {
     if (!silent) setRefreshing(true);
     backupApi.listSnapshots()
       .then(setSnapshots)
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : '加载备份记录失败'))
+      .catch((e: unknown) => showToast(e instanceof Error ? e.message : '加载备份记录失败'))
       .finally(() => {
         setRefreshing(false);
         setLoading(false);
@@ -74,7 +72,7 @@ export function BackupSettingsPanel() {
         setIncludeAttachments(s.includeAttachments);
         setSchedules(s.schedules);
       })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : '加载备份设置失败'));
+      .catch((e: unknown) => showToast(e instanceof Error ? e.message : '加载备份设置失败'));
     loadSnapshots(true);
   }, []);
 
@@ -84,7 +82,6 @@ export function BackupSettingsPanel() {
 
   const saveSettings = async () => {
     setSaving(true);
-    setError('');
     try {
       const next = await backupApi.updateSettings({
         includeAttachments,
@@ -98,7 +95,7 @@ export function BackupSettingsPanel() {
       setSchedules(next.schedules);
       showToast('备份设置已保存');
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : '保存备份设置失败');
+      showToast(e instanceof Error ? e.message : '保存备份设置失败');
     } finally {
       setSaving(false);
     }
@@ -106,13 +103,12 @@ export function BackupSettingsPanel() {
 
   const createBackup = async () => {
     setBackingUp(true);
-    setError('');
     try {
       const meta = await backupApi.createSnapshot({ includeAttachments });
       setSnapshots((prev) => [meta, ...prev]);
       showToast(`备份完成,共 ${formatBytes(meta.size)}`);
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : '备份失败');
+      showToast(e instanceof Error ? e.message : '备份失败');
     } finally {
       setBackingUp(false);
     }
@@ -141,14 +137,13 @@ export function BackupSettingsPanel() {
       confirmLabel: '确认恢复',
       onConfirm: async () => {
         setRestoringId(meta.id);
-        setError('');
         try {
           const res = await backupApi.restoreSnapshot(meta.id, { safetyBackup: true });
           showToast(res.safetySnapshotId ? '恢复完成,已创建安全备份' : '恢复完成,请重新登录');
           await logout();
           router.replace('/(auth)/login');
         } catch (e: unknown) {
-          setError(e instanceof Error ? e.message : '恢复失败');
+          showToast(e instanceof Error ? e.message : '恢复失败');
           setRestoringId(null);
         }
       },
@@ -159,8 +154,6 @@ export function BackupSettingsPanel() {
 
   return (
     <View style={{ gap: 14 }}>
-      <ErrorText msg={error} />
-
       <Field label="包含附件文件">
         <Chips
           options={ON_OFF}

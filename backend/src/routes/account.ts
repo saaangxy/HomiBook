@@ -487,7 +487,7 @@ export async function accountRoutes(app: FastifyInstance) {
 
     await prisma.account.update({
       where: { id },
-      data: { status: 'ARCHIVED', deletedAt: new Date() },
+      data: { status: 'ARCHIVED', deletedAt: new Date(), deletedBy: userId },
     })
 
     return { success: true }

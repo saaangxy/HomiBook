@@ -17,6 +17,8 @@ import {
 } from '@/components/ui/popover'
 import { Spinner } from '@/components/ui/spinner'
 import { settingsApi, type DictItem } from '@/api/settings'
+import { errorMessage } from '@homibook/core'
+import { toast } from 'sonner'
 
 interface Props {
   group?: string
@@ -33,7 +35,6 @@ export function DictCombobox({ group, groups, value, onChange, placeholder = '�
   const [open, setOpen] = useState(false)
   const [items, setItems] = useState<DictItem[]>([])
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const creatingRef = useRef(false)
 
@@ -44,7 +45,6 @@ export function DictCombobox({ group, groups, value, onChange, placeholder = '�
   useEffect(() => {
     if (groupList.length === 0) return
     setLoading(true)
-    setError('')
     Promise.all(groupList.map((g) => settingsApi.getDictionary(g)))
       .then((results) => {
         // 合并所有分组，去重（按 code）
@@ -60,7 +60,7 @@ export function DictCombobox({ group, groups, value, onChange, placeholder = '�
         }
         setItems(merged)
       })
-      .catch((e) => setError(e.message || '加载失败'))
+      .catch((e) => toast.error(errorMessage(e, '加载字典失败')))
       .finally(() => setLoading(false))
   }, [groupKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -83,13 +83,15 @@ export function DictCombobox({ group, groups, value, onChange, placeholder = '�
       onChange(getItemValue(newItem))
       setSearch('')
       setOpen(false)
-    } catch {
-      // 可能已存在，尝试选中匹配项
+    } catch (e) {
+      // 可能已存在，尝试选中匹配项；否则把后端返回的错误原因提示出来
       const match = items.find((i) => i.code === search.trim() || i.label === search.trim())
       if (match) {
         onChange(getItemValue(match))
         setSearch('')
         setOpen(false)
+      } else {
+        toast.error(errorMessage(e, '创建失败'))
       }
     } finally {
       creatingRef.current = false
@@ -134,10 +136,7 @@ export function DictCombobox({ group, groups, value, onChange, placeholder = '�
                 <Spinner />
               </div>
             )}
-            {error && (
-              <CommandEmpty>{error || '加载失败，请重试'}</CommandEmpty>
-            )}
-            {!loading && !error && (
+            {!loading && (
               <>
                 <CommandEmpty>
                   {search.trim() ? (

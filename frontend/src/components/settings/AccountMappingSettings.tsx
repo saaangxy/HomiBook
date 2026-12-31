@@ -4,7 +4,6 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, } from '@/components/ui/dialog'
 import {
@@ -26,7 +25,6 @@ export function AccountMappingSettings() {
   const [accountMappingSource, setAccountMappingSource] = useState('alipay')
   const [accountMappings, setAccountMappings] = useState<AccountMapping[]>([])
   const [accountMappingsLoading, setAccountMappingsLoading] = useState(false)
-  const [accountMappingsError, setAccountMappingsError] = useState('')
   const [accountMappingAddOpen, setAccountMappingAddOpen] = useState(false)
   // 规则体检(H 项):一键合并等价重复规则(归一化后同键 → 保留最早一条)
   const [mergingDup, setMergingDup] = useState(false)
@@ -57,19 +55,18 @@ export function AccountMappingSettings() {
   const [accountMappingNewPayerContains, setAccountMappingNewPayerContains] = useState('')
   const [accountMappingNewDescriptionContains, setAccountMappingNewDescriptionContains] = useState('')
   const [accountMappingNewTargetName, setAccountMappingNewTargetName] = useState('')
-  const [accountMappingFormError, setAccountMappingFormError] = useState('')
   const [accountMappingSubmitting, setAccountMappingSubmitting] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [accountMappingDeleteTarget, setAccountMappingDeleteTarget] = useState<AccountMapping | null>(null)
 
   // 账户映射数据加载
   const loadAccountMappings = useCallback(async (source: string) => {
     setAccountMappingsLoading(true)
-    setAccountMappingsError('')
     try {
       const result = await importExportApi.getAccountMappings(source)
       setAccountMappings(result.mappings)
     } catch (e) {
-      setAccountMappingsError(errorMessage(e))
+      toast.error(errorMessage(e, '加载账户映射失败'))
     } finally {
       setAccountMappingsLoading(false)
     }
@@ -83,14 +80,25 @@ export function AccountMappingSettings() {
     setAccountMappingNewPayerContains('')
     setAccountMappingNewDescriptionContains('')
     setAccountMappingNewTargetName('')
-    setAccountMappingFormError('')
+    setFieldErrors({})
+  }
+
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
   }
 
   const handleSaveAccountMapping = async () => {
-    if (!accountMappingNewSourceName.trim()) { setAccountMappingFormError('请输入CSV原始账户名'); return }
-    if (!accountMappingNewTargetName.trim()) { setAccountMappingFormError('请输入目标账户名称'); return }
+    const errors: Record<string, string> = {}
+    if (!accountMappingNewSourceName.trim()) errors.sourceName = '请输入CSV原始账户名'
+    if (!accountMappingNewTargetName.trim()) errors.targetName = '请输入目标账户名称'
+    if (Object.keys(errors).length > 0) { setFieldErrors(errors); return }
+    setFieldErrors({})
     setAccountMappingSubmitting(true)
-    setAccountMappingFormError('')
     try {
       if (accountMappingEditTarget) {
         await importExportApi.deleteAccountMapping(accountMappingEditTarget.id)
@@ -108,7 +116,7 @@ export function AccountMappingSettings() {
       resetAccountMappingForm()
       await loadAccountMappings(accountMappingSource)
     } catch (e) {
-      setAccountMappingFormError(errorMessage(e))
+      toast.error(errorMessage(e, '保存账户映射失败'))
     } finally {
       setAccountMappingSubmitting(false)
     }
@@ -122,7 +130,7 @@ export function AccountMappingSettings() {
       setAccountMappingDeleteTarget(null)
       await loadAccountMappings(accountMappingSource)
     } catch (e) {
-      setAccountMappingsError(errorMessage(e))
+      toast.error(errorMessage(e, '删除账户映射失败'))
     }
   }
 
@@ -172,12 +180,7 @@ export function AccountMappingSettings() {
             </div>
           </div>
           {accountMappingsLoading && <Spinner className="py-4" />}
-          {accountMappingsError && (
-            <Alert variant="destructive">
-              <AlertDescription>{accountMappingsError}</AlertDescription>
-            </Alert>
-          )}
-          {!accountMappingsLoading && !accountMappingsError && (
+          {!accountMappingsLoading && (
             <div className="overflow-x-auto">
               <Table>
                 <TableHeader>
@@ -215,6 +218,7 @@ export function AccountMappingSettings() {
                               setAccountMappingNewPayerContains(m.payerContains)
                               setAccountMappingNewDescriptionContains(m.descriptionContains)
                               setAccountMappingNewTargetName(m.targetAccountName)
+                              setFieldErrors({})
                               setAccountMappingAddOpen(true)
                             }}
                           >
@@ -246,20 +250,16 @@ export function AccountMappingSettings() {
             <DialogTitle>{accountMappingEditTarget ? '编辑账户映射' : '新增账户映射'}</DialogTitle>
           </DialogHeader>
           <div className="flex flex-col gap-3">
-            {accountMappingFormError && (
-              <Alert variant="destructive">
-                <AlertDescription>{accountMappingFormError}</AlertDescription>
-              </Alert>
-            )}
             <div>
               <Label className="text-xs text-muted-foreground mb-1 block">CSV 原始账户名</Label>
               <Input
                 placeholder="例如：花呗、招商银行储蓄卡(8888)"
                 value={accountMappingNewSourceName}
-                onChange={(e) => { setAccountMappingNewSourceName(e.target.value); setAccountMappingFormError('') }}
-                className="bg-background border-border"
+                onChange={(e) => { setAccountMappingNewSourceName(e.target.value); clearFieldError('sourceName') }}
+                className={`bg-background border-border${fieldErrors.sourceName ? ' border-destructive' : ''}`}
                 autoFocus
               />
+              {fieldErrors.sourceName && <p className="mt-1 text-xs text-destructive">{fieldErrors.sourceName}</p>}
             </div>
             <div>
               <Label className="text-xs text-muted-foreground mb-1 block">交易方正则 (可选)</Label>
@@ -284,9 +284,10 @@ export function AccountMappingSettings() {
               <Input
                 placeholder="例如：支付宝、招商银行"
                 value={accountMappingNewTargetName}
-                onChange={(e) => { setAccountMappingNewTargetName(e.target.value); setAccountMappingFormError('') }}
-                className="bg-background border-border"
+                onChange={(e) => { setAccountMappingNewTargetName(e.target.value); clearFieldError('targetName') }}
+                className={`bg-background border-border${fieldErrors.targetName ? ' border-destructive' : ''}`}
               />
+              {fieldErrors.targetName && <p className="mt-1 text-xs text-destructive">{fieldErrors.targetName}</p>}
             </div>
           </div>
           <DialogFooter>

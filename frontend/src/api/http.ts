@@ -32,11 +32,27 @@ export function notifyUnauthorized(status: number, token: string | null, url?: s
   onUnauthorized?.()
 }
 
-/** 把失败响应统一转成 Error,并顺带处理 401 */
+/** A7 操作日志来源标识：Web 端统一带 X-Client: web（移动端带 app） */
+const CLIENT_HEADERS = { 'X-Client': 'web' }
+
+/** 把失败响应统一转成 Error,并顺带处理 401；附带 status 与响应体 data（如 409 恢复冲突清单） */
 async function toError(res: Response, token: string | null, fallback: string, url?: string): Promise<Error> {
   notifyUnauthorized(res.status, token, url)
   const error = await res.json().catch(() => ({ message: fallback }))
-  return new Error(error.message || `HTTP ${res.status}`)
+  const err = new Error(error.message || `请求失败（HTTP ${res.status}）`) as Error & { status?: number; data?: unknown }
+  err.status = res.status
+  err.data = error
+  return err
+}
+
+/** fetch 统一包装：网络断开/跨域失败等原生 TypeError 转成可读中文提示，避免页面直接显示 "Failed to fetch" */
+async function safeFetch(input: string, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(input, init)
+  } catch (e) {
+    if ((e as Error)?.name === 'AbortError') throw new Error('请求超时，请稍后重试', { cause: e })
+    throw new Error('网络异常，请检查网络连接后重试', { cause: e })
+  }
 }
 
 export function getAuthToken(): string | null {
@@ -55,6 +71,7 @@ const getToken = getAuthToken
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   const token = getToken()
   const headers: Record<string, string> = {
+    ...CLIENT_HEADERS,
     ...options.headers as Record<string, string>,
   }
   // 有 body 时才设置 Content-Type，避免 DELETE 等无 body 请求被 Fastify 拒绝
@@ -65,9 +82,16 @@ async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
     headers['Authorization'] = `Bearer ${token}`
   }
 
-  const res = await fetch(url, { ...options, headers })
-  if (!res.ok) throw await toError(res, token, 'Request failed', url)
-  return res.json()
+  const res = await safeFetch(url, { ...options, headers })
+  if (!res.ok) throw await toError(res, token, '请求失败', url)
+  if (res.status === 204) return undefined as T
+  const text = await res.text()
+  if (!text) return undefined as T
+  try {
+    return JSON.parse(text) as T
+  } catch {
+    throw new Error('服务端返回格式异常，请确认服务端版本与 /api 代理配置')
+  }
 }
 
 async function uploadFile(url: string, file: File): Promise<{ id: string; url: string; fullUrl: string; originalFilename: string }> {
@@ -75,14 +99,15 @@ async function uploadFile(url: string, file: File): Promise<{ id: string; url: s
   const formData = new FormData()
   formData.append('file', file)
 
-  const headers: Record<string, string> = {}
+  const headers: Record<string, string> = { ...CLIENT_HEADERS }
   if (token) headers['Authorization'] = `Bearer ${token}`
 
-  const res = await fetch(url, { method: 'POST', headers, body: formData })
-  if (!res.ok) throw await toError(res, token, 'Upload failed', url)
+  const res = await safeFetch(url, { method: 'POST', headers, body: formData })
+  if (!res.ok) throw await toError(res, token, '上传失败', url)
   return res.json()
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 async function uploadForm<T = any>(url: string, file: File, extraFields: Record<string, string>): Promise<T> {
   const token = getToken()
   const formData = new FormData()
@@ -90,10 +115,10 @@ async function uploadForm<T = any>(url: string, file: File, extraFields: Record<
   for (const [key, value] of Object.entries(extraFields)) {
     formData.append(key, value)
   }
-  const headers: Record<string, string> = {}
+  const headers: Record<string, string> = { ...CLIENT_HEADERS }
   if (token) headers['Authorization'] = `Bearer ${token}`
-  const res = await fetch(url, { method: 'POST', headers, body: formData })
-  if (!res.ok) throw await toError(res, token, 'Upload failed', url)
+  const res = await safeFetch(url, { method: 'POST', headers, body: formData })
+  if (!res.ok) throw await toError(res, token, '上传失败', url)
   return res.json()
 }
 
@@ -116,11 +141,11 @@ function filenameFromDisposition(header: string | null): string | null {
 /** POST 下载：请求返回二进制 blob，触发浏览器保存文件。返回 X-Export-Counts header（如有） */
 async function download(url: string, data?: unknown): Promise<Record<string, number> | null> {
   const token = getToken()
-  const headers: Record<string, string> = {}
+  const headers: Record<string, string> = { ...CLIENT_HEADERS }
   if (data) headers['Content-Type'] = 'application/json'
   if (token) headers['Authorization'] = `Bearer ${token}`
 
-  const res = await fetch(url, { method: 'POST', headers, body: data ? JSON.stringify(data) : undefined })
+  const res = await safeFetch(url, { method: 'POST', headers, body: data ? JSON.stringify(data) : undefined })
   if (!res.ok) throw await toError(res, token, '下载失败', url)
 
   // 读取各表导出数量（后端通过 X-Export-Counts header 返回）
@@ -144,10 +169,10 @@ async function download(url: string, data?: unknown): Promise<Record<string, num
 /** GET 下载：用于服务端快照等直接返回二进制的接口 */
 async function downloadGet(url: string): Promise<void> {
   const token = getToken()
-  const headers: Record<string, string> = {}
+  const headers: Record<string, string> = { ...CLIENT_HEADERS }
   if (token) headers['Authorization'] = `Bearer ${token}`
 
-  const res = await fetch(url, { method: 'GET', headers })
+  const res = await safeFetch(url, { method: 'GET', headers })
   if (!res.ok) throw await toError(res, token, '下载失败', url)
 
   const blob = await res.blob()

@@ -26,7 +26,8 @@ import { useVoiceInput } from '@/hooks/use-voice-input'
 import { useVoiceEnabled } from '@/hooks/use-voice-enabled'
 import { VoiceLevelBars } from './VoiceLevelBars'
 import { useNavigate } from 'react-router-dom'
-import { parseContentIntoBlocks, buildImportMessage, isAwaitingUserAction } from '@homibook/core'
+import { parseContentIntoBlocks, buildImportMessage, isAwaitingUserAction, errorMessage } from '@homibook/core'
+import { toast } from 'sonner'
 import { type Message, type MessageBlock, type ChatSession, type LocalNote } from '@/stores/chat'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useAssistantGreeting, useAssistantName, DEFAULT_ASSISTANT_GREETING } from '@/stores/assistant-profile'
@@ -265,8 +266,6 @@ export function ChatWindow({
   // ---- 待发送附件(图片显示缩略图,其余显示文件名) ----
   const [pendingFiles, setPendingFiles] = useState<{ file: File; preview?: string }[]>([])
   const [uploadingFiles, setUploadingFiles] = useState(false)
-  // 体积超限 / 上传失败等提示
-  const [attachError, setAttachError] = useState('')
   const attachInputRef = useRef<HTMLInputElement>(null)
 
   // ---- 网络搜索开关 ----
@@ -293,10 +292,9 @@ export function ChatWindow({
     enabled: !!currentBookId && !isCurrentStreaming,
     acceptPaste: (f) => f.type.startsWith('image/'),
     onFiles: (files) => {
-      setAttachError('')
       addFiles(files)
     },
-    onOversized: (files) => setAttachError(`${files.map((f) => f.name).join('、')} 超过 ${MAX_ATTACH_MB}MB，已跳过`),
+    onOversized: (files) => toast.error(`${files.map((f) => f.name).join('、')} 超过 ${MAX_ATTACH_MB}MB，已跳过`),
   })
 
   const handleAttachSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -322,8 +320,8 @@ export function ChatWindow({
     try {
       const list = await fetchSessions()
       setSessions(list)
-    } catch {
-      // ignore
+    } catch (e) {
+      toast.error(errorMessage(e, '加载会话列表失败'))
     } finally {
       setSessionsLoading(false)
     }
@@ -361,9 +359,10 @@ export function ChatWindow({
       })
       // 单消息链：始终在顶部放本地欢迎语
       setSessionData(id, parsed.length > 0 ? [greetingMsg, ...parsed] : [greetingMsg])
-    } catch {
+    } catch (e) {
       // 拉取失败:清掉占位条目,否则下次切回来会被 hasCachedSession 当成「已缓存」而不再拉取
       clearSessionData(id)
+      toast.error(errorMessage(e, '加载会话消息失败'))
     } finally {
       // 失败也要撤 loading,否则聊天区永远停在占位上(条目已被清掉时是 no-op,见 store 内守卫)
       setSessionLoading(id, false)
@@ -389,8 +388,8 @@ export function ChatWindow({
       setSessions(list)
       setCurrentSession(res.session.id)
       setSessionData(res.session.id, [greetingMsg])
-    } catch {
-      // ignore
+    } catch (e) {
+      toast.error(errorMessage(e, '创建会话失败'))
     }
   }
 
@@ -411,8 +410,8 @@ export function ChatWindow({
         setCurrentSession(null)
         clearSessionData(id)
       }
-    } catch {
-      // ignore
+    } catch (e) {
+      toast.error(errorMessage(e, '删除会话失败'))
     }
   }
 
@@ -441,8 +440,12 @@ export function ChatWindow({
         // 清理预览 URL
         pendingFiles.forEach((it) => { if (it.preview) URL.revokeObjectURL(it.preview) })
         setPendingFiles([])
-      } catch {
-        // 上传失败时仍发送消息（无附件）
+      } catch (e) {
+        // 上传失败：提示后端原因并中止本次发送，保留待发附件与输入内容以便重试
+        setUploadingFiles(false)
+        setInput(msg)
+        toast.error(errorMessage(e, '附件上传失败'))
+        return
       }
       setUploadingFiles(false)
     }
@@ -453,6 +456,9 @@ export function ChatWindow({
         setSessions([res.session, ...sessions])
         setCurrentSession(res.session.id)
         sendMessage(currentBookId, msg, undefined, attachmentIds, attachments, webSearchEnabled)
+      }).catch((e) => {
+        setInput(msg)
+        toast.error(errorMessage(e, '创建会话失败'))
       })
       return
     }
@@ -930,7 +936,6 @@ export function ChatWindow({
               ))}
             </div>
           )}
-          {attachError && <p className="text-xs text-red-500 mb-2">{attachError}</p>}
           {/* 隐藏文件上传(工具栏「导入账单」下拉:用户已显式指定来源,选完即发起导入) */}
           <input
             ref={fileInputRef}

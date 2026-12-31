@@ -19,7 +19,7 @@ import { useAuth } from '@/stores/auth';
 import { getBaseUrl } from '@/services/http';
 import { mcpApi, settingsApi } from '@/services/settings';
 import { showToast } from '@/components/chrome/Toast';
-import { Chips, ErrorText, Field } from './shared';
+import { Chips, Field } from './shared';
 
 const CODE_FONT = Platform.select({ ios: 'Menlo', android: 'monospace', default: 'monospace' });
 
@@ -98,13 +98,12 @@ export function McpSettings() {
 
   const [info, setInfo] = useState<McpInfo | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
     mcpApi.info()
       .then(setInfo)
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : '加载 MCP 配置失败'))
+      .catch((e: unknown) => showToast(e instanceof Error ? e.message : '加载 MCP 配置失败'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -128,7 +127,6 @@ export function McpSettings() {
       return;
     }
     setSaving(true);
-    setError('');
     try {
       // 关闭服务时一并收回写权限与主题工具权限,避免下次开启时仍保留高危权限
       const turningOff = key === MCP_CONFIG_KEYS.enabled && !value;
@@ -160,7 +158,7 @@ export function McpSettings() {
             : (value ? '已允许 MCP 主题工具' : '已禁止 MCP 主题工具'),
       );
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : '保存失败');
+      showToast(e instanceof Error ? e.message : '保存失败');
     } finally {
       setSaving(false);
     }
@@ -174,8 +172,6 @@ export function McpSettings() {
 
   return (
     <View style={{ gap: 14 }}>
-      <ErrorText msg={error} />
-
       <Text variant="muted" style={{ fontSize: 11.5, lineHeight: 17 }}>
         开启后,可通过 MCP(Model Context Protocol)把 HomiBook 的账本能力接入 Cursor、Claude Code、Cherry Studio 等 AI 客户端。
       </Text>

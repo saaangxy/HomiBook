@@ -3,6 +3,9 @@ import {prisma} from '../app.js'
 import {authenticate, assertIsMember} from '../middleware/auth.js'
 import {z} from 'zod'
 import {zSchema} from '../lib/schema-helpers.js'
+import {randomUUID} from 'crypto'
+import {patchRequestContext} from '../lib/request-context.js'
+import {softDeleteMany} from '../services/soft-delete.js'
 import {
   batchCreateSchema,
   batchUpdateBudgetSchema,
@@ -417,6 +420,8 @@ export async function budgetRoutes(app: FastifyInstance) {
       updateData.endDate = updateData.endDate ? new Date(updateData.endDate) : null
     }
 
+    // 批量编辑预算：同一批次号归组操作日志
+    patchRequestContext({ batchId: randomUUID() })
     await prisma.budget.updateMany({
       where: { id: { in: ids } },
       data: updateData,
@@ -438,7 +443,8 @@ export async function budgetRoutes(app: FastifyInstance) {
     if (!existing) return reply.status(404).send({ message: '预算不存在' })
     await assertIsMember(existing.accountBookId, (req.user as { id: string }).id)
 
-    await prisma.budget.delete({ where: { id } })
+    // 软删除进回收站（A6 误删恢复）
+    await softDeleteMany(prisma, 'budget', { id })
     return { success: true }
   })
 

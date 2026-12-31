@@ -10,6 +10,8 @@ import {
 import { Spinner } from '@/components/ui/spinner'
 import { budgetApi } from '@/api/budget'
 import { recordApi } from '@/api/record'
+import { errorMessage } from '@homibook/core'
+import { toast } from 'sonner'
 
 interface Props {
   value: string[]
@@ -19,15 +21,15 @@ interface Props {
   disabled?: boolean
   protectedTags?: string[]
   compact?: boolean
+  className?: string
 }
 
 /** 标签输入：已选 chip + 内联输入 + 下拉建议/创建（UI Moments Chip Input · MIT） */
-export function TagCombobox({ value, onChange, bookId, placeholder = '选择或输入标签...', disabled, protectedTags = [], compact }: Props) {
+export function TagCombobox({ value, onChange, bookId, placeholder = '选择或输入标签...', disabled, protectedTags = [], compact, className }: Props) {
   const [open, setOpen] = useState(false)
   const [budgetTags, setBudgetTags] = useState<string[]>([])
   const [recordTags, setRecordTags] = useState<string[]>([])
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
   const [search, setSearch] = useState('')
   const [highlight, setHighlight] = useState(-1)
   const inputRef = useRef<HTMLInputElement>(null)
@@ -35,7 +37,6 @@ export function TagCombobox({ value, onChange, bookId, placeholder = '选择或�
   useEffect(() => {
     if (!bookId) return
     setLoading(true)
-    setError('')
     Promise.all([
       budgetApi.getTags(bookId),
       recordApi.getTags(bookId),
@@ -44,7 +45,7 @@ export function TagCombobox({ value, onChange, bookId, placeholder = '选择或�
         setBudgetTags(bTags)
         setRecordTags(rTags)
       })
-      .catch((e) => setError(e.message || '加载失败'))
+      .catch((e) => toast.error(errorMessage(e, '加载标签失败')))
       .finally(() => setLoading(false))
   }, [bookId])
 
@@ -121,6 +122,7 @@ export function TagCombobox({ value, onChange, bookId, placeholder = '选择或�
     <Popover open={open} onOpenChange={(next) => { if (!disabled) setOpen(next) }}>
       <PopoverAnchor asChild>
         <div
+          data-input-shell=""
           onClick={() => {
             if (disabled) return
             inputRef.current?.focus()
@@ -131,6 +133,7 @@ export function TagCombobox({ value, onChange, bookId, placeholder = '选择或�
             'focus-within:border-[hsl(var(--ring))] focus-within:ring-1 focus-within:ring-[hsl(var(--ring))]',
             compact ? 'min-h-7 py-1 text-xs' : 'min-h-10 py-1.5',
             disabled && 'pointer-events-none opacity-50',
+            className,
           )}
         >
           {value.map((tag) => {
@@ -195,8 +198,6 @@ export function TagCombobox({ value, onChange, bookId, placeholder = '选择或�
             <div className="py-6 flex justify-center">
               <Spinner />
             </div>
-          ) : error ? (
-            <div className="py-4 text-center text-sm text-muted-foreground">{error}</div>
           ) : (
             <>
               {suggestions.length === 0 && !isNewTag && (

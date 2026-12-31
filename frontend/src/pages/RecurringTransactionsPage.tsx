@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import dayjs from 'dayjs'
+import { toast } from 'sonner'
 import { Card, CardContent } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -7,7 +8,6 @@ import { Label } from '@/components/ui/label'
 import { Badge } from '@/components/ui/badge'
 import { Spinner } from '@/components/ui/spinner'
 import { Textarea } from '@/components/ui/textarea'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   Dialog, DialogTrigger, DialogContent, DialogHeader, DialogTitle, DialogFooter, } from '@/components/ui/dialog'
 import {
@@ -80,7 +80,6 @@ export function RecurringTransactionsPage() {
   const [accounts, setAccounts] = useState<AccountItem[]>([])
   const multiOwnerAccounts = isMultiOwnerAccounts(accounts)
   const [loading, setLoading] = useState(false)
-  const [error, setError] = useState('')
 
   // 弹窗
   const [dialogOpen, setDialogOpen] = useState(false)
@@ -94,7 +93,6 @@ export function RecurringTransactionsPage() {
   const [historyTarget, setHistoryTarget] = useState<RecurringTransaction | null>(null)
   const [historyList, setHistoryList] = useState<RecurringExecution[]>([])
   const [historyLoading, setHistoryLoading] = useState(false)
-  const [historyError, setHistoryError] = useState('')
   const [retryingId, setRetryingId] = useState('')
   /**
    * 还款计划汇总:
@@ -148,8 +146,17 @@ export function RecurringTransactionsPage() {
   const [formLoanGenerateAll, setFormLoanGenerateAll] = useState(true) // 全部生成|只生成未还款
   const [formTags, setFormTags] = useState<string[]>(['固定收支'])
   const [formActive, setFormActive] = useState(true)
-  const [formError, setFormError] = useState('')
   const [submitting, setSubmitting] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+
+  const clearFieldError = (field: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[field]) return prev
+      const next = { ...prev }
+      delete next[field]
+      return next
+    })
+  }
 
   const loadData = async () => {
     if (!currentBookId) return
@@ -161,7 +168,7 @@ export function RecurringTransactionsPage() {
       ])
       setList(listData)
       setAccounts(accData)
-    } catch (e) { setError(errorMessage(e)) }
+    } catch (e) { toast.error(errorMessage(e, '加载固定收支失败')) }
     finally { setLoading(false) }
   }
 
@@ -189,8 +196,8 @@ export function RecurringTransactionsPage() {
     setFormLoanGenerateAll(true)
     setFormTags(['固定收支'])
     setFormActive(true)
-    setFormError('')
     setLoanPreview(null)
+    setFieldErrors({})
   }
 
   const openCreate = () => {
@@ -201,6 +208,7 @@ export function RecurringTransactionsPage() {
 
   const openEdit = (rt: RecurringTransaction) => {
     setEditingId(rt.id)
+    setFieldErrors({})
     setFormName(rt.name || '')
     setFormType(rt.type as 'INCOME' | 'EXPENSE' | 'TRANSFER')
     setFormAmount(String(rt.amount))
@@ -229,7 +237,6 @@ export function RecurringTransactionsPage() {
       const parts = rt.cron.split(' ')
       setFormLoanDay(Math.min(31, parseInt(parts[2]) || 1))
     }
-    setFormError('')
     setLoanPreview(null)
     setDialogOpen(true)
   }
@@ -251,7 +258,7 @@ export function RecurringTransactionsPage() {
         method: formLoanMethod,
       })
       setLoanPreview(preview)
-    } catch (e) { setFormError(errorMessage(e)) }
+    } catch (e) { toast.error(errorMessage(e, '计算还款计划预览失败')) }
     finally { setPreviewLoading(false) }
   }
 
@@ -279,16 +286,23 @@ export function RecurringTransactionsPage() {
 
   const handleSubmit = async () => {
     if (!currentBookId) return
-    setFormError('')
 
-    if (!formName.trim()) { setFormError('请输入名称'); return }
-    if (!formAccountId) { setFormError('请选择账户'); return }
-    if (formType === 'TRANSFER' && !formToAccountId) { setFormError('请选择目标账户'); return }
+    const errors: Record<string, string> = {}
+    if (!formName.trim()) errors.name = '请输入名称'
+    if (!formAccountId) errors.accountId = '请选择账户'
+    if (formType === 'TRANSFER' && !formToAccountId) errors.toAccountId = '请选择目标账户'
 
     const isLoan = formRecurringType === 'LOAN'
-    if (isLoan && !formCron) { setFormError('请设置还款日'); return }
+    if (isLoan && !formCron) errors.cron = '请设置还款日'
     const amount = parseFloat(formAmount)
-    if (!isLoan && (!amount || amount <= 0)) { setFormError('请输入有效金额'); return }
+    if (!isLoan && (!amount || amount <= 0)) errors.amount = '请输入有效金额'
+    if (isLoan) {
+      const loanTotal = parseFloat(formLoanTotal)
+      const loanTerm = parseInt(formLoanTermMonths)
+      if (!loanTotal || !loanTerm || !formLoanStartDate) errors.loan = '请填写完整的贷款信息'
+    }
+    if (Object.keys(errors).length > 0) { setFieldErrors(errors); return }
+    setFieldErrors({})
 
     setSubmitting(true)
     try {
@@ -312,9 +326,6 @@ export function RecurringTransactionsPage() {
         const loanTotal = parseFloat(formLoanTotal)
         const loanRate = parseFloat(formLoanRate)
         const loanTerm = parseInt(formLoanTermMonths)
-        if (!loanTotal || !loanTerm || !formLoanStartDate) {
-          setFormError('请填写完整的贷款信息'); setSubmitting(false); return
-        }
 
         if (editingId) {
           // 编辑模式：不更新 amount（贷款金额由系统计算）；修改利率时后端重算未生成期
@@ -347,20 +358,19 @@ export function RecurringTransactionsPage() {
       setDialogOpen(false)
       resetForm()
       await loadData()
-    } catch (e) { setFormError(errorMessage(e)) }
+    } catch (e) { toast.error(errorMessage(e, '保存固定收支失败')) }
     finally { setSubmitting(false) }
   }
 
   const openHistory = async (rt: RecurringTransaction) => {
     setHistoryTarget(rt)
     setHistoryList([])
-    setHistoryError('')
     setHistoryLoading(true)
     try {
       const rows = await recurringApi.executions(rt.id, 20)
       setHistoryList(rows)
     } catch (e) {
-      setHistoryError(errorMessage(e))
+      toast.error(errorMessage(e, '加载执行记录失败'))
     } finally {
       setHistoryLoading(false)
     }
@@ -368,7 +378,6 @@ export function RecurringTransactionsPage() {
 
   const handleRetryExecution = async (exec: RecurringExecution) => {
     setRetryingId(exec.id)
-    setHistoryError('')
     try {
       await recurringApi.retryExecution(exec.id)
       if (historyTarget) {
@@ -377,7 +386,7 @@ export function RecurringTransactionsPage() {
       }
       await loadData()
     } catch (e) {
-      setHistoryError(errorMessage(e))
+      toast.error(errorMessage(e, '重试失败'))
     } finally {
       setRetryingId('')
     }
@@ -389,14 +398,14 @@ export function RecurringTransactionsPage() {
       await recurringApi.delete(deleteTarget.id)
       setDeleteTarget(null)
       await loadData()
-    } catch (e) { setError(errorMessage(e)) }
+    } catch (e) { toast.error(errorMessage(e, '删除固定收支失败')) }
   }
 
   const handleToggle = async (rt: RecurringTransaction) => {
     try {
       await recurringApi.toggle(rt.id)
       await loadData()
-    } catch (e) { setError(errorMessage(e)) }
+    } catch (e) { toast.error(errorMessage(e, '操作失败')) }
   }
 
   const getCategoryGroup = (type: string) => {
@@ -407,12 +416,6 @@ export function RecurringTransactionsPage() {
 
   return (
     <div>
-      {error && (
-        <Alert variant="destructive" className="mb-6">
-          <AlertDescription>{error}</AlertDescription>
-        </Alert>
-      )}
-
       <div className="flex items-center justify-end mb-6">
         <Button onClick={openCreate} className="bg-primary hover:bg-primary/90 text-primary-foreground rounded-lg h-8 text-xs">
           <Plus size={14} /> 新增固定收支
@@ -619,9 +622,10 @@ export function RecurringTransactionsPage() {
                 aria-label="名称"
                 placeholder="固定收支名称"
                 value={formName}
-                onChange={(e) => { setFormName(e.target.value); setFormError('') }}
-                className="bg-background border-border h-9"
+                onChange={(e) => { setFormName(e.target.value); clearFieldError('name') }}
+                className={cn('bg-background border-border h-9', fieldErrors.name && 'border-destructive')}
               />
+              {fieldErrors.name && <p className="mt-1 text-xs text-destructive">{fieldErrors.name}</p>}
             </div>
 
             {/* 启用开关（编辑模式） */}
@@ -670,9 +674,10 @@ export function RecurringTransactionsPage() {
                     type="number" min="0" step="0.01"
                     placeholder="0.00"
                     value={formAmount}
-                    onChange={(e) => { setFormAmount(e.target.value); setFormError('') }}
-                    className="bg-background border-border h-9"
+                    onChange={(e) => { setFormAmount(e.target.value); clearFieldError('amount') }}
+                    className={cn('bg-background border-border h-9', fieldErrors.amount && 'border-destructive')}
                   />
+                  {fieldErrors.amount && <p className="mt-1 text-xs text-destructive">{fieldErrors.amount}</p>}
                 </div>
               </div>
             )}
@@ -682,24 +687,26 @@ export function RecurringTransactionsPage() {
               <Label className="text-xs text-muted-foreground mb-1 block">
                 {formType === 'TRANSFER' ? '源账户' : '账户'}
               </Label>
-              <Select value={formAccountId} onValueChange={setFormAccountId}>
-                <SelectTrigger className="bg-background border-border h-9"><SelectValue placeholder="选择账户" /></SelectTrigger>
+              <Select value={formAccountId} onValueChange={(v) => { setFormAccountId(v); clearFieldError('accountId') }}>
+                <SelectTrigger className={cn('bg-background border-border h-9', fieldErrors.accountId && 'border-destructive')}><SelectValue placeholder="选择账户" /></SelectTrigger>
                 <SelectContent>
                   {accounts.map((a) => <SelectItem key={a.id} value={a.id}>{accountLabel(a, multiOwnerAccounts)}</SelectItem>)}
                 </SelectContent>
               </Select>
+              {fieldErrors.accountId && <p className="mt-1 text-xs text-destructive">{fieldErrors.accountId}</p>}
             </div>
 
             {/* 目标账户（转账类型专用） */}
             {formType === 'TRANSFER' && (
               <div>
                 <Label className="text-xs text-muted-foreground mb-1 block">目标账户</Label>
-                <Select value={formToAccountId} onValueChange={setFormToAccountId}>
-                  <SelectTrigger className="bg-background border-border h-9"><SelectValue placeholder="选择目标账户" /></SelectTrigger>
+                <Select value={formToAccountId} onValueChange={(v) => { setFormToAccountId(v); clearFieldError('toAccountId') }}>
+                  <SelectTrigger className={cn('bg-background border-border h-9', fieldErrors.toAccountId && 'border-destructive')}><SelectValue placeholder="选择目标账户" /></SelectTrigger>
                   <SelectContent>
                     {accounts.filter((a) => a.id !== formAccountId).map((a) => <SelectItem key={a.id} value={a.id}>{accountLabel(a, multiOwnerAccounts)}</SelectItem>)}
                   </SelectContent>
                 </Select>
+                {fieldErrors.toAccountId && <p className="mt-1 text-xs text-destructive">{fieldErrors.toAccountId}</p>}
               </div>
             )}
 
@@ -771,7 +778,7 @@ export function RecurringTransactionsPage() {
                 <div className="flex gap-3">
                   <div className="flex-1">
                     <Label className="text-xs text-muted-foreground mb-1 block">贷款总额</Label>
-                    <Input aria-label="贷款总额" type="number" min="0" step="0.01" value={formLoanTotal} onChange={(e) => { setFormLoanTotal(e.target.value); setLoanPreview(null) }} className="bg-background border-border h-9" />
+                    <Input aria-label="贷款总额" type="number" min="0" step="0.01" value={formLoanTotal} onChange={(e) => { setFormLoanTotal(e.target.value); setLoanPreview(null); clearFieldError('loan') }} className={cn('bg-background border-border h-9', fieldErrors.loan && 'border-destructive')} />
                   </div>
                   <div className="flex-1">
                     <Label className="text-xs text-muted-foreground mb-1 block">年利率(%)</Label>
@@ -791,12 +798,13 @@ export function RecurringTransactionsPage() {
                   </div>
                   <div className="flex-1">
                     <Label className="text-xs text-muted-foreground mb-1 block">还款期数(月)</Label>
-                    <Input aria-label="还款期数" type="number" min="1" max="360" value={formLoanTermMonths} onChange={(e) => { setFormLoanTermMonths(e.target.value); setLoanPreview(null) }} className="bg-background border-border h-9" />
+                    <Input aria-label="还款期数" type="number" min="1" max="360" value={formLoanTermMonths} onChange={(e) => { setFormLoanTermMonths(e.target.value); setLoanPreview(null); clearFieldError('loan') }} className={cn('bg-background border-border h-9', fieldErrors.loan && 'border-destructive')} />
                   </div>
                 </div>
                 <div>
                   <Label className="text-xs text-muted-foreground mb-1 block">开始日期</Label>
-                  <DatePicker value={formLoanStartDate} onChange={(v) => { setFormLoanStartDate(v); setLoanPreview(null); const d = v ? dayjs(v).date() : 1; setFormLoanDay(d); setFormCron(`0 0 ${d} * *`) }} />
+                  <DatePicker value={formLoanStartDate} onChange={(v) => { setFormLoanStartDate(v); setLoanPreview(null); clearFieldError('loan'); clearFieldError('cron'); const d = v ? dayjs(v).date() : 1; setFormLoanDay(d); setFormCron(`0 0 ${d} * *`) }} className={fieldErrors.loan ? 'border-destructive' : undefined} />
+                  {fieldErrors.loan && <p className="mt-1 text-xs text-destructive">{fieldErrors.loan}</p>}
                 </div>
 
                 {/* 全部生成开关 */}
@@ -874,8 +882,9 @@ export function RecurringTransactionsPage() {
                       const d = Math.min(31, Math.max(1, parseInt(e.target.value) || 1))
                       setFormLoanDay(d)
                       setFormCron(`0 0 ${d} * *`)
+                      clearFieldError('cron')
                     }}
-                    className="w-20 h-9"
+                    className={cn('w-20 h-9', fieldErrors.cron && 'border-destructive')}
                   />
                   <span className="text-xs text-muted-foreground">号（当月无该日时自动落到月末）</span>
                 </div>
@@ -887,9 +896,8 @@ export function RecurringTransactionsPage() {
                   onHolidayPolicyChange={setFormHolidayPolicy}
                 />
               )}
+              {fieldErrors.cron && <p className="mt-1 text-xs text-destructive">{fieldErrors.cron}</p>}
             </div>
-
-            {formError && <p className="text-sm text-[#ef4444]">{formError}</p>}
           </div>
           </div>
           <DialogFooter className="shrink-0 border-t border-border px-6 py-4">
@@ -918,18 +926,13 @@ export function RecurringTransactionsPage() {
       </AlertDialog>
 
       {/* 执行记录 */}
-      <Dialog open={!!historyTarget} onOpenChange={() => { setHistoryTarget(null); setHistoryError('') }}>
+      <Dialog open={!!historyTarget} onOpenChange={() => setHistoryTarget(null)}>
         <DialogTrigger />
         <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col gap-0 overflow-hidden p-0">
           <DialogHeader className="shrink-0 border-b border-border px-6 py-4 pr-10">
             <DialogTitle>执行记录{historyTarget?.name ? ` · ${historyTarget.name}` : ''}</DialogTitle>
           </DialogHeader>
           <div className="flex-1 min-h-0 overflow-y-auto px-6 py-4 space-y-3">
-          {historyError && (
-            <Alert variant="destructive">
-              <AlertDescription>{historyError}</AlertDescription>
-            </Alert>
-          )}
           {historyLoading ? (
             <Spinner className="py-8" />
           ) : historyList.length === 0 ? (

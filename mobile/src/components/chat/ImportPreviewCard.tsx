@@ -7,6 +7,7 @@ import { useTheme, alpha, motion, semanticTypeColor, sheetShadow } from '@/theme
 import { Text } from '@/components/ui/Text';
 import { useChatStore } from '@/stores/chat';
 import { checkImport } from '@/services/import';
+import { showToast } from '@/components/chrome/Toast';
 import { MiniTable } from './MiniTable';
 import {
   ACCOUNT_TYPE_LABELS, RECORD_TYPE_LABELS, TYPE_TO_GROUP, adoptSuggestedAccountResolutions, computeImportProgress,
@@ -67,7 +68,6 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
   const { confirmAndContinue } = useChatStore();
   const [tab, setTab] = useState<'records' | 'accounts' | 'categories' | 'unrec'>('records');
   const [submitted, setSubmitted] = useState(false);
-  const [confirmError, setConfirmError] = useState('');
   // 底部选择弹窗(FormSheet)
   const [picker, setPicker] = useState<null | { kind: 'acct-existing' | 'acct-type' | 'cat-target' | 'unrec-type' | 'unrec-acct' | 'unrec-toacct' | 'unrec-cat' | 'transfer-toacct' | 'transfer-toacct-type' | 'owner-map'; key: string; type?: string }>(null);
   const [catSearch, setCatSearch] = useState('');
@@ -173,7 +173,7 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
     unrecognizedRecords: unrec,
     unrecognizedResolutions: effectiveUnrecRes,
   });
-  // 放行判定在服务端:点确认后由 confirm_import 裁决,未决原因经 confirmError 回显
+  // 放行判定在服务端:点确认后由 confirm_import 裁决,未决原因经 toast 提示
   // 「记录」只展示正常记录:未识别行只在「需处理」出现,避免同一条流水重复展示
 
   // 「将新建」的账户(源账户名 → 目标名),preview_import 回报
@@ -384,11 +384,10 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
   const handleCancel = () => {
     if (submitted) return;
     setSubmitted(true);
-    setConfirmError('');
     try {
       confirmAndContinue(accountBookId, toolCall.toolCallId, false);
     } catch (e: any) {
-      setConfirmError(e?.message || '请求失败');
+      showToast(e?.message || '请求失败');
       setSubmitted(false);
     }
   };
@@ -397,7 +396,6 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
   const handleConfirm = async () => {
     if (submitted) return;
     setSubmitted(true);
-    setConfirmError('');
     const overrides: Record<string, unknown> = {};
     if (aiArgs.attachmentId) overrides.attachmentId = aiArgs.attachmentId;
     // 账户映射：只提交完整项（existing 需 accountId，create 需 name+type）
@@ -443,7 +441,7 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
         ...(aiArgs.fixedType ? { fixedType: aiArgs.fixedType } : {}),
       });
       if (!check.canProceed) {
-        setConfirmError(check.blockReasons.join('；') || '服务端校验未通过');
+        showToast(check.blockReasons.join('；') || '服务端校验未通过');
         // 未识别行/缺转入账户转账未处理时,把用户带到能处置的 tab
         if ((check.unmatchedCategoryCount ?? 0) > 0) setTab('categories');
         else if (unresolvedTransfers > 0 || unresolvedOwnerCount > 0 || (check.skippedUnrecognized > 0 && !agreeSkipUnrecognized)) setTab('unrec');
@@ -452,7 +450,7 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
       }
       confirmAndContinue(accountBookId, toolCall.toolCallId, true, Object.keys(overrides).length > 0 ? overrides : undefined);
     } catch (e: any) {
-      setConfirmError(e?.message || '校验或确认失败');
+      showToast(e?.message || '校验或确认失败');
       setSubmitted(false);
     }
   };
@@ -846,11 +844,6 @@ export function ImportPreviewCard({ toolCall, bookId }: { toolCall: ToolCallEntr
       )}
 
       {/* 操作栏 */}
-      {confirmError ? (
-        <View style={{ borderRadius: 8, borderWidth: 1, borderColor: alpha(colors.expense, 0.4), backgroundColor: alpha(colors.expense, 0.08), padding: 8 }}>
-          <Text style={{ fontSize: 11, color: colors.expense }}>{confirmError}</Text>
-        </View>
-      ) : null}
       <View style={{ flexDirection: 'row', gap: 8 }}>
         <Pressable
           onPress={handleConfirm}

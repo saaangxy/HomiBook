@@ -5,6 +5,7 @@ import type { PreviewScope } from '../runtime/preview-scope.js'
 import type { ToolDef, ToolContext } from './types.js'
 import { refreshAccountBalance } from '../../account.js'
 import { attachmentIdsOfRecords, cleanupOrphanAttachments } from '../../attachment.js'
+import { softDeleteMany } from '../../soft-delete.js'
 
 export const batchDeleteRecordsTool: ToolDef = {
   name: 'batch_delete_records',
@@ -58,7 +59,7 @@ export const batchDeleteRecordsTool: ToolDef = {
     // 多对多:先记下这些流水挂的附件,删完后只清理不再被任何流水/聊天引用的
     const attachedIds = await attachmentIdsOfRecords(args.ids)
 
-    await prisma.record.deleteMany({ where: { id: { in: args.ids } } })
+    await softDeleteMany(prisma, 'record', { id: { in: args.ids } })
 
     await cleanupOrphanAttachments(attachedIds)
 

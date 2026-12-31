@@ -26,6 +26,7 @@ import { useAiAssistantEnabled } from '../stores/ai-enabled'
 import { OnboardingGuide, ONBOARDING_STEPS } from '../components/OnboardingGuide'
 import { authApi } from '../api/auth'
 import { toast } from 'sonner'
+import { errorMessage } from '@homibook/core'
 import {
   Book,
   LayoutDashboard,
@@ -39,6 +40,8 @@ import {
   Target,
   Repeat,
   ShieldCheck,
+  Trash2,
+  History,
   Compass,
   ChevronRight,
   X,
@@ -55,6 +58,8 @@ const allNavItems = [
   { path: '/budgets', label: '预算管理', icon: Target, iconName: 'budget' },
   { path: '/recurring', label: '固定收支', icon: Repeat, iconName: 'recurring' },
   { path: '/books', label: '账本管理', icon: Book, iconName: 'books' },
+  { path: '/trash', label: '回收站', icon: Trash2, iconName: 'trash' },
+  { path: '/operation-logs', label: '操作日志', icon: History, iconName: 'logs' },
   { path: '/admin/users', label: '用户管理', icon: Users, adminOnly: true, iconName: 'users' },
   { path: '/admin/ai-audit', label: 'AI审计', icon: ShieldCheck, adminOnly: true, iconName: 'audit' },
   { path: '/settings', label: '设置', icon: Settings, iconName: 'settings' },
@@ -205,7 +210,7 @@ export function MainLayout() {
   }
 
   useEffect(() => {
-    fetchBooks()
+    fetchBooks().catch((e) => toast.error(errorMessage(e, '加载账本列表失败')))
   }, [fetchBooks])
 
   const finishOnboarding = async () => {

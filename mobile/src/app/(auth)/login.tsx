@@ -9,6 +9,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Button } from '@/components/ui/Button';
 import { Text } from '@/components/ui/Text';
 import { FadeInView } from '@/components/FadeInView';
+import { showToast } from '@/components/chrome/Toast';
 
 type LoginMode = 'password' | 'apikey';
 
@@ -24,7 +25,6 @@ export default function LoginScreen() {
   const [apiKey, setApiKey] = useState('');
   const [showSecret, setShowSecret] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
 
   const effectiveServerId = serverId ?? currentServer?.id ?? servers[0]?.id ?? null;
 
@@ -40,21 +40,20 @@ export default function LoginScreen() {
 
   const handleLogin = async () => {
     if (!effectiveServerId) {
-      setError('请先添加服务器');
+      showToast('请先添加服务器');
       return;
     }
-    setError('');
     setLoading(true);
     try {
       if (mode === 'password') {
         if (!account || !password) {
-          setError('请输入账号与密码');
+          showToast('请输入账号与密码');
           return;
         }
         await login(account, password, effectiveServerId ?? '');
       } else {
         if (!apiKey.startsWith('homibook_')) {
-          setError('API Key 应以 homibook_ 开头');
+          showToast('API Key 应以 homibook_ 开头');
           return;
         }
         await loginWithApiKey(apiKey, effectiveServerId ?? '');
@@ -64,7 +63,7 @@ export default function LoginScreen() {
     } catch (e) {
       await haptics.warn();
       // 展示真实报错信息(联调排雷),避免一律吞成「登录失败」
-      setError(e instanceof Error ? e.message : '登录失败,请重试');
+      showToast(e instanceof Error ? e.message : '登录失败,请重试');
     } finally {
       setLoading(false);
     }
@@ -150,7 +149,6 @@ export default function LoginScreen() {
                       key={m}
                       onPress={() => {
                         setMode(m);
-                        setError('');
                         haptics.tap();
                       }}
                       style={{
@@ -210,13 +208,6 @@ export default function LoginScreen() {
                     在网页端「设置 → API Key」创建。Key 仅保存在本机安全存储,适合长期免密登录。
                   </Text>
                 </>
-              )}
-
-              {/* 错误提示 */}
-              {!!error && (
-                <View style={{ backgroundColor: colors.elevated, borderWidth: 1, borderColor: colors.expense, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 16 }}>
-                  <Text variant="expense" style={{ fontSize: 13 }}>{error}</Text>
-                </View>
               )}
 
               <Button title="登 录" onPress={handleLogin} loading={loading} size="lg" />

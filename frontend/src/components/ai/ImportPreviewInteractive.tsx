@@ -2,7 +2,9 @@ import { useState, useEffect } from 'react'
 import { cn } from '@/lib/utils'
 import { markSubmitted, isSubmitted, clearSubmitted } from '@/lib/ai-submit'
 import { ACCOUNT_TYPE_LABELS, type AccountType } from '@/api/account'
+import { toast } from 'sonner'
 import {
+  errorMessage,
   accountLabel, isMultiOwnerAccounts, adoptSuggestedAccountResolutions, computeImportProgress, initAccountResolutions,
   RECORD_TYPE_LABELS, TYPE_TO_GROUP as coreTypeToGroup, type AccountResolution,
   initCategoryResolutionEntries,
@@ -251,7 +253,6 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
   const [comboOpen, setComboOpen] = useState<string | null>(null)
   const [categorySearch, setCategorySearch] = useState('')
 
-  const [confirmError, setConfirmError] = useState<string | null>(null)
   // 正在向服务端校验(与手动向导「下一步」同一道裁决)
   const [checking, setChecking] = useState(false)
 
@@ -979,12 +980,6 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
 
       {/* 操作栏 */}
       <div className="border-t pt-2 space-y-1.5">
-        {confirmError && (
-          <div className="text-xs text-[#ef4444] bg-red-500/10 border border-red-500/30 rounded p-2">
-            {confirmError}
-          </div>
-        )}
-
         <div className="flex items-center gap-2">
           <Button
             size="sm"
@@ -992,7 +987,6 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
             disabled={showSubmitted || checking}
             onClick={async () => {
               if (!toolCallId) return
-              setConfirmError(null)
               setChecking(true)
               try {
                 if (toolCallId) {
@@ -1047,7 +1041,7 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
                     ...(aiArgs?.fixedType ? { fixedType: aiArgs.fixedType } : {}),
                   })
                   if (!check.canProceed) {
-                    setConfirmError(check.blockReasons.join('；') || '服务端校验未通过')
+                    toast.error(check.blockReasons.join('；') || '服务端校验未通过')
                     // 仍有未匹配分类时优先带用户到分类页签;否则未识别行/缺转入账户未处理时带到「需处理」
                     if ((check.unmatchedCategoryCount ?? 0) > 0) setTab('unmatchedCategories')
                     else if (unresolvedTransfers > 0 || unresolvedOwnerCount > 0 || (check.skippedUnrecognized > 0 && !agreeSkipUnrecognized)) setTab('unrecognized')
@@ -1065,7 +1059,7 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
                 // 成功：保持 submitted 标记，按钮禁用+spinner，防止重复点击
                 // 后端返回 confirmed:true 后，isConfirmed 切换为「已确认」并移除按钮
               } catch (err) {
-                setConfirmError(err instanceof Error ? err.message : '校验或确认失败')
+                toast.error(errorMessage(err, '校验或确认失败'))
                 clearSubmitted(toolCallId) // 出错复位，允许重试
               } finally {
                 setChecking(false)

@@ -7,7 +7,7 @@ import {
   apikeyApi, importExportApi, settingsApi,
   type AccountMapping, type ApiKeyItem, type CategoryMapping, type DictItem,
 } from '@/services/settings';
-import { Btn, Chips, ErrorText, LabeledInput, OptionModal, useInputStyle } from './shared';
+import { Btn, Chips, LabeledInput, OptionModal, useInputStyle } from './shared';
 import { useConfirm } from '@/components/chrome/ConfirmSheet';
 import { showToast } from '@/components/chrome/Toast';
 import * as Clipboard from 'expo-clipboard';
@@ -61,25 +61,23 @@ export function DictManager() {
   const [group, setGroup] = useState(DICT_GROUPS[0].key);
   const [items, setItems] = useState<DictItem[]>([]);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
   const [editing, setEditing] = useState<DictItem | null>(null);
   const [adding, setAdding] = useState(false);
   const [label, setLabel] = useState('');
   const [code, setCode] = useState('');
   const [order, setOrder] = useState('0');
-  const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   // 危险操作二次确认(ConfirmSheet 已上提到页面层,通过 useConfirm 触发)
   const confirm = useConfirm();
 
   const load = useCallback(async (g: string) => {
     setLoading(true);
-    setError('');
     try {
       setItems(await settingsApi.getDictionary(g));
     } catch (e: any) {
-      setError(e?.message ?? '加载字典失败');
+      showToast(e?.message ?? '加载字典失败');
     } finally {
       setLoading(false);
     }
@@ -87,14 +85,14 @@ export function DictManager() {
 
   useEffect(() => { load(group); }, [group, load]);
 
-  const resetForm = () => { setLabel(''); setCode(''); setOrder('0'); setFormError(''); setSaving(false); };
+  const resetForm = () => { setLabel(''); setCode(''); setOrder('0'); setSaving(false); setErrors({}); };
   const openAdd = () => { resetForm(); setEditing(null); setAdding(true); };
-  const openEdit = (item: DictItem) => { setLabel(item.label); setCode(item.code); setOrder(String(item.order)); setFormError(''); setEditing(item); setAdding(true); };
+  const openEdit = (item: DictItem) => { setLabel(item.label); setCode(item.code); setOrder(String(item.order)); setEditing(item); setAdding(true); setErrors({}); };
 
   const submit = async () => {
-    if (!label.trim()) { setFormError('请输入名称'); return; }
+    if (!label.trim()) { setErrors({ label: '请输入名称' }); return; }
+    setErrors({});
     setSaving(true);
-    setFormError('');
     try {
       if (editing) {
         await settingsApi.updateDictionaryItem(editing.id, { code: code.trim() || undefined, label: label.trim(), order: parseInt(order) || 0 });
@@ -107,7 +105,7 @@ export function DictManager() {
       resetForm();
       await load(group);
     } catch (e: any) {
-      setFormError(e?.message ?? '保存失败');
+      showToast(e?.message ?? '保存失败');
     } finally {
       setSaving(false);
     }
@@ -133,7 +131,6 @@ export function DictManager() {
   return (
     <View style={{ gap: 12 }}>
       <Chips options={DICT_GROUPS.map((g) => ({ value: g.key, label: g.label }))} value={group} onChange={setGroup} />
-      <ErrorText msg={error} />
       <HeadRow title={groupLabel} btnTitle="添加" onBtn={openAdd} />
       {loading ? (
         <Text variant="muted" style={{ fontSize: 12.5, textAlign: 'center', paddingVertical: 16 }}>加载中...</Text>
@@ -158,8 +155,7 @@ export function DictManager() {
         <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 28 }} onPress={() => setAdding(false)}>
           <Pressable style={[{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 12 }, glassCardStyle(palette)]} onPress={() => {}}>
             <Text style={{ fontSize: 16, fontWeight: '700' }}>{editing ? '编辑字典项' : `添加${groupLabel}`}</Text>
-            <ErrorText msg={formError} />
-            <LabeledInput label="名称" value={label} onChangeText={(v) => { setLabel(v); setFormError(''); }} placeholder="显示名称" />
+            <LabeledInput label="名称" value={label} onChangeText={(v) => { setLabel(v); setErrors((e) => ({ ...e, label: '' })); }} placeholder="显示名称" error={errors.label} />
             <LabeledInput label="编码(留空则与名称相同)" value={code} onChangeText={setCode} placeholder="唯一编码" />
             <LabeledInput label="排序" value={order} onChangeText={setOrder} keyboardType="numeric" />
             <View style={{ flexDirection: 'row', gap: 10 }}>
@@ -181,11 +177,10 @@ export function ApiKeyManager() {
   const { colors, palette } = useTheme();
   const [keys, setKeys] = useState<ApiKeyItem[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState('');
-  const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const [created, setCreated] = useState<string | null>(null);
 
   // 危险操作二次确认(ConfirmSheet 已上提到页面层,通过 useConfirm 触发)
@@ -193,11 +188,10 @@ export function ApiKeyManager() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    setError('');
     try {
       setKeys(await apikeyApi.list());
     } catch (e: any) {
-      setError(e?.message ?? '加载失败');
+      showToast(e?.message ?? '加载失败');
     } finally {
       setLoading(false);
     }
@@ -206,9 +200,9 @@ export function ApiKeyManager() {
   useEffect(() => { load(); }, [load]);
 
   const submit = async () => {
-    if (!name.trim()) { setFormError('请输入名称'); return; }
+    if (!name.trim()) { setErrors({ name: '请输入名称' }); return; }
+    setErrors({});
     setSaving(true);
-    setFormError('');
     try {
       const res = await apikeyApi.create({ name: name.trim() });
       setCreated(res.key);
@@ -216,7 +210,7 @@ export function ApiKeyManager() {
       setName('');
       await load();
     } catch (e: any) {
-      setFormError(e?.message ?? '创建失败');
+      showToast(e?.message ?? '创建失败');
     } finally {
       setSaving(false);
     }
@@ -251,8 +245,7 @@ export function ApiKeyManager() {
           <Btn title="我已复制,关闭提示" variant="secondary" onPress={() => setCreated(null)} />
         </View>
       )}
-      <ErrorText msg={error} />
-      <HeadRow title={`共 ${keys.length} 个 API Key`} btnTitle="创建 API Key" onBtn={() => { setName(''); setFormError(''); setCreating(true); }} />
+      <HeadRow title={`共 ${keys.length} 个 API Key`} btnTitle="创建 API Key" onBtn={() => { setName(''); setErrors({}); setCreating(true); }} />
       {loading ? (
         <Text variant="muted" style={{ fontSize: 12.5, textAlign: 'center', paddingVertical: 16 }}>加载中...</Text>
       ) : keys.length === 0 ? (
@@ -279,8 +272,7 @@ export function ApiKeyManager() {
         <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 28 }} onPress={() => setCreating(false)}>
           <Pressable style={[{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 12 }, glassCardStyle(palette)]} onPress={() => {}}>
             <Text style={{ fontSize: 16, fontWeight: '700' }}>创建 API Key</Text>
-            <ErrorText msg={formError} />
-            <LabeledInput label="名称" value={name} onChangeText={(v) => { setName(v); setFormError(''); }} placeholder="例如:数据分析脚本" />
+            <LabeledInput label="名称" value={name} onChangeText={(v) => { setName(v); setErrors((e) => ({ ...e, name: '' })); }} placeholder="例如:数据分析脚本" error={errors.name} />
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <Btn title="取消" variant="secondary" onPress={() => setCreating(false)} />
               <Btn title="创建" onPress={submit} loading={saving} />
@@ -308,7 +300,6 @@ export function CategoryMappingManager({ dictGroups: _dictGroups }: { dictGroups
   const [source, setSource] = useState('alipay');
   const [items, setItems] = useState<CategoryMapping[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<CategoryMapping | null>(null);
   const [srcCategory, setSrcCategory] = useState('');
@@ -318,19 +309,18 @@ export function CategoryMappingManager({ dictGroups: _dictGroups }: { dictGroups
   const [targetCode, setTargetCode] = useState('');
   const [dicts, setDicts] = useState<{ code: string; label: string }[]>([]);
   const [dictPick, setDictPick] = useState(false);
-  const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   // 危险操作二次确认(ConfirmSheet 已上提到页面层,通过 useConfirm 触发)
   const confirm = useConfirm();
 
   const load = useCallback(async (src: string) => {
     setLoading(true);
-    setError('');
     try {
       setItems((await importExportApi.getMappings(src)).mappings);
     } catch (e: any) {
-      setError(e?.message ?? '加载失败');
+      showToast(e?.message ?? '加载失败');
     } finally {
       setLoading(false);
     }
@@ -349,10 +339,12 @@ export function CategoryMappingManager({ dictGroups: _dictGroups }: { dictGroups
   }, [recordType]);
 
   const submit = async () => {
-    if (!srcCategory.trim()) { setFormError('请输入CSV分类名'); return; }
-    if (!targetCode) { setFormError('请选择目标系统分类'); return; }
+    const errs: Record<string, string> = {};
+    if (!srcCategory.trim()) errs.srcCategory = '请输入CSV分类名';
+    if (!targetCode) errs.targetCode = '请选择目标系统分类';
+    if (Object.keys(errs).length > 0) { setErrors(errs); return; }
+    setErrors({});
     setSaving(true);
-    setFormError('');
     try {
       if (editing) await importExportApi.deleteMapping(editing.id);
       await importExportApi.saveMappings([{
@@ -367,7 +359,7 @@ export function CategoryMappingManager({ dictGroups: _dictGroups }: { dictGroups
       setFormOpen(false);
       await load(source);
     } catch (e: any) {
-      setFormError(e?.message ?? '保存失败');
+      showToast(e?.message ?? '保存失败');
     } finally {
       setSaving(false);
     }
@@ -395,7 +387,7 @@ export function CategoryMappingManager({ dictGroups: _dictGroups }: { dictGroups
     setDesc(m.descriptionContains || '');
     setRecordType(m.recordType || '__all__');
     setTargetCode(m.targetCategoryCode);
-    setFormError('');
+    setErrors({});
     setFormOpen(true);
   };
 
@@ -404,8 +396,7 @@ export function CategoryMappingManager({ dictGroups: _dictGroups }: { dictGroups
   return (
     <View style={{ gap: 12 }}>
       <Text variant="muted" style={{ fontSize: 12 }}>将 CSV 交易分类映射到系统分类编码,导入时自动匹配。匹配项多的规则优先。</Text>
-      <ErrorText msg={error} />
-      <HeadRow title="数据来源" btnTitle="新增映射" onBtn={() => { setEditing(null); setSrcCategory(''); setPayer(''); setDesc(''); setRecordType('__all__'); setTargetCode(''); setFormError(''); setFormOpen(true); }} />
+      <HeadRow title="数据来源" btnTitle="新增映射" onBtn={() => { setEditing(null); setSrcCategory(''); setPayer(''); setDesc(''); setRecordType('__all__'); setTargetCode(''); setErrors({}); setFormOpen(true); }} />
       <Chips options={MAPPING_SOURCES} value={source} onChange={setSource} />
       {loading ? (
         <Text variant="muted" style={{ fontSize: 12.5, textAlign: 'center', paddingVertical: 16 }}>加载中...</Text>
@@ -437,13 +428,12 @@ export function CategoryMappingManager({ dictGroups: _dictGroups }: { dictGroups
           <ScrollView style={{ maxHeight: '80%' }} keyboardShouldPersistTaps="handled">
             <Pressable style={[{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 12 }, glassCardStyle(palette)]} onPress={() => {}}>
               <Text style={{ fontSize: 16, fontWeight: '700' }}>{editing ? '编辑分类映射' : '新增分类映射'}</Text>
-              <ErrorText msg={formError} />
-              <LabeledInput label="CSV 原始分类名" value={srcCategory} onChangeText={(v) => { setSrcCategory(v); setFormError(''); }} placeholder="例如:餐饮美食" />
+              <LabeledInput label="CSV 原始分类名" value={srcCategory} onChangeText={(v) => { setSrcCategory(v); setErrors((e) => ({ ...e, srcCategory: '' })); }} placeholder="例如:餐饮美食" error={errors.srcCategory} />
               <LabeledInput label="交易方正则 (可选)" value={payer} onChangeText={setPayer} placeholder="例如:麦当劳|肯德基" />
               <LabeledInput label="商品说明正则 (可选)" value={desc} onChangeText={setDesc} placeholder="例如:早餐|午餐" />
               <View style={{ gap: 5 }}>
                 <Text variant="muted" style={{ fontSize: 11.5 }}>记录类型 (可选)</Text>
-                <Chips options={RECORD_TYPE_OPTIONS} value={recordType} onChange={(v) => { setRecordType(v); setTargetCode(''); }} />
+                <Chips options={RECORD_TYPE_OPTIONS} value={recordType} onChange={(v) => { setRecordType(v); setTargetCode(''); setErrors((e) => ({ ...e, targetCode: '' })); }} />
               </View>
               <View style={{ gap: 5 }}>
                 <Text variant="muted" style={{ fontSize: 11.5 }}>目标系统分类</Text>
@@ -452,6 +442,7 @@ export function CategoryMappingManager({ dictGroups: _dictGroups }: { dictGroups
                     {(dicts.find((d) => d.code === targetCode)?.label ?? targetCode) || '选择系统分类...'}
                   </Text>
                 </Pressable>
+                {errors.targetCode ? <Text style={{ fontSize: 11.5, color: colors.expense }}>{errors.targetCode}</Text> : null}
               </View>
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <Btn title="取消" variant="secondary" onPress={() => setFormOpen(false)} />
@@ -469,7 +460,7 @@ export function CategoryMappingManager({ dictGroups: _dictGroups }: { dictGroups
         options={dicts.map((d) => ({ value: d.code, label: d.label }))}
         value={targetCode}
         onClose={() => setDictPick(false)}
-        onSelect={setTargetCode}
+        onSelect={(v) => { setTargetCode(v); setErrors((e) => ({ ...e, targetCode: '' })); }}
       />
 
       {/* 删除二次确认已上提到页面层 ConfirmProvider */}
@@ -483,26 +474,24 @@ export function AccountMappingManager() {
   const [source, setSource] = useState('alipay');
   const [items, setItems] = useState<AccountMapping[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<AccountMapping | null>(null);
   const [srcName, setSrcName] = useState('');
   const [payer, setPayer] = useState('');
   const [desc, setDesc] = useState('');
   const [targetName, setTargetName] = useState('');
-  const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState<Record<string, string>>({});
 
   // 危险操作二次确认(ConfirmSheet 已上提到页面层,通过 useConfirm 触发)
   const confirm = useConfirm();
 
   const load = useCallback(async (src: string) => {
     setLoading(true);
-    setError('');
     try {
       setItems((await importExportApi.getAccountMappings(src)).mappings);
     } catch (e: any) {
-      setError(e?.message ?? '加载失败');
+      showToast(e?.message ?? '加载失败');
     } finally {
       setLoading(false);
     }
@@ -510,13 +499,15 @@ export function AccountMappingManager() {
 
   useEffect(() => { load(source); }, [source, load]);
 
-  const resetForm = () => { setSrcName(''); setPayer(''); setDesc(''); setTargetName(''); setFormError(''); };
+  const resetForm = () => { setSrcName(''); setPayer(''); setDesc(''); setTargetName(''); setErrors({}); };
 
   const submit = async () => {
-    if (!srcName.trim()) { setFormError('请输入CSV原始账户名'); return; }
-    if (!targetName.trim()) { setFormError('请输入目标账户名称'); return; }
+    const errs: Record<string, string> = {};
+    if (!srcName.trim()) errs.srcName = '请输入CSV原始账户名';
+    if (!targetName.trim()) errs.targetName = '请输入目标账户名称';
+    if (Object.keys(errs).length > 0) { setErrors(errs); return; }
+    setErrors({});
     setSaving(true);
-    setFormError('');
     try {
       if (editing) await importExportApi.deleteAccountMapping(editing.id);
       await importExportApi.saveAccountMappings([{
@@ -531,7 +522,7 @@ export function AccountMappingManager() {
       resetForm();
       await load(source);
     } catch (e: any) {
-      setFormError(e?.message ?? '保存失败');
+      showToast(e?.message ?? '保存失败');
     } finally {
       setSaving(false);
     }
@@ -555,7 +546,6 @@ export function AccountMappingManager() {
   return (
     <View style={{ gap: 12 }}>
       <Text variant="muted" style={{ fontSize: 12 }}>将 CSV 账户名映射到系统账户,导入时自动匹配。</Text>
-      <ErrorText msg={error} />
       <HeadRow title="数据来源" btnTitle="新增映射" onBtn={() => { setEditing(null); resetForm(); setFormOpen(true); }} />
       <Chips options={MAPPING_SOURCES} value={source} onChange={setSource} />
       {loading ? (
@@ -573,7 +563,7 @@ export function AccountMappingManager() {
                   {!m.payerContains && !m.descriptionContains ? '无条件限制' : ''}
                 </Text>
               </View>
-              <OpIcon onPress={() => { setEditing(m); setSrcName(m.sourceAccountName); setPayer(m.payerContains || ''); setDesc(m.descriptionContains || ''); setTargetName(m.targetAccountName); setFormError(''); setFormOpen(true); }}>
+              <OpIcon onPress={() => { setEditing(m); setSrcName(m.sourceAccountName); setPayer(m.payerContains || ''); setDesc(m.descriptionContains || ''); setTargetName(m.targetAccountName); setErrors({}); setFormOpen(true); }}>
                 <Pencil size={14} color={colors.mutedForeground} />
               </OpIcon>
               <OpIcon onPress={() => confirmDelete(m)}><Trash2 size={14} color={colors.expense} /></OpIcon>
@@ -588,11 +578,10 @@ export function AccountMappingManager() {
           <ScrollView keyboardShouldPersistTaps="handled">
             <Pressable style={[{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 12 }, glassCardStyle(palette)]} onPress={() => {}}>
               <Text style={{ fontSize: 16, fontWeight: '700' }}>{editing ? '编辑账户映射' : '新增账户映射'}</Text>
-              <ErrorText msg={formError} />
-              <LabeledInput label="CSV 原始账户名" value={srcName} onChangeText={(v) => { setSrcName(v); setFormError(''); }} placeholder="例如:花呗、招商银行储蓄卡(8888)" />
+              <LabeledInput label="CSV 原始账户名" value={srcName} onChangeText={(v) => { setSrcName(v); setErrors((e) => ({ ...e, srcName: '' })); }} placeholder="例如:花呗、招商银行储蓄卡(8888)" error={errors.srcName} />
               <LabeledInput label="交易方正则 (可选)" value={payer} onChangeText={setPayer} placeholder="留空则不限制" />
               <LabeledInput label="商品说明正则 (可选)" value={desc} onChangeText={setDesc} placeholder="留空则不限制" />
-              <LabeledInput label="目标账户名称" value={targetName} onChangeText={(v) => { setTargetName(v); setFormError(''); }} placeholder="例如:支付宝、招商银行" />
+              <LabeledInput label="目标账户名称" value={targetName} onChangeText={(v) => { setTargetName(v); setErrors((e) => ({ ...e, targetName: '' })); }} placeholder="例如:支付宝、招商银行" error={errors.targetName} />
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <Btn title="取消" variant="secondary" onPress={() => setFormOpen(false)} />
                 <Btn title={editing ? '保存' : '添加'} onPress={submit} loading={saving} />

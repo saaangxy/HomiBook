@@ -8,7 +8,7 @@ import { useAuth } from '@/stores/auth';
 import { Screen } from '@/components/Screen';
 import { Card } from '@/components/ui/Card';
 import { Text } from '@/components/ui/Text';
-import { Btn, Chips, ErrorText, Field, LabeledInput, Slider } from '@/components/settings/shared';
+import { Btn, Chips, Field, LabeledInput, Slider } from '@/components/settings/shared';
 import { Live2DAvatarSettings } from '@/components/settings/Live2DAvatarSettings';
 import { ConfirmProvider, useConfirm } from '@/components/chrome/ConfirmSheet';
 import { FormSheet } from '@/components/chrome/FormSheet';
@@ -234,7 +234,6 @@ function AvatarStudioContent() {
   const [previewExpanded, setPreviewExpanded] = useState(false);
   /** 预览是否显示校准光圈（与 Web 端一致，默认开启） */
   const [showGuides, setShowGuides] = useState(true);
-  const [error, setError] = useState('');
   const [importUrl, setImportUrl] = useState('');
   /** 在线市场：来源 / 关键词 / 列表 / 分页 / 导入中 */
   const [marketSource, setMarketSource] = useState<PetxMarketSourceId>('openpets');
@@ -243,20 +242,17 @@ function AvatarStudioContent() {
   const [marketTotal, setMarketTotal] = useState(0);
   const [marketPage, setMarketPage] = useState(1);
   const [marketLoading, setMarketLoading] = useState(false);
-  const [marketError, setMarketError] = useState('');
   const [marketImporting, setMarketImporting] = useState('');
   /** 角色台词编辑：原始文本、AI 提示词与生成状态 */
   const [linesText, setLinesText] = useState('');
   const [linePrompt, setLinePrompt] = useState('');
   const [generatingLines, setGeneratingLines] = useState(false);
-  const [lineError, setLineError] = useState('');
   const linesKeyRef = useRef('');
   const sizeBounds = petSizeBounds(viewportWidth);
   /** 预览区放大时为模型大小上限，收起时为 300dp */
   const previewBox = previewExpanded ? sizeBounds.max : Math.min(300, sizeBounds.max);
 
   const load = useCallback(async () => {
-    setError('');
     try {
       const [configRes, builtin, uploaded, coreRes] = await Promise.all([
         fetchLive2DAvatarConfig().catch(() => ({ config: null })),
@@ -270,7 +266,7 @@ function AvatarStudioContent() {
       setPacks([...builtin, ...uploaded.map((row) => toPack(row, userId))]);
       setCore(coreRes);
     } catch (e) {
-      setError(e instanceof Error ? e.message : '加载失败');
+      showToast(e instanceof Error ? e.message : '加载失败');
     } finally {
       setLoading(false);
     }
@@ -300,7 +296,6 @@ function AvatarStudioContent() {
   const loadMarket = async (source: PetxMarketSourceId, query: string, page = 1) => {
     const reqId = ++marketReqRef.current;
     setMarketLoading(true);
-    setMarketError('');
     try {
       const res = await fetchPetxMarket(source, query.trim(), page, MARKET_PAGE_SIZE);
       if (reqId !== marketReqRef.current) return;
@@ -312,7 +307,6 @@ function AvatarStudioContent() {
       setMarketPets([]);
       setMarketTotal(0);
       const msg = e instanceof Error ? e.message : '市场加载失败';
-      setMarketError(msg);
       showToast(msg);
     } finally {
       if (reqId === marketReqRef.current) setMarketLoading(false);
@@ -395,7 +389,6 @@ function AvatarStudioContent() {
     linesKeyRef.current = linesKey;
     setLinesText((draft.interactionTexts ?? []).join('\n'));
     setLinePrompt('');
-    setLineError('');
   }, [draft, linesKey]);
 
   const handleGenerateLines = async () => {
@@ -406,7 +399,6 @@ function AvatarStudioContent() {
         : draft.packName || '桌宠'
       : avatarDisplayName(draft.modelId, draft.modelName, draft.avatarNames) || draft.modelId || '桌宠';
     setGeneratingLines(true);
-    setLineError('');
     try {
       const res = await generateAvatarLines({
         name,
@@ -421,7 +413,7 @@ function AvatarStudioContent() {
       setLinesText(lines.join('\n'));
       patch({ interactionTexts: lines });
     } catch (e) {
-      setLineError(e instanceof Error && e.message ? e.message : 'AI 生成台词失败');
+      showToast(e instanceof Error && e.message ? e.message : 'AI 生成台词失败');
     } finally {
       setGeneratingLines(false);
     }
@@ -591,7 +583,6 @@ function AvatarStudioContent() {
   const handleSave = async () => {
     if (!draft || !dirty) return;
     setSaving(true);
-    setError('');
     try {
       // 保存前把当前设置写回当前形象的快照，下次切回来能恢复
       const next = syncActiveProfile(draft);
@@ -608,7 +599,7 @@ function AvatarStudioContent() {
       refreshLive2DAvatar();
       showToast(editingActive ? '形象已更新' : '已保存该形象配置');
     } catch (e) {
-      setError(e instanceof Error ? e.message : '保存失败');
+      showToast(e instanceof Error ? e.message : '保存失败');
     } finally {
       setSaving(false);
     }
@@ -617,7 +608,6 @@ function AvatarStudioContent() {
   const handleRevert = () => {
     if (!saved) return;
     setDraft(saved);
-    setError('');
   };
 
   /** 切换形象类型：套用该类型下当前形象的快照 */
@@ -700,7 +690,6 @@ function AvatarStudioContent() {
   const handleMarketImport = async (pet: PetxMarketPet) => {
     const key = `${pet.source}:${pet.id}`;
     setMarketImporting(key);
-    setMarketError('');
     try {
       const res = await importPetxMarketPack(pet.source, pet.id);
       const merged = await reloadPacks();
@@ -709,7 +698,6 @@ function AvatarStudioContent() {
       showToast('形象已导入');
     } catch (e) {
       const msg = e instanceof Error ? e.message : '导入失败';
-      setMarketError(msg);
       showToast(msg);
     } finally {
       setMarketImporting('');
@@ -927,7 +915,6 @@ function AvatarStudioContent() {
                 />
               </View>
             </View>
-            {lineError ? <Text style={{ fontSize: 11.5, color: colors.expense }}>{lineError}</Text> : null}
             <View style={{ gap: 6, marginTop: 4 }}>
               <Text variant="muted" style={{ fontSize: 11.5 }}>AI 语境台词</Text>
               <Chips
@@ -1475,8 +1462,7 @@ function AvatarStudioContent() {
                         loading={marketLoading}
                       />
                     </View>
-                    <ErrorText msg={marketError} />
-                    {!marketLoading && marketPets.length === 0 && !marketError && (
+                    {!marketLoading && marketPets.length === 0 && (
                       <Text variant="muted" style={{ fontSize: 11.5, textAlign: 'center', paddingVertical: 12 }}>
                         这个来源暂无可用形象，换个来源或关键词试试
                       </Text>
@@ -1538,7 +1524,6 @@ function AvatarStudioContent() {
                 </>
               )}
 
-              <ErrorText msg={error} />
             </>
           )}
         </ScrollView>

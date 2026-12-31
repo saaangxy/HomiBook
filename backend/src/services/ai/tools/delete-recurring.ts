@@ -2,6 +2,7 @@ import { prisma } from '../../../app.js'
 import { LOAN_INTEREST_METHOD_LABELS, RECURRING_TYPE_LABELS } from '@homibook/core'
 import { desensitize, ToolError } from '../security.js'
 import { genericPreview, type ConfirmPreview } from '../runtime/preview-format.js'
+import { softDeleteMany } from '../../soft-delete.js'
 import type { PreviewScope } from '../runtime/preview-scope.js'
 import type { ToolDef, ToolContext } from './types.js'
 
@@ -65,8 +66,8 @@ export const deleteRecurringTool: ToolDef = {
       throw new ToolError('无权删除该记录', false)
     }
 
-    await prisma.repaymentPlan.deleteMany({ where: { recurringTransactionId: args.id } })
-    await prisma.recurringTransaction.delete({ where: { id: args.id } })
+    // 软删除进回收站：保留还款计划与执行记录，恢复时一致还原
+    await softDeleteMany(prisma, 'recurringTransaction', { id: args.id })
 
     return desensitize({ deleted: true })
   },

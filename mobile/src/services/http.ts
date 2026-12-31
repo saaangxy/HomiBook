@@ -45,11 +45,17 @@ export function isCredentialExpired(cred: Credential | null): boolean {
 export class ApiError extends Error {
   /** 0 = 网络/超时类错误 */
   status: number;
-  constructor(status: number, message: string) {
+  /** 响应体数据（如 409 回收站恢复冲突清单） */
+  data?: unknown;
+  constructor(status: number, message: string, data?: unknown) {
     super(message);
     this.status = status;
+    this.data = data;
   }
 }
+
+/** A7 操作日志来源标识：移动端统一带 X-Client: app（Web 端带 web） */
+const CLIENT_HEADERS = { 'X-Client': 'app' };
 
 let currentBaseUrl = '';
 let onUnauthorized: (() => void) | null = null;
@@ -123,6 +129,7 @@ async function request<T>(method: string, path: string, body?: unknown, opts?: R
     const res = await fetch(`${currentBaseUrl}${buildQuery(path, opts?.query)}`, {
       method,
       headers: {
+        ...CLIENT_HEADERS,
         // 有 body 时才设置 Content-Type：DELETE 等无 body 请求若带 JSON 头，
         // Fastify 会以「Body cannot be empty」直接 400
         ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
@@ -143,7 +150,7 @@ async function request<T>(method: string, path: string, body?: unknown, opts?: R
     }
     if (!res.ok) {
       const data = (await res.json().catch(() => null)) as { message?: string } | null;
-      throw new ApiError(res.status, data?.message ?? `请求失败 (${res.status})`);
+      throw new ApiError(res.status, data?.message ?? `请求失败 (${res.status})`, data);
     }
     if (res.status === 204) return undefined as T;
     // 2xx 但响应不是 JSON(如反向代理把 /api 指到了前端页面返回 index.html、或服务端版本过旧):
@@ -216,7 +223,7 @@ export async function uploadFileNative<T>(
   const cred = await getCredential();
   if (!url || !fileUri) throw new Error('缺少上传参数');
   if (!cred) throw new Error('请先配置服务器并登录');
-  const headers = { Authorization: `Bearer ${cred.value}` };
+  const headers = { ...CLIENT_HEADERS, Authorization: `Bearer ${cred.value}` };
   const res = supportsNativeUpload()
     ? await new File(fileUri).upload(url, {
         uploadType: UploadType.MULTIPART,
@@ -331,7 +338,7 @@ export async function downloadAttachment(path: string, fileName: string, mode: D
   const qs = `path=${encodeURIComponent(path)}&name=${encodeURIComponent(fileName)}`;
   const url = `${currentBaseUrl}/api/records/download?${qs}`;
   const res = await FileSystem.downloadAsync(url, `${FileSystem.cacheDirectory}${fileName}`, {
-    headers: { Authorization: `Bearer ${cred.value}` },
+    headers: { ...CLIENT_HEADERS, Authorization: `Bearer ${cred.value}` },
   });
   if (res.status < 200 || res.status >= 300) throw new Error(`下载失败(${res.status})`);
   if (mode === 'save' && Platform.OS === 'android') {

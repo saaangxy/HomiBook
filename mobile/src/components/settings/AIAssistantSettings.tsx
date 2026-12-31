@@ -7,7 +7,7 @@ import {
   aiAdminApi, type ProviderInfo, type ToolInfo, type UserProviderConfig,
 } from '@/services/settings';
 import { fetchAssistantProfile, updateAssistantProfile } from '@/services/chat';
-import { Btn, Chips, ErrorText, Field, FieldRow, LabeledInput, OptionModal, Section } from './shared';
+import { Btn, Chips, Field, FieldRow, LabeledInput, OptionModal, Section } from './shared';
 import { useConfirm } from '@/components/chrome/ConfirmSheet';
 import { showToast } from '@/components/chrome/Toast';
 import { useAuth } from '@/stores/auth';
@@ -57,7 +57,6 @@ export function AIAssistantSettings() {
   const isAdmin = user?.role === 'ADMIN';
   const [loading, setLoading] = useState(true);
   const [autoSaving, setAutoSaving] = useState(false);
-  const [error, setError] = useState('');
 
   const [cfg, setCfg] = useState({
     enabled: false,
@@ -97,10 +96,8 @@ export function AIAssistantSettings() {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<UserProviderConfig | null>(null);
   const [form, setForm] = useState({ provider: 'deepseek', name: '', apiKey: '', baseURL: '', models: '', temperature: '', maxTokens: '', contextWindow: '', multimodal: false, shared: false });
-  const [formError, setFormError] = useState('');
   const [formSaving, setFormSaving] = useState(false);
   const [testing, setTesting] = useState(false);
-  const [testMsg, setTestMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [testingId, setTestingId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -138,7 +135,7 @@ export function AIAssistantSettings() {
         quickPromptsText: (assistant.quickPrompts ?? []).join('\n'),
       });
     } catch (e: any) {
-      setError(e?.message ?? '加载 AI 配置失败');
+      showToast(e?.message ?? '加载 AI 配置失败');
     } finally {
       setLoading(false);
     }
@@ -317,8 +314,6 @@ export function AIAssistantSettings() {
   const openAdd = () => {
     setEditing(null);
     setForm({ provider: 'deepseek', name: '', apiKey: '', baseURL: defaultBaseURL('deepseek'), models: '', temperature: '', maxTokens: '', contextWindow: '', multimodal: false, shared: false });
-    setFormError('');
-    setTestMsg(null);
     setFormOpen(true);
   };
 
@@ -336,14 +331,11 @@ export function AIAssistantSettings() {
       multimodal: c.multimodal,
       shared: !!c.shared,
     });
-    setFormError('');
-    setTestMsg(null);
     setFormOpen(true);
   };
 
   const submitConfig = async () => {
     setFormSaving(true);
-    setFormError('');
     try {
       const data = {
         provider: form.provider,
@@ -369,7 +361,7 @@ export function AIAssistantSettings() {
       }
       setFormOpen(false);
     } catch (e: any) {
-      setFormError(e?.message ?? '保存失败');
+      showToast(e?.message ?? '保存失败');
     } finally {
       setFormSaving(false);
     }
@@ -377,7 +369,6 @@ export function AIAssistantSettings() {
 
   const testForm = async () => {
     setTesting(true);
-    setTestMsg(null);
     try {
       const res = await aiAdminApi.testProviderConnection({
         provider: form.provider,
@@ -386,9 +377,9 @@ export function AIAssistantSettings() {
         model: form.models || undefined,
         configId: editing?.id,
       });
-      setTestMsg({ ok: res.success, text: res.message });
+      showToast(res.success ? `测试通过: ${res.message}` : `测试失败: ${res.message}`);
     } catch (e: any) {
-      setTestMsg({ ok: false, text: e?.message ?? '测试请求失败' });
+      showToast(`测试失败: ${e?.message ?? '测试请求失败'}`);
     } finally {
       setTesting(false);
     }
@@ -475,7 +466,6 @@ export function AIAssistantSettings() {
 
   return (
     <View style={{ gap: 14 }}>
-      <ErrorText msg={error} />
 
       {/* 启用开关 */}
       <FieldRow label="启用 AI 助手" desc="开启后首页显示聊天窗口,关闭则隐藏">
@@ -756,10 +746,6 @@ export function AIAssistantSettings() {
           <ScrollView keyboardShouldPersistTaps="handled">
             <Pressable style={[{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 12 }, glassCardStyle(palette)]} onPress={() => {}}>
               <Text style={{ fontSize: 16, fontWeight: '700' }}>{editing ? '编辑模型配置' : '新增模型配置'}</Text>
-              <ErrorText msg={formError} />
-              {testMsg && (
-                <Text style={{ fontSize: 12, color: testMsg.ok ? colors.income : colors.expense }}>{testMsg.text}</Text>
-              )}
               <View style={{ gap: 5 }}>
                 <Text variant="muted" style={{ fontSize: 11.5 }}>供应商</Text>
                 <Chips

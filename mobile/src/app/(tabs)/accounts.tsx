@@ -77,6 +77,7 @@ export default function AccountsScreen() {
   const [initial, setInitial] = useState('');
   const [accountNo, setAccountNo] = useState('');
   const [bankName, setBankName] = useState('');
+  const [formErrors, setFormErrors] = useState<Record<string, string>>({});
 
   const load = useCallback(async () => {
     if (!bookId) return; // 无账本时不请求;loading 保持占位,避免误显示「暂无账户」
@@ -115,12 +116,22 @@ export default function AccountsScreen() {
   const visible = accounts.filter((a) => (status ? a.status === status : true));
   const multiOwnerAccounts = isMultiOwnerAccounts(accounts);
 
+  const clearFormError = (key: string) => {
+    setFormErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
+
   const resetForm = () => {
     setName('');
     setType('BANK_DEBIT');
     setInitial('');
     setAccountNo('');
     setBankName('');
+    setFormErrors({});
   };
 
   const openCreate = () => {
@@ -134,12 +145,16 @@ export default function AccountsScreen() {
     setType(a.type);
     setAccountNo(a.accountNo ?? '');
     setBankName(a.bankName ?? '');
+    setFormErrors({});
     setEditing(a);
     setSheet(true);
   };
 
   const save = async () => {
-    if (!name) return;
+    const nextErrors: Record<string, string> = {};
+    if (!name) nextErrors.name = '请输入账户名称';
+    setFormErrors(nextErrors);
+    if (Object.keys(nextErrors).length > 0) return;
     if (editing) {
       await updateAccountApi(editing.id, {
         name,
@@ -192,17 +207,23 @@ export default function AccountsScreen() {
   const [adjusting, setAdjusting] = useState(false);
   const [adjustBalance, setAdjustBalance] = useState('');
   const [adjustRemark, setAdjustRemark] = useState('');
+  const [adjustError, setAdjustError] = useState('');
   const openAdjust = (a: AccountItem) => {
     setEditing(a);
     setAdjustBalance(String(a.balance ?? 0));
     setAdjustRemark('');
+    setAdjustError('');
     setSheet(false);
     setAdjusting(true);
   };
   const saveAdjust = async () => {
     if (!editing) return;
     const amt = parseFloat(adjustBalance);
-    if (isNaN(amt)) return;
+    if (isNaN(amt)) {
+      setAdjustError('请输入有效金额');
+      return;
+    }
+    setAdjustError('');
     await createAdjustmentApi(editing.id, {
       date: dayjs().format('YYYY-MM-DD'),
       balanceAfter: amt,
@@ -249,6 +270,7 @@ export default function AccountsScreen() {
     fontSize: 15,
   };
   const labelStyle = { fontSize: 12, color: colors.mutedForeground, marginBottom: 6, marginTop: 12 };
+  const errorText = (msg?: string) => (msg ? <Text style={{ fontSize: 11.5, color: colors.expense, marginTop: 4 }}>{msg}</Text> : null);
 
   return (
     <Screen>
@@ -348,7 +370,8 @@ export default function AccountsScreen() {
       <FormSheet visible={sheet} title={editing ? '编辑账户' : '新建账户'} onClose={() => setSheet(false)} onSave={save} saveLabel={editing ? '保存' : '创建'}>
         <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} style={{ maxHeight: 340 }}>
           <Text style={labelStyle}>账户名称</Text>
-          <TextInput value={name} onChangeText={setName} placeholder="如 工资卡" placeholderTextColor={colors.mutedForeground} style={inputStyle} />
+          <TextInput value={name} onChangeText={(v) => { setName(v); clearFormError('name'); }} placeholder="如 工资卡" placeholderTextColor={colors.mutedForeground} style={inputStyle} />
+          {errorText(formErrors.name)}
 
           <Text style={labelStyle}>类型</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -378,9 +401,10 @@ export default function AccountsScreen() {
       </FormSheet>
 
       {/* 余额调整 */}
-      <FormSheet visible={adjusting} title="余额调整" onClose={() => { setAdjusting(false); setEditing(null); }} onSave={saveAdjust} saveLabel="确认调整">
+      <FormSheet visible={adjusting} title="余额调整" onClose={() => { setAdjusting(false); setEditing(null); setAdjustError(''); }} onSave={saveAdjust} saveLabel="确认调整">
         <Text style={labelStyle}>调整后余额</Text>
-        <TextInput value={adjustBalance} onChangeText={setAdjustBalance} placeholder="0.00" placeholderTextColor={colors.mutedForeground} keyboardType="decimal-pad" style={inputStyle} />
+        <TextInput value={adjustBalance} onChangeText={(v) => { setAdjustBalance(v); if (adjustError) setAdjustError(''); }} placeholder="0.00" placeholderTextColor={colors.mutedForeground} keyboardType="decimal-pad" style={inputStyle} />
+        {errorText(adjustError)}
         <Text style={labelStyle}>备注(选填)</Text>
         <TextInput value={adjustRemark} onChangeText={setAdjustRemark} placeholder="如 更正账单" placeholderTextColor={colors.mutedForeground} style={inputStyle} />
       </FormSheet>

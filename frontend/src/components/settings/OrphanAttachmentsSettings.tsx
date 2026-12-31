@@ -6,7 +6,6 @@ import {
   AccordionTrigger,
 } from '@/components/ui/accordion'
 import { Button } from '@/components/ui/button'
-import { Alert, AlertDescription } from '@/components/ui/alert'
 import {
   AlertDialog,
   AlertDialogCancel,
@@ -19,12 +18,12 @@ import {
 import { HoldConfirmButton } from '@/components/ui/hold-confirm-button'
 import { settingsApi } from '@/api/settings'
 import { Check, FolderOpen, FileSearch, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
 
 // 附件管理：无效附件查询与清理（仅管理员可见）
 export function OrphanAttachmentsSettings() {
   const [orphansLoading, setOrphansLoading] = useState(false)
   const [orphansCleaning, setOrphansCleaning] = useState(false)
-  const [orphansError, setOrphansError] = useState('')
   const [orphansResult, setOrphansResult] = useState<{ count: number; files: number } | null>(null)
   const [cleanConfirmOpen, setCleanConfirmOpen] = useState(false)
   const [cleanResult, setCleanResult] = useState<{ deletedFiles: number; deletedRecords: number } | null>(null)
@@ -32,7 +31,6 @@ export function OrphanAttachmentsSettings() {
   // 查询无效附件
   const handleQueryOrphans = async () => {
     setOrphansLoading(true)
-    setOrphansError('')
     setOrphansResult(null)
     setCleanResult(null)
     try {
@@ -40,7 +38,7 @@ export function OrphanAttachmentsSettings() {
       const files = items.filter((i) => i.fileExists).length
       setOrphansResult({ count: items.length, files })
     } catch (e) {
-      setOrphansError(errorMessage(e))
+      toast.error(errorMessage(e, '查询无效附件失败'))
     } finally {
       setOrphansLoading(false)
     }
@@ -50,13 +48,12 @@ export function OrphanAttachmentsSettings() {
   const handleCleanOrphans = async () => {
     setCleanConfirmOpen(false)
     setOrphansCleaning(true)
-    setOrphansError('')
     try {
       const result = await settingsApi.cleanOrphanAttachments()
       setCleanResult({ deletedFiles: result.deletedFiles, deletedRecords: result.deletedRecords })
       setOrphansResult(null)
     } catch (e) {
-      setOrphansError(errorMessage(e))
+      toast.error(errorMessage(e, '清理无效附件失败'))
     } finally {
       setOrphansCleaning(false)
     }
@@ -81,12 +78,6 @@ export function OrphanAttachmentsSettings() {
                 清理无效附件可释放磁盘空间。
               </p>
             </div>
-
-            {orphansError && (
-              <Alert variant="destructive">
-                <AlertDescription>{orphansError}</AlertDescription>
-              </Alert>
-            )}
 
             {orphansResult !== null && (
               <div className="flex items-center gap-3 p-3 rounded-lg bg-muted">
