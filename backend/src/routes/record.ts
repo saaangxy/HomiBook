@@ -803,7 +803,7 @@ export async function recordRoutes(app: FastifyInstance) {
 
         const records = await prisma.record.findMany({
             where: {id: {in: ids}},
-            select: {accountBookId: true},
+            select: {id: true, accountBookId: true, type: true, accountId: true, fromAccountId: true, toAccountId: true},
         })
         if (records.length === 0) return reply.status(404).send({message: '记录不存在'})
 
@@ -825,15 +825,43 @@ export async function recordRoutes(app: FastifyInstance) {
         delete updateData.attachmentIds
         if (updateData.tags) updateData.tags = JSON.stringify(updateData.tags)
         if (updateData.date) updateData.date = parseDayStart(updateData.date)
+        // ownerId 非空：前端选「本人（默认）」传 null，落回当前用户
+        // （null 会让 Prisma updateMany 的 unchecked 输入校验失败，进而报 accountId 未知字段）
+        if (updateData.ownerId === null) updateData.ownerId = userId
+
+        // 转账的 accountId 必须跟着 fromAccountId（与单条更新同口径）
+        if (updateData.fromAccountId && (updateData.type === 'TRANSFER' || (!updateData.type && records.every(r => r.type === 'TRANSFER')))) {
+            updateData.accountId = updateData.fromAccountId
+        }
+
+        // 目标账户必须属于这些记录所在的账本
+        const targetAccounts = [...new Set([updateData.accountId, updateData.fromAccountId, updateData.toAccountId].filter(Boolean) as string[])]
+        if (targetAccounts.length > 0) {
+            const accounts = await prisma.account.findMany({
+                where: {id: {in: targetAccounts}},
+                select: {id: true, accountBookId: true},
+            })
+            if (accounts.length !== targetAccounts.length || accounts.some(a => !bookIds.has(a.accountBookId))) {
+                return reply.status(400).send({message: '账户不存在或不属于当前账本'})
+            }
+        }
 
         // 批量编辑：同一批次号归组操作日志
         patchRequestContext({batchId: randomUUID()})
-        await prisma.record.updateMany({
-            where: {id: {in: ids}},
+        const result = await prisma.record.updateMany({
+            where: {id: {in: ids}, deletedAt: null},
             data: updateData,
         })
 
-        return {success: true, updated: ids.length}
+        const affectedAccounts = new Set<string>(targetAccounts)
+        for (const r of records) {
+            if (r.accountId) affectedAccounts.add(r.accountId)
+            if (r.fromAccountId) affectedAccounts.add(r.fromAccountId)
+            if (r.toAccountId) affectedAccounts.add(r.toAccountId)
+        }
+        for (const accId of affectedAccounts) await refreshAccountBalance(accId)
+
+        return {success: true, updated: result.count}
     })
 
     // 检测重复记录

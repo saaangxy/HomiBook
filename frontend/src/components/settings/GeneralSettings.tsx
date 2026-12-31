@@ -200,7 +200,7 @@ export function GeneralSettings() {
               <div className="flex-1">
                 <h4 className="text-sm font-medium">日志保留</h4>
                 <p className="text-xs text-muted-foreground mt-1">
-                  超过保留天数的 AI 审计日志与定时任务执行记录将自动删除
+                  超过保留天数的 AI 审计日志、操作日志与定时任务执行记录将自动删除
                 </p>
               </div>
               <Select value={auditLogRetentionDays} onValueChange={setAuditLogRetentionDays}>
