@@ -8,7 +8,9 @@ import {
   voiceApi,
   type VoiceMode,
 } from '@/api/voice'
+import { getAuthToken } from '@/api/http'
 import { encodeWavPcm16, startBrowserRecording, type BrowserRecording } from '@/lib/voice-audio'
+import { TinyAsrStreamClient } from '@/lib/voice-stream'
 
 export type VoiceInputStatus = 'idle' | 'preparing' | 'recording' | 'transcribing'
 
@@ -20,7 +22,8 @@ export const VOICE_LONG_PRESS_MS = 350
 export const VOICE_CANCEL_SLIDE_PX = 48
 
 async function resolveModeReady(): Promise<
-  { ok: true; mode: VoiceMode; cloudConfigId: string | null } | { ok: false; message: string }
+  | { ok: true; mode: VoiceMode; cloudConfigId: string | null; streamTinyAsr: boolean }
+  | { ok: false; message: string }
 > {
   const prefs = readVoicePrefs()
   if (!prefs.enabled) {
@@ -40,11 +43,14 @@ async function resolveModeReady(): Promise<
     if (!configId) {
       return { ok: false, message: '请先在「设置 → AI 与账号 → 语音记账」配置云语音识别' }
     }
-    return { ok: true, mode: 'cloud', cloudConfigId: configId }
+    return { ok: true, mode: 'cloud', cloudConfigId: configId, streamTinyAsr: false }
   }
+  let streamTinyAsr: boolean
   try {
     const st = await voiceApi.fetchServerModelStatus()
-    if (!st.installed) {
+    // 服务器当前激活 TinyASR 时，长按走流式识别（点击麦克风仍整段上传）
+    streamTinyAsr = st.activeEngine === 'tinyasr'
+    if (!st.installed && !streamTinyAsr) {
       return {
         ok: false,
         message: st.downloading
@@ -56,7 +62,7 @@ async function resolveModeReady(): Promise<
     const message = e instanceof Error ? e.message : ''
     return { ok: false, message: message || '无法连接服务器检查语音模型状态' }
   }
-  return { ok: true, mode: 'server', cloudConfigId: null }
+  return { ok: true, mode: 'server', cloudConfigId: null, streamTinyAsr }
 }
 
 /**
@@ -65,16 +71,21 @@ async function resolveModeReady(): Promise<
  *
  * 手势：输入框长按（pressStart / pressMove / pressEnd / pressCancel）：
  * 长按到时间开始录音，松手自动结束并上传识别，上滑超过阈值后松手取消。
- * 麦克风按钮仍可用 toggle 点击开始/结束。
+ * 麦克风按钮仍可用 toggle 点击开始/结束（始终整段上传）。
+ * 服务器激活 TinyASR 时，长按走 WebSocket 流式识别（实时文字显示在面板），松手直接定稿；
+ * 流式失败/断线则保留录音并在松手后回退整段识别。
  */
 export function useVoiceInput(opts: { onText: (text: string) => void }) {
   const [status, setStatus] = useState<VoiceInputStatus>('idle')
   const [elapsed, setElapsed] = useState(0)
   /** 录音中上滑已达到取消阈值 */
   const [cancelHint, setCancelHint] = useState(false)
+  /** 流式识别实时文字（已定稿 + 未定稿） */
+  const [liveText, setLiveText] = useState('')
   const [mode, setMode] = useState<VoiceMode>('server')
   const statusRef = useRef<VoiceInputStatus>('idle')
   const recordingRef = useRef<BrowserRecording | null>(null)
+  const streamRef = useRef<TinyAsrStreamClient | null>(null)
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const startedAtRef = useRef(0)
@@ -113,25 +124,22 @@ export function useVoiceInput(opts: { onText: (text: string) => void }) {
     setCancelHint(false)
   }, [])
 
-  /** 结束当前录音：cancelled=true 丢弃，否则停止并转写上传 */
-  const finishRecording = useCallback(async (cancelled: boolean) => {
-    const rec = recordingRef.current
-    if (!rec) return
-    recordingRef.current = null
-    clearTick()
-    setElapsed(0)
-    if (cancelled) {
-      rec.cancel()
-      updateStatus('idle')
+  const disposeStream = useCallback(() => {
+    const stream = streamRef.current
+    streamRef.current = null
+    if (stream) {
+      try { stream.cancel() } catch { /* ignore */ }
+    }
+    setLiveText('')
+  }, [])
+
+  /** 整段识别（云供应商 / 服务器 ASR）；失败/空结果统一提示 */
+  const transcribeWhole = useCallback(async (samples: Float32Array) => {
+    if (samples.length < 1600) {
+      toast.error('说话时间太短，请再试一次')
       return
     }
-    updateStatus('transcribing')
     try {
-      const samples = await rec.stop()
-      if (samples.length < 1600) {
-        toast.error('说话时间太短，请再试一次')
-        return
-      }
       const wav = encodeWavPcm16(samples)
       const prefs = readVoicePrefs()
       let text = ''
@@ -156,12 +164,65 @@ export function useVoiceInput(opts: { onText: (text: string) => void }) {
     } catch (e) {
       const message = e instanceof Error ? e.message : ''
       toast.error(`识别失败：${message || '未知错误'}`)
+    }
+  }, [])
+
+  /** 结束当前录音：cancelled=true 丢弃，否则停止并转写上传 */
+  const finishRecording = useCallback(async (cancelled: boolean) => {
+    const rec = recordingRef.current
+    if (!rec) return
+    recordingRef.current = null
+    clearTick()
+    setElapsed(0)
+    const stream = streamRef.current
+    streamRef.current = null
+    if (cancelled) {
+      try { stream?.cancel() } catch { /* ignore */ }
+      rec.cancel()
+      setLiveText('')
+      updateStatus('idle')
+      return
+    }
+    updateStatus('transcribing')
+    if (stream) {
+      // 流式识别：松手直接用流式最终文本定稿，不再二次整段识别
+      let samples: Float32Array | null
+      try {
+        samples = await rec.stop()
+      } catch {
+        samples = null
+      }
+      try {
+        const text = (await stream.finish()).trim()
+        if (text) {
+          setLiveText('')
+          onTextRef.current(text)
+          updateStatus('idle')
+          return
+        }
+      } catch {
+        // 流式失败/断线：保留录音，回退整段识别
+      }
+      setLiveText('')
+      if (samples) {
+        await transcribeWhole(samples)
+      } else {
+        toast.error('识别失败：录音已丢失，请重试')
+      }
+      updateStatus('idle')
+      return
+    }
+    try {
+      const samples = await rec.stop()
+      await transcribeWhole(samples)
+    } catch {
+      toast.error('识别失败：录音处理异常')
     } finally {
       updateStatus('idle')
     }
-  }, [clearTick, updateStatus])
+  }, [clearTick, transcribeWhole, updateStatus])
 
-  /** 准备并开始录音（校验模式 + 浏览器麦克风权限 + 启动 MediaRecorder）；fromPress 时若途中松手则放弃 */
+  /** 准备并开始录音（校验模式 + 浏览器麦克风权限 + 启动采集）；fromPress 时若途中松手则放弃 */
   const beginPreparation = useCallback(async (fromPress: boolean) => {
     if (statusRef.current !== 'idle') return
     if (!getVoiceEnabledSnapshot()) return
@@ -169,7 +230,9 @@ export function useVoiceInput(opts: { onText: (text: string) => void }) {
     abortRef.current = false
     updateStatus('preparing')
     setElapsed(0)
+    setLiveText('')
     const abandon = () => {
+      disposeStream()
       setElapsed(0)
       updateStatus('idle')
     }
@@ -187,7 +250,30 @@ export function useVoiceInput(opts: { onText: (text: string) => void }) {
         return
       }
       setMode(ready.mode)
-      const rec = await startBrowserRecording()
+      // 长按 + 服务器 TinyASR：建立 WebSocket 流式会话，录音时边录边推 PCM
+      if (fromPress && ready.streamTinyAsr && ready.mode === 'server') {
+        const token = getAuthToken()
+        if (token) {
+          try {
+            const client = new TinyAsrStreamClient({
+              onPartial: (text) => setLiveText(text),
+              onCommit: (text) => setLiveText(text),
+            })
+            client.connect(token)
+            streamRef.current = client
+          } catch {
+            streamRef.current = null
+          }
+        }
+      }
+      const rec = await startBrowserRecording({
+        onChunk: (samples) => {
+          const stream = streamRef.current
+          if (stream) {
+            try { stream.pushPcm(samples) } catch { /* 单块发送失败不影响录音 */ }
+          }
+        },
+      })
       if (shouldAbort()) {
         rec.cancel()
         abandon()
@@ -209,14 +295,15 @@ export function useVoiceInput(opts: { onText: (text: string) => void }) {
       const rec = recordingRef.current
       recordingRef.current = null
       if (rec) rec.cancel()
+      disposeStream()
       clearTick()
       const message = e instanceof Error ? e.message : ''
       toast.error(message || '无法开始录音')
       abandon()
     }
-  }, [clearTick, finishRecording, updateStatus])
+  }, [clearTick, disposeStream, finishRecording, updateStatus])
 
-  /** 麦克风按钮：点击开始 / 再点结束并上传 */
+  /** 麦克风按钮：点击开始 / 再点结束并上传（始终整段识别） */
   const toggle = useCallback(() => {
     if (statusRef.current === 'idle' && !getVoiceEnabledSnapshot()) return
     if (statusRef.current === 'recording') {
@@ -302,8 +389,14 @@ export function useVoiceInput(opts: { onText: (text: string) => void }) {
     pressActiveRef.current = false
     clearLongPress()
     resetCancelHint()
-    if (statusRef.current === 'recording') void finishRecording(true)
-  }, [clearLongPress, finishRecording, resetCancelHint])
+    if (statusRef.current === 'recording') {
+      void finishRecording(true)
+    } else if (statusRef.current === 'preparing') {
+      disposeStream()
+      setElapsed(0)
+      updateStatus('idle')
+    }
+  }, [clearLongPress, disposeStream, finishRecording, resetCancelHint, updateStatus])
 
   /** 当前输入电平（0~1），未录音时为 0；供音量条动效实时读取 */
   const getLevel = useCallback(() => recordingRef.current?.getLevel() ?? 0, [])
@@ -316,12 +409,18 @@ export function useVoiceInput(opts: { onText: (text: string) => void }) {
     const rec = recordingRef.current
     recordingRef.current = null
     if (rec) rec.cancel()
+    const stream = streamRef.current
+    streamRef.current = null
+    if (stream) {
+      try { stream.cancel() } catch { /* ignore */ }
+    }
   }, [clearTick, clearLongPress])
 
   return {
     status,
     elapsed,
     cancelHint,
+    liveText,
     mode,
     modeLabel: VOICE_MODE_LABELS[mode],
     toggle,

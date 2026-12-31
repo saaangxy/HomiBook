@@ -1,0 +1,8 @@
+{
+  "name": "tinyasr-node",
+  "version": "0.1.0",
+  "private": true,
+  "description": "TinyASR (libtinyasr) N-API binding for homibook backend",
+  "main": "index.cjs",
+  "license": "GPL-3.0-or-later"
+}

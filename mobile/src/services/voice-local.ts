@@ -3,6 +3,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import { Paths, File as ExpoFile } from 'expo-file-system';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { voiceApi, type VoiceModelFile, type VoiceModelManifest, type VoiceModelStatus } from './voice';
+import { runSenseVoiceActivateHook } from './voice-engine-lock';
 
 // App 本地语音链路：PCM 录音（16kHz 单声道）→ WAV 编码 → 本地 SenseVoice 离线识别。
 // 本地模型与服务端共用同一份 manifest（同文件/同大小/SHA-256），可断点续传/停止/卸载；
@@ -344,7 +345,8 @@ let sttEngineKey = '';
 let sttLoading: Promise<LocalSttEngine> | null = null;
 let sttQueue: Promise<unknown> = Promise.resolve();
 
-async function unloadLocalEngine(): Promise<void> {
+/** 释放本地 SenseVoice 引擎（单活：加载本地 TinyASR 前调用） */
+export async function unloadLocalEngine(): Promise<void> {
   const engine = sttEngine;
   sttEngine = null;
   sttEngineKey = '';
@@ -358,6 +360,8 @@ async function ensureLocalEngine() {
   if (sttEngine && sttEngineKey === key) return sttEngine;
   if (sttLoading) return sttLoading;
   sttLoading = (async () => {
+    // 单活：加载本地 SenseVoice 前先卸载本地 TinyASR（由 tinyasr-local 注册的回调）
+    await runSenseVoiceActivateHook();
     const nativeModule = await resolveNativeSherpa();
     if (!nativeModule) {
       throw new Error('当前安装包未包含本地语音识别原生模块，请重新安装 App 后再使用');
@@ -497,7 +501,7 @@ export async function preloadVoiceRuntime(): Promise<void> {
   } catch { /* 预加载失败不影响正常使用 */ }
 }
 
-async function startExpoPcmRecording(): Promise<VoiceRecording> {
+async function startExpoPcmRecording(onChunk?: (samples: Float32Array) => void): Promise<VoiceRecording> {
   const AudioModule: any = await ensureExpoAudioModules();
   if (!AudioModule?.AudioStream) {
     throw new Error('当前安装包未包含可用的语音采集模块，请更新 Expo Go 或重新安装 App 后再使用');
@@ -532,6 +536,7 @@ async function startExpoPcmRecording(): Promise<VoiceRecording> {
     for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
     const target = Math.min(1, Math.sqrt(sum / samples.length) * 5);
     level = target > level ? level + (target - level) * 0.6 : level + (target - level) * 0.25;
+    try { onChunk?.(samples); } catch { /* 流式回调异常不影响录音 */ }
   };
 
   const onBuffer = (buf: any) => {
@@ -608,9 +613,9 @@ async function startExpoPcmRecording(): Promise<VoiceRecording> {
 }
 
 /** 开始录音；有 Sherpa 原生模块时用其 PCM 采集，否则（Expo Go）用 expo-audio 实时 PCM 流 */
-export async function startVoiceRecording(): Promise<VoiceRecording> {
+export async function startVoiceRecording(opts?: { onChunk?: (samples: Float32Array) => void }): Promise<VoiceRecording> {
   const nativeModule = await resolveNativeSherpa();
-  if (!nativeModule) return startExpoPcmRecording();
+  if (!nativeModule) return startExpoPcmRecording(opts?.onChunk);
   const { createPcmLiveStream } = await import('react-native-sherpa-onnx/audio');
   const stream = createPcmLiveStream({ sampleRate: 16000, channelCount: 1 });
   const chunks: Float32Array[] = [];
@@ -627,6 +632,7 @@ export async function startVoiceRecording(): Promise<VoiceRecording> {
     for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
     const target = Math.min(1, Math.sqrt(sum / samples.length) * 5);
     level = target > level ? level + (target - level) * 0.6 : level + (target - level) * 0.25;
+    try { opts?.onChunk?.(samples); } catch { /* 流式回调异常不影响录音 */ }
   });
   const unsubError = stream.onError((msg) => { failure = msg || '录音失败'; });
   try {

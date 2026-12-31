@@ -4,7 +4,7 @@
   "main": "index.js",
   "repository": "https://github.com/saaangxy/HomiBook.git",
   "author": "saaangxy",
-  "license": "MIT",
+  "license": "GPL-3.0-or-later",
   "workspaces": [
     "packages/*"
   ],

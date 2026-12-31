@@ -251,7 +251,7 @@ IMAGE_REPO=ghcr.io/saaangxy/homibook docker compose up -d
 
 ## 📄 许可证
 
-本项目采用 MIT 许可证 - 详情请参阅 [LICENSE](LICENSE) 文件。
+本项目采用 GPL-3.0-or-later 许可证（因集成 GPL-3.0 的 TinyASR 语音识别库）- 详情请参阅 [LICENSE](LICENSE) 与 [NOTICE](NOTICE) 文件。
 
 ## 💬 交流群
 

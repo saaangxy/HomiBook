@@ -253,20 +253,28 @@ export function OkText({ msg }: { msg: string }) {
   );
 }
 
-// 主按钮/次按钮
-export function Btn({ title, onPress, disabled, variant = 'primary', loading }: {
-  title: string; onPress: () => void; disabled?: boolean; variant?: 'primary' | 'secondary' | 'danger'; loading?: boolean;
+// 主按钮/次按钮（size=sm 用于模型卡片内的行内操作按钮，与列表行统一）
+export function Btn({ title, onPress, disabled, variant = 'primary', loading, size = 'md' }: {
+  title: string; onPress: () => void; disabled?: boolean; variant?: 'primary' | 'secondary' | 'danger'; loading?: boolean; size?: 'sm' | 'md';
 }) {
   const { colors } = useTheme();
+  const sm = size === 'sm';
   const bg = variant === 'primary' ? colors.primary : variant === 'danger' ? colors.expense : colors.muted;
   const fg = variant === 'primary' ? colors.primaryForeground : variant === 'danger' ? '#fff' : colors.foreground;
   return (
     <Pressable
       onPress={onPress}
       disabled={disabled || loading}
-      style={{ paddingVertical: 10, paddingHorizontal: 16, borderRadius: 10, alignItems: 'center', backgroundColor: bg, opacity: disabled || loading ? 0.5 : 1 }}
+      style={{
+        paddingVertical: sm ? 6 : 10,
+        paddingHorizontal: sm ? 10 : 16,
+        borderRadius: sm ? 8 : 10,
+        alignItems: 'center',
+        backgroundColor: bg,
+        opacity: disabled || loading ? 0.5 : 1,
+      }}
     >
-      <Text style={{ color: fg, fontSize: 13.5, fontWeight: '600' }}>{loading ? '处理中...' : title}</Text>
+      <Text style={{ color: fg, fontSize: sm ? 12 : 13.5, fontWeight: '600' }}>{loading ? '处理中...' : title}</Text>
     </Pressable>
   );
 }

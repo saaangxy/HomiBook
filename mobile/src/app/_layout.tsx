@@ -35,6 +35,7 @@ import { ToastHost } from '@/components/chrome/Toast';
 import { recordTouchPoint } from '@/lib/last-touch';
 import { preloadVoicePrefs, refreshVoiceEnabled } from '@/services/voice';
 import { preloadVoiceRuntime } from '@/services/voice-local';
+import { restoreLocalTinyAsrState } from '@/services/tinyasr-local';
 
 // native splash 保持到字体就绪(自定义开屏首帧渲染后由下方 hideAsync 隐藏),避免闪现空白页
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -89,6 +90,8 @@ export default function RootLayout() {
       if (!enabled) return;
       preloadVoicePrefs();
       await preloadVoiceRuntime();
+      // 后台恢复上次加载的本地 TinyASR 语言包（不阻塞启动；失败/不支持时静默降级）
+      void restoreLocalTinyAsrState();
     })();
   }, []);
 

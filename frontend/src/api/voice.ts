@@ -42,6 +42,10 @@ export interface VoiceModelStatus {
   installed: boolean
   /** 服务器模型是否已加载进内存（与是否已下载/删除文件独立） */
   loaded?: boolean
+  /** 服务器当前激活的离线引擎（SenseVoice / TinyASR，单活） */
+  activeEngine?: 'sensevoice' | 'tinyasr' | null
+  /** activeEngine=tinyasr 时加载的语言包 id */
+  activePackId?: string | null
   downloading: boolean
   phase: VoiceModelPhase
   downloadedBytes: number
@@ -51,6 +55,54 @@ export interface VoiceModelStatus {
   error: string | null
   files: VoiceModelFileStatus[]
   updatedAt: string | null
+}
+
+// ── 服务器 TinyASR 模型（按语言包下载，单活加载） ──
+export interface TinyAsrPackStatus {
+  id: string
+  name: string
+  languages: string[]
+  fileName: string
+  bytes: number
+  downloaded: boolean
+  partialBytes: number
+}
+
+export interface TinyAsrSharedFileStatus {
+  name: string
+  output: string
+  bytes: number
+  ready: boolean
+  partialBytes: number
+}
+
+export interface TinyAsrStatus {
+  modelId: string
+  displayName: string
+  engine: string
+  license: string
+  description: string
+  packs: TinyAsrPackStatus[]
+  sharedFiles: TinyAsrSharedFileStatus[]
+  installedPacks: string[]
+  sharedReady: boolean
+  downloading: boolean
+  phase: VoiceModelPhase
+  currentPackId: string | null
+  currentFile: string | null
+  downloadedBytes: number
+  totalBytes: number
+  progress: number
+  error: string | null
+  updatedAt: string | null
+  activeEngine: 'sensevoice' | 'tinyasr' | null
+  loadedPackId: string | null
+  loaded: boolean
+  activeSessions: number
+  lidLoaded: boolean
+  nativeAvailable: boolean
+  defaultLang: string
+  defaultLanguageOptions: { code: string; name: string }[]
 }
 
 const BASE = '/api/voice'
@@ -74,6 +126,15 @@ export const voiceApi = {
   unloadServerModel: () => api.post<VoiceModelStatus>(`${BASE}/server-model/unload`, {}),
   /** 删除服务器上的模型文件（仅管理员） */
   uninstallServerModel: () => api.delete<VoiceModelStatus>(`${BASE}/server-model`),
+
+  // 服务器端 TinyASR：状态 / 语言包下载·停止·删除 / 加载·卸载 / 默认语言（变更类仅管理员）
+  fetchTinyAsrStatus: () => api.get<TinyAsrStatus>(`${BASE}/tinyasr/status`),
+  startTinyAsrDownload: (packId: string) => api.post<TinyAsrStatus>(`${BASE}/tinyasr/download`, { packId }),
+  stopTinyAsrDownload: () => api.post<TinyAsrStatus>(`${BASE}/tinyasr/stop`, {}),
+  loadTinyAsrPack: (packId: string) => api.post<TinyAsrStatus>(`${BASE}/tinyasr/load`, { packId }),
+  unloadTinyAsr: () => api.post<TinyAsrStatus>(`${BASE}/tinyasr/unload`, {}),
+  deleteTinyAsrPack: (packId: string) => api.delete<TinyAsrStatus>(`${BASE}/tinyasr/packs/${encodeURIComponent(packId)}`),
+  saveTinyAsrDefaultLang: (lang: string) => api.post<{ success: boolean; defaultLang: string }>(`${BASE}/tinyasr/default-lang`, { lang }),
 
   // 上传 16kHz 单声道 WAV 转写（cloud 走后端代理云供应商，server 走服务器本地模型）
   transcribe: (wav: Blob, mode: VoiceMode, configId?: string) => {

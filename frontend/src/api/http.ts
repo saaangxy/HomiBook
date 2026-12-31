@@ -39,7 +39,7 @@ async function toError(res: Response, token: string | null, fallback: string, ur
   return new Error(error.message || `HTTP ${res.status}`)
 }
 
-function getToken(): string | null {
+export function getAuthToken(): string | null {
   try {
     const raw = localStorage.getItem('auth-storage')
     if (!raw) return null
@@ -49,6 +49,8 @@ function getToken(): string | null {
     return null
   }
 }
+
+const getToken = getAuthToken
 
 async function request<T>(url: string, options: RequestInit = {}): Promise<T> {
   const token = getToken()

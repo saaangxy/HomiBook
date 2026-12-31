@@ -11,3 +11,7 @@ prisma/dev.db-journal
 # TypeScript 增量编译缓存
 *.tsbuildinfo
 
+# TinyASR 原生扩展编译产物（不入库，按交接文档 §10.9 本地/Docker 编译）
+native/*/target/
+native/*/*.node
+

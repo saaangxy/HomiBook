@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { getVoiceModelFile } from './manifest.js'
 import { isServerModelInstalled } from './model-store.js'
+import { clearActiveModel, getActiveModel, setActiveModel } from './active-model.js'
 import { parseWavPcm16, WavFormatError } from './wav.js'
 
 /**
@@ -81,6 +82,8 @@ function ensureRecognizer(sherpa: SherpaModule) {
     },
   })
   markLoadedState(true)
+  // 服务端同一时间只允许一个离线引擎驻留内存：加载 SenseVoice 即标记为当前激活引擎
+  setActiveModel({ engine: 'sensevoice' })
   return recognizer
 }
 
@@ -177,6 +180,7 @@ export function releaseServerRecognizer(): void {
   recognizer = null
   vad = null
   markLoadedState(false)
+  clearActiveModel('sensevoice')
 }
 
 /**
@@ -184,6 +188,9 @@ export function releaseServerRecognizer(): void {
  * 之前已加载 → 重新加载进内存并预热；之前已卸载/从未加载 → 保持释放状态。
  */
 export async function restoreServerRecognizerState(): Promise<void> {
+  // 当前激活引擎是 TinyASR：由 TinyASR 恢复流程负责，SenseVoice 保持释放
+  const active = getActiveModel()
+  if (active && active.engine !== 'sensevoice') return
   if (!isLoadedStateMarked()) return
   try {
     if (!(await isServerModelInstalled())) {

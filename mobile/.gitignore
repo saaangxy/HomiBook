@@ -46,3 +46,6 @@ example
 # 注意上面的 /android、/ios 带前导斜杠只作用于 mobile/ 根级,不会误伤模块源码目录
 modules/*/android/build/
 modules/*/ios/build/
+# TinyASR 原生库编译产物（Rust target 与 jniLibs .so 不入库，按交接文档 §10.9 本地编译）
+modules/*/rust/target/
+modules/*/android/src/main/jniLibs/

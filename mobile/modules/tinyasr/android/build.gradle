@@ -1,0 +1,30 @@
+apply plugin: 'com.android.library'
+
+group = 'expo.modules.tinyasr'
+version = '0.1.0'
+
+def expoModulesCorePlugin = new File(project(":expo-modules-core").projectDir.absolutePath, "ExpoModulesCorePlugin.gradle")
+apply from: expoModulesCorePlugin
+applyKotlinExpoModulesCorePlugin()
+useCoreDependencies()
+useExpoPublishing()
+// 继承 expo-modules-core 的 compileSdk/minSdk/targetSdk,避免在模块里硬编码 SDK 版本随 Expo 升级漂移
+useDefaultAndroidSdkVersions()
+
+android {
+  namespace "expo.modules.tinyasr"
+  defaultConfig {
+    versionCode 1
+    versionName "0.1.0"
+  }
+  sourceSets {
+    main {
+      // libtinyasr_jni.so（Rust JNI 桥接，由 rust/scripts/build-android.sh 交叉编译产出）
+      // 按 ABI 放到 src/main/jniLibs/<abi>/libtinyasr_jni.so；未放置时模块降级为「不可用」不崩溃
+      jniLibs.srcDirs = ['src/main/jniLibs']
+    }
+  }
+  lintOptions {
+    abortOnError false
+  }
+}

@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getBaseUrl, http, uploadFileNative } from './http';
+import type { TinyAsrManifest } from './tinyasr-protocol';
 
 // 语音记账数据访问层：云 ASR 配置（可公开给他人使用）、服务器离线模型管理、语音转写、本机模式偏好。
 
@@ -60,6 +61,9 @@ export interface VoiceModelStatus {
   installed: boolean;
   /** 服务器模型是否已加载进内存（仅 server 模式有意义；与是否已下载/删除文件独立） */
   loaded?: boolean;
+  /** 服务器当前激活的离线引擎（SenseVoice / TinyASR 单活） */
+  activeEngine?: 'sensevoice' | 'tinyasr' | null;
+  activePackId?: string | null;
   downloading: boolean;
   phase: VoiceModelPhase;
   downloadedBytes: number;
@@ -70,6 +74,60 @@ export interface VoiceModelStatus {
   files: VoiceModelFileStatus[];
   updatedAt: string | null;
 }
+
+export interface TinyAsrPackStatus {
+  id: string;
+  name: string;
+  languages: string[];
+  fileName: string;
+  bytes: number;
+  downloaded: boolean;
+  partialBytes: number;
+}
+
+export interface TinyAsrSharedFileStatus {
+  name: string;
+  output: string;
+  bytes: number;
+  ready: boolean;
+  partialBytes: number;
+}
+
+export interface TinyAsrServerStatus {
+  modelId: string;
+  displayName: string;
+  engine: string;
+  license: string;
+  description: string;
+  packs: TinyAsrPackStatus[];
+  sharedFiles: TinyAsrSharedFileStatus[];
+  installedPacks: string[];
+  sharedReady: boolean;
+  downloading: boolean;
+  phase: VoiceModelPhase;
+  currentPackId: string | null;
+  currentFile: string | null;
+  downloadedBytes: number;
+  totalBytes: number;
+  progress: number;
+  error: string | null;
+  updatedAt: string | null;
+  activeEngine: 'sensevoice' | 'tinyasr' | null;
+  loadedPackId: string | null;
+  loaded: boolean;
+  activeSessions: number;
+  lidLoaded: boolean;
+  nativeAvailable: boolean;
+  defaultLang: string;
+  defaultLanguageOptions: { code: string; name: string }[];
+}
+
+export type LocalVoiceModelType = 'sensevoice' | 'tinyasr';
+
+export const LOCAL_VOICE_MODEL_LABELS: Record<LocalVoiceModelType, string> = {
+  sensevoice: 'SenseVoice',
+  tinyasr: 'TinyASR',
+};
 
 const BASE = '/api/voice';
 
@@ -95,6 +153,16 @@ export const voiceApi = {
   unloadServerModel: () => http.post<VoiceModelStatus>(`${BASE}/server-model/unload`, {}),
   /** 删除服务器上的模型文件（仅管理员） */
   uninstallServerModel: () => http.delete<VoiceModelStatus>(`${BASE}/server-model`),
+
+  // 服务器端 TinyASR：清单 / 状态 / 语言包下载·停止·删除 / 加载·卸载 / 默认语言（变更类仅管理员）
+  fetchTinyAsrManifest: () => http.get<TinyAsrManifest>(`${BASE}/tinyasr/manifest`),
+  fetchTinyAsrStatus: () => http.get<TinyAsrServerStatus>(`${BASE}/tinyasr/status`),
+  startTinyAsrDownload: (packId: string) => http.post<TinyAsrServerStatus>(`${BASE}/tinyasr/download`, { packId }),
+  stopTinyAsrDownload: () => http.post<TinyAsrServerStatus>(`${BASE}/tinyasr/stop`, {}),
+  loadTinyAsrPack: (packId: string) => http.post<TinyAsrServerStatus>(`${BASE}/tinyasr/load`, { packId }),
+  unloadTinyAsr: () => http.post<TinyAsrServerStatus>(`${BASE}/tinyasr/unload`, {}),
+  deleteTinyAsrPack: (packId: string) => http.delete<TinyAsrServerStatus>(`${BASE}/tinyasr/packs/${encodeURIComponent(packId)}`),
+  saveTinyAsrDefaultLang: (lang: string) => http.post<{ success: boolean; defaultLang: string }>(`${BASE}/tinyasr/default-lang`, { lang }),
 };
 
 /** 上传 16kHz 单声道 WAV 到后端转写（cloud 走后端代理云供应商，server 走服务器本地模型） */
@@ -118,15 +186,18 @@ export async function transcribeWithBackend(params: {
 const MODE_KEY = 'homibook.voice.mode';
 const CONFIG_KEY = 'homibook.voice.asrConfigId';
 const ENABLED_KEY = 'homibook.voice.enabled';
+const LOCAL_MODEL_KEY = 'homibook.voice.localModel';
 
 export interface VoicePrefs {
   /** 是否启用语音记账（默认启用）：关闭后隐藏麦克风入口且长按输入框不触发语音 */
   enabled: boolean;
   mode: VoiceMode;
   cloudConfigId: string | null;
+  /** App 本地识别引擎（默认 SenseVoice，保持历史用户行为不变） */
+  localModel: LocalVoiceModelType;
 }
 
-let prefsSnapshot: VoicePrefs = { enabled: true, mode: 'server', cloudConfigId: null };
+let prefsSnapshot: VoicePrefs = { enabled: true, mode: 'server', cloudConfigId: null, localModel: 'sensevoice' };
 let prefsLoaded = false;
 let prefsLoading: Promise<VoicePrefs> | null = null;
 
@@ -137,15 +208,17 @@ export function getVoicePrefsSnapshot(): VoicePrefs {
 
 async function loadVoicePrefs(): Promise<VoicePrefs> {
   try {
-    const [mode, cloudConfigId, enabled] = await Promise.all([
+    const [mode, cloudConfigId, enabled, localModel] = await Promise.all([
       AsyncStorage.getItem(MODE_KEY),
       AsyncStorage.getItem(CONFIG_KEY),
       AsyncStorage.getItem(ENABLED_KEY),
+      AsyncStorage.getItem(LOCAL_MODEL_KEY),
     ]);
     const next: VoicePrefs = {
       enabled: enabled !== 'false',
       mode: mode === 'cloud' || mode === 'server' || mode === 'local' ? mode : 'server',
       cloudConfigId: cloudConfigId || null,
+      localModel: localModel === 'tinyasr' ? 'tinyasr' : 'sensevoice',
     };
     prefsSnapshot = next;
     prefsLoaded = true;
@@ -179,6 +252,12 @@ export async function saveCloudConfigId(id: string | null): Promise<void> {
   if (id) await AsyncStorage.setItem(CONFIG_KEY, id).catch(() => {});
   else await AsyncStorage.removeItem(CONFIG_KEY).catch(() => {});
   prefsSnapshot = { ...prefsSnapshot, cloudConfigId: id };
+}
+
+/** 保存 App 本地识别引擎（SenseVoice / TinyASR）；写入失败抛错由调用方提示 */
+export async function saveLocalVoiceModel(model: LocalVoiceModelType): Promise<void> {
+  await AsyncStorage.setItem(LOCAL_MODEL_KEY, model);
+  prefsSnapshot = { ...prefsSnapshot, localModel: model };
 }
 
 // ── 启用开关（轻量外部 store + AsyncStorage，供 useSyncExternalStore 订阅） ──

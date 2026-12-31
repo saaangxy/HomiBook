@@ -1,0 +1,22 @@
+[package]
+name = "tinyasr-node"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "N-API binding for libtinyasr (TinyASR on-device speech recognition)"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+napi = { version = "2", default-features = false, features = ["napi4"] }
+napi-derive = "2"
+serde_json = "1"
+
+[build-dependencies]
+napi-build = "2"
+
+[profile.release]
+lto = true
+strip = "symbols"
+panic = "abort"

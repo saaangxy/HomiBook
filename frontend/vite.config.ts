@@ -37,6 +37,8 @@ export default defineConfig({
       '/api': {
         target: 'http://127.0.0.1:3002',
         changeOrigin: true,
+        // 语音流式识别走 /api/voice/stream WebSocket，必须开启 ws 代理
+        ws: true,
       },
       '/docs': {
         target: 'http://127.0.0.1:3002',

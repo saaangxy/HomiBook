@@ -2,7 +2,7 @@ import type { FastifyInstance } from 'fastify'
 import { z } from 'zod'
 import { prisma } from '../app.js'
 import { authenticate } from '../middleware/auth.js'
-import { SENSE_VOICE_MANIFEST } from '../services/voice/manifest.js'
+import { SENSE_VOICE_MANIFEST, TINYASR_MANIFEST, tinyAsrLanguageName } from '../services/voice/manifest.js'
 import {
   getServerModelStatus,
   startServerModelDownload,
@@ -15,6 +15,24 @@ import {
   transcribeServerWav,
   unloadServerRecognizer,
 } from '../services/voice/sensevoice.js'
+import {
+  getTinyAsrStatus,
+  startTinyAsrDownload,
+  stopTinyAsrDownload,
+  deleteTinyAsrPack,
+  listDownloadedTinyAsrLanguages,
+} from '../services/voice/tinyasr-store.js'
+import {
+  describeTinyAsrRuntime,
+  getDefaultTinyAsrLang,
+  isTinyAsrLoaded,
+  loadTinyAsrPack,
+  setDefaultTinyAsrLang,
+  transcribeTinyAsrWav,
+  unloadTinyAsr,
+  unloadTinyAsrIfPack,
+} from '../services/voice/tinyasr.js'
+import { getActiveModel } from '../services/voice/active-model.js'
 import { transcribeWithCloud } from '../services/voice/cloud.js'
 
 /** 单次上传音频上限（16kHz 单声道 PCM16 WAV 约 8MB ≈ 4 分钟） */
@@ -207,10 +225,26 @@ export async function voiceRoutes(app: FastifyInstance) {
   }, async () => SENSE_VOICE_MANIFEST)
 
   // ── 服务器 ASR 模型：状态 / 下载 / 停止 / 加载·卸载（内存） / 删除文件 ──
-  /** 状态里补上「是否已加载进内存」；与是否已下载/删除文件相互独立 */
+  /** 状态里补上「是否已加载进内存」与当前激活引擎；与是否已下载/删除文件相互独立 */
   async function serverModelView() {
     const status = await getServerModelStatus()
-    return { ...status, loaded: status.installed && isServerRecognizerLoaded() }
+    const active = getActiveModel()
+    return {
+      ...status,
+      loaded: status.installed && active?.engine === 'sensevoice' && isServerRecognizerLoaded(),
+      activeEngine: active?.engine ?? null,
+      activePackId: active?.engine === 'tinyasr' ? (active.packId ?? null) : null,
+    }
+  }
+
+  /** 服务端模型操作（下载/停止/加载/卸载/删除）全部仅管理员可用 */
+  async function requireAdmin(req: any, reply: any): Promise<boolean> {
+    const userId = req.user?.id as string
+    if (!userId || !(await isAdminUser(userId))) {
+      reply.status(403).send({ message: '需要管理员权限' })
+      return false
+    }
+    return true
   }
 
   app.get('/server-model', {
@@ -218,41 +252,157 @@ export async function voiceRoutes(app: FastifyInstance) {
   }, async () => serverModelView())
 
   app.post('/server-model/download', {
-    schema: { summary: '开始下载服务器语音识别模型（可断点续传）', tags: ['语音记账'] },
-  }, async () => {
+    schema: { summary: '开始下载服务器 SenseVoice 模型（仅管理员，可断点续传）', tags: ['语音记账'] },
+  }, async (req, reply) => {
+    if (!(await requireAdmin(req, reply))) return
     await startServerModelDownload()
     return serverModelView()
   })
 
   app.post('/server-model/stop', {
-    schema: { summary: '停止下载服务器语音识别模型（保留已下载分片）', tags: ['语音记账'] },
-  }, async () => {
+    schema: { summary: '停止下载服务器 SenseVoice 模型（仅管理员，保留已下载分片）', tags: ['语音记账'] },
+  }, async (req, reply) => {
+    if (!(await requireAdmin(req, reply))) return
     await stopServerModelDownload()
     return serverModelView()
   })
 
   app.post('/server-model/load', {
-    schema: { summary: '把服务器语音识别模型加载进内存', tags: ['语音记账'] },
-  }, async () => {
+    schema: { summary: '把服务器 SenseVoice 模型加载进内存（仅管理员，会卸载 TinyASR）', tags: ['语音记账'] },
+  }, async (req, reply) => {
+    if (!(await requireAdmin(req, reply))) return
+    // 单活：加载 SenseVoice 前释放 TinyASR
+    await unloadTinyAsr()
     await loadServerRecognizer()
     return serverModelView()
   })
 
   app.post('/server-model/unload', {
-    schema: { summary: '从内存卸载服务器语音识别模型（不删除模型文件）', tags: ['语音记账'] },
-  }, async () => {
+    schema: { summary: '从内存卸载服务器 SenseVoice 模型（仅管理员，不删除模型文件）', tags: ['语音记账'] },
+  }, async (req, reply) => {
+    if (!(await requireAdmin(req, reply))) return
     await unloadServerRecognizer()
     return serverModelView()
   })
 
   app.delete('/server-model', {
-    schema: { summary: '删除服务器语音识别模型文件（仅管理员，停止下载并清空模型目录）', tags: ['语音记账'] },
+    schema: { summary: '删除服务器 SenseVoice 模型文件（仅管理员，停止下载并清空模型目录）', tags: ['语音记账'] },
   }, async (req, reply) => {
-    const userId = (req as any).user.id as string
-    if (!(await isAdminUser(userId))) return reply.status(403).send({ message: '需要管理员权限' })
+    if (!(await requireAdmin(req, reply))) return
     await unloadServerRecognizer()
     await uninstallServerModel()
-    return { ...(await getServerModelStatus()), loaded: false }
+    return { ...(await serverModelView()), loaded: false }
+  })
+
+  // ── 服务器 TinyASR 模型：清单 / 状态 / 语言包下载·停止·删除 / 加载·卸载 / 默认语言 ──
+  app.get('/tinyasr/manifest', {
+    schema: { summary: '获取 TinyASR 语言包清单（含镜像与校验值）', tags: ['语音记账'] },
+  }, async () => TINYASR_MANIFEST)
+
+  async function tinyAsrView() {
+    const status = await getTinyAsrStatus()
+    const active = getActiveModel()
+    const runtime = describeTinyAsrRuntime()
+    const defaultLang = await getDefaultTinyAsrLang()
+    const downloadedLangs = await listDownloadedTinyAsrLanguages()
+    // 默认语言选项：仅已下载语言包的语言；若默认语言不在其中，回退第一个已下载语言
+    const languages = downloadedLangs.map((code) => ({ code, name: tinyAsrLanguageName(code) }))
+    const effectiveDefault = downloadedLangs.includes(defaultLang)
+      ? defaultLang
+      : (downloadedLangs[0] ?? defaultLang)
+    return {
+      ...status,
+      activeEngine: active?.engine ?? null,
+      loadedPackId: runtime.loadedPackId,
+      loaded: isTinyAsrLoaded() && active?.engine === 'tinyasr',
+      activeSessions: runtime.activeSessions,
+      lidLoaded: runtime.lidLoaded,
+      nativeAvailable: runtime.nativeAvailable,
+      defaultLang: effectiveDefault,
+      defaultLangStored: defaultLang,
+      defaultLanguageOptions: languages,
+    }
+  }
+
+  app.get('/tinyasr/status', {
+    schema: { summary: '获取服务器 TinyASR 模型状态', tags: ['语音记账'] },
+  }, async () => tinyAsrView())
+
+  app.post('/tinyasr/download', {
+    schema: { summary: '开始下载 TinyASR 语言包（仅管理员，含 tinylid / VAD 公共文件）', tags: ['语音记账'] },
+  }, async (req, reply) => {
+    if (!(await requireAdmin(req, reply))) return
+    const body = (req.body ?? {}) as { packId?: string }
+    const packId = String(body.packId ?? '').trim()
+    if (!packId) return reply.status(400).send({ message: '缺少语言包标识' })
+    await startTinyAsrDownload(packId)
+    return tinyAsrView()
+  })
+
+  app.post('/tinyasr/stop', {
+    schema: { summary: '停止下载 TinyASR 语言包（仅管理员，保留分片可续传）', tags: ['语音记账'] },
+  }, async (req, reply) => {
+    if (!(await requireAdmin(req, reply))) return
+    await stopTinyAsrDownload()
+    return tinyAsrView()
+  })
+
+  app.post('/tinyasr/load', {
+    schema: { summary: '加载 TinyASR 语言包到内存（仅管理员，会卸载 SenseVoice 与其它语言包）', tags: ['语音记账'] },
+  }, async (req, reply) => {
+    if (!(await requireAdmin(req, reply))) return
+    const body = (req.body ?? {}) as { packId?: string }
+    const packId = String(body.packId ?? '').trim()
+    if (!packId) return reply.status(400).send({ message: '缺少语言包标识' })
+    await loadTinyAsrPack(packId)
+    return tinyAsrView()
+  })
+
+  app.post('/tinyasr/unload', {
+    schema: { summary: '从内存卸载 TinyASR 语言包（仅管理员，不删除模型文件）', tags: ['语音记账'] },
+  }, async (req, reply) => {
+    if (!(await requireAdmin(req, reply))) return
+    await unloadTinyAsr()
+    return tinyAsrView()
+  })
+
+  app.delete('/tinyasr/packs/:packId', {
+    schema: { summary: '删除服务器 TinyASR 语言包文件（仅管理员）', tags: ['语音记账'] },
+  }, async (req, reply) => {
+    if (!(await requireAdmin(req, reply))) return
+    const { packId } = req.params as { packId: string }
+    const id = String(packId || '').trim()
+    if (!id) return reply.status(400).send({ message: '缺少语言包标识' })
+    await unloadTinyAsrIfPack(id)
+    await deleteTinyAsrPack(id)
+    return tinyAsrView()
+  })
+
+  app.get('/tinyasr/default-lang', {
+    schema: { summary: '获取服务器 TinyASR 默认语言（自动语种识别失败时回退）', tags: ['语音记账'] },
+  }, async () => {
+    const stored = await getDefaultTinyAsrLang()
+    const downloaded = await listDownloadedTinyAsrLanguages()
+    return {
+      defaultLang: downloaded.includes(stored) ? stored : (downloaded[0] ?? stored),
+      stored,
+      options: downloaded.map((code) => ({ code, name: tinyAsrLanguageName(code) })),
+    }
+  })
+
+  app.post('/tinyasr/default-lang', {
+    schema: { summary: '设置服务器 TinyASR 默认语言（仅管理员）', tags: ['语音记账'] },
+  }, async (req, reply) => {
+    if (!(await requireAdmin(req, reply))) return
+    const body = (req.body ?? {}) as { lang?: string }
+    const lang = String(body.lang ?? '').trim()
+    if (!lang) return reply.status(400).send({ message: '缺少默认语言' })
+    const downloaded = await listDownloadedTinyAsrLanguages()
+    if (!downloaded.includes(lang)) {
+      return reply.status(400).send({ message: '默认语言必须属于已下载的 TinyASR 语言包' })
+    }
+    await setDefaultTinyAsrLang(lang)
+    return { success: true, defaultLang: lang }
   })
 
   // ── 语音转写：cloud（后端代理云供应商） / server（服务器本地模型） ──
@@ -289,8 +439,14 @@ export async function voiceRoutes(app: FastifyInstance) {
     }
 
     if (mode === 'server') {
+      // 按服务器当前激活的引擎识别：TinyASR（含自动加载匹配语言包）或 SenseVoice
+      const active = getActiveModel()
+      if (active?.engine === 'tinyasr') {
+        const text = await transcribeTinyAsrWav(input.wav)
+        return { text, mode: 'server', engine: 'tinyasr' }
+      }
       const text = await transcribeServerWav(input.wav)
-      return { text, mode: 'server' }
+      return { text, mode: 'server', engine: 'sensevoice' }
     }
 
     return reply.status(400).send({ message: '不支持的语音识别方式' })

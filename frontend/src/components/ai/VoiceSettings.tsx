@@ -47,7 +47,15 @@ import {
   type VoiceAsrConfig,
   type VoiceMode,
   type VoiceModelStatus,
+  type TinyAsrPackStatus,
+  type TinyAsrStatus,
 } from '@/api/voice'
+
+/** 两种离线识别引擎的特性说明 */
+const ENGINE_FEATURES = {
+  tinyasr: '支持流式 · 占用资源少 · 效果较差',
+  sensevoice: '不支持流式 · 占用资源多 · 效果较好',
+} as const
 
 function formatBytes(bytes: number): string {
   if (!bytes || bytes <= 0) return '0 MB'
@@ -94,6 +102,12 @@ export function VoiceSettings() {
   const [serverBusy, setServerBusy] = useState(false)
   const [serverError, setServerError] = useState('')
 
+  // ---------- 服务器 TinyASR 模型 ----------
+  const [tinyStatus, setTinyStatus] = useState<TinyAsrStatus | null>(null)
+  const [tinyBusy, setTinyBusy] = useState(false)
+  const [tinyError, setTinyError] = useState('')
+  const [tinyDeletePack, setTinyDeletePack] = useState<TinyAsrPackStatus | null>(null)
+
   // ---------- 云配置弹窗 ----------
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editing, setEditing] = useState<VoiceAsrConfig | null>(null)
@@ -135,14 +149,25 @@ export function VoiceSettings() {
     }
   }, [])
 
+  const loadTinyStatus = useCallback(async () => {
+    try {
+      const st = await voiceApi.fetchTinyAsrStatus()
+      setTinyStatus(st)
+      setTinyError('')
+    } catch (e) {
+      setTinyError(e instanceof Error ? e.message : '读取 TinyASR 状态失败')
+    }
+  }, [])
+
   useEffect(() => {
     // 延后一拍触发拉取，避免在 effect 体内同步 setState（react-hooks/set-state-in-effect）
     const timer = setTimeout(() => {
       void loadConfigs()
       void loadServerStatus()
+      void loadTinyStatus()
     }, 0)
     return () => clearTimeout(timer)
-  }, [loadConfigs, loadServerStatus])
+  }, [loadConfigs, loadServerStatus, loadTinyStatus])
 
   // 服务器模型下载中：每秒轮询进度
   useEffect(() => {
@@ -150,6 +175,16 @@ export function VoiceSettings() {
     const timer = setInterval(() => { void loadServerStatus() }, 1000)
     return () => clearInterval(timer)
   }, [serverStatus?.downloading, loadServerStatus])
+
+  // TinyASR 语言包下载中：每秒轮询进度（同时刷新 SenseVoice 激活状态）
+  useEffect(() => {
+    if (!tinyStatus?.downloading) return
+    const timer = setInterval(() => {
+      void loadTinyStatus()
+      void loadServerStatus()
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [tinyStatus?.downloading, loadTinyStatus, loadServerStatus])
 
   const toggleEnabled = (checked: boolean) => {
     saveVoiceEnabled(checked)
@@ -273,6 +308,50 @@ export function VoiceSettings() {
   const confirmUninstallServer = async () => {
     setUninstallOpen(false)
     await runServerAction(() => voiceApi.uninstallServerModel(), '服务器模型文件已删除')
+  }
+
+  // ==================== 服务器 TinyASR 模型操作 ====================
+  const runTinyAction = async (fn: () => Promise<TinyAsrStatus>, okMsg?: string) => {
+    if (tinyBusy) return
+    setTinyBusy(true)
+    setTinyError('')
+    try {
+      const st = await fn()
+      setTinyStatus(st)
+      // 引擎切换会联动 SenseVoice 的激活状态
+      void loadServerStatus()
+      if (okMsg) toast.success(okMsg)
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : '操作失败'
+      setTinyError(msg)
+      toast.error(msg)
+    } finally {
+      setTinyBusy(false)
+    }
+  }
+
+  const confirmDeleteTinyPack = async () => {
+    const target = tinyDeletePack
+    if (!target) return
+    setTinyDeletePack(null)
+    await runTinyAction(() => voiceApi.deleteTinyAsrPack(target.id), `已删除语言包「${target.name}」`)
+  }
+
+  const changeTinyDefaultLang = async (lang: string) => {
+    if (!lang || tinyBusy) return
+    setTinyBusy(true)
+    setTinyError('')
+    try {
+      await voiceApi.saveTinyAsrDefaultLang(lang)
+      toast.success('默认语言已保存')
+      await loadTinyStatus()
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : '保存失败'
+      setTinyError(msg)
+      toast.error(msg)
+    } finally {
+      setTinyBusy(false)
+    }
   }
 
   const cloudReady = !!configs.find((c) => c.id === cloudConfigId && c.baseURL && c.model)
@@ -446,10 +525,16 @@ export function VoiceSettings() {
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-sm font-semibold">服务器离线语音模型</span>
+                <span className="text-sm font-semibold">SenseVoice 服务器离线模型</span>
                 <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${serverReady ? 'bg-primary/15 text-primary' : serverStatus?.downloading ? 'bg-amber-500/15 text-amber-600' : 'bg-muted text-muted-foreground'}`}>
-                  {serverPhaseText(serverStatus)}
+                  {serverStatus?.activeEngine === 'sensevoice' && serverStatus?.loaded ? '已加载' : serverPhaseText(serverStatus)}
                 </span>
+                {serverStatus?.activeEngine === 'sensevoice' && (
+                  <span className="rounded px-1.5 py-0.5 text-[10px] font-semibold bg-primary/10 text-primary">当前激活</span>
+                )}
+              </div>
+              <div className="text-xs text-muted-foreground mt-0.5">
+                {ENGINE_FEATURES.sensevoice}
               </div>
               <div className="text-xs text-muted-foreground mt-0.5">
                 {serverStatus?.displayName ?? 'SenseVoiceSmall INT8'} · 约 {formatBytes(serverStatus?.totalBytes ?? 0)}（下载一次全站共享）
@@ -487,7 +572,10 @@ export function VoiceSettings() {
           )}
 
           <div className="flex flex-wrap items-center gap-2">
-            {!serverStatus?.installed && !serverStatus?.downloading && (
+            {!isAdmin && (
+              <span className="text-xs text-muted-foreground">服务器模型的下载 / 加载 / 卸载 / 删除仅管理员可操作</span>
+            )}
+            {isAdmin && !serverStatus?.installed && !serverStatus?.downloading && (
               <Button
                 size="sm"
                 disabled={serverBusy}
@@ -496,7 +584,7 @@ export function VoiceSettings() {
                 {serverBusy ? <Spinner /> : serverStatus?.downloadedBytes ? '继续下载' : '下载模型'}
               </Button>
             )}
-            {serverStatus?.downloading && (
+            {isAdmin && serverStatus?.downloading && (
               <Button
                 size="sm"
                 variant="outline"
@@ -506,7 +594,7 @@ export function VoiceSettings() {
                 停止下载
               </Button>
             )}
-            {serverStatus?.installed && serverStatus?.loaded && (
+            {isAdmin && serverStatus?.installed && serverStatus?.loaded && (
               <Button
                 size="sm"
                 variant="outline"
@@ -516,7 +604,7 @@ export function VoiceSettings() {
                 卸载
               </Button>
             )}
-            {serverStatus?.installed && !serverStatus?.loaded && (
+            {isAdmin && serverStatus?.installed && !serverStatus?.loaded && (
               <Button
                 size="sm"
                 disabled={serverBusy}
@@ -535,7 +623,7 @@ export function VoiceSettings() {
                 删除模型文件
               </Button>
             )}
-            {serverStatus?.phase === 'error' && (
+            {isAdmin && serverStatus?.phase === 'error' && (
               <Button
                 size="sm"
                 variant="outline"
@@ -546,9 +634,176 @@ export function VoiceSettings() {
               </Button>
             )}
           </div>
-          <p className="text-xs text-muted-foreground">
-            卸载只释放内存，识别时会自动重新加载；删除模型文件需管理员权限。
-          </p>
+        </div>
+      )}
+
+      {/* 服务器 TinyASR 模型（按语言包下载，单活加载） */}
+      {mode === 'server' && (
+        <div className="border rounded-lg p-4 space-y-3">
+          <div className="flex items-start gap-3">
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/12 text-primary">
+              <HardDrive size={16} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-sm font-semibold">TinyASR 服务器离线模型</span>
+                <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${tinyStatus?.loaded ? 'bg-primary/15 text-primary' : tinyStatus?.downloading ? 'bg-amber-500/15 text-amber-600' : 'bg-muted text-muted-foreground'}`}>
+                  {tinyStatus?.loaded
+                    ? `已加载 ${tinyStatus.loadedPackId ?? ''}`
+                    : tinyStatus?.downloading
+                      ? '下载中'
+                      : (tinyStatus?.installedPacks.length ?? 0) > 0
+                        ? `已下载 ${tinyStatus?.installedPacks.length} 个语言包`
+                        : '未下载'}
+                </span>
+                {tinyStatus?.activeEngine === 'tinyasr' && (
+                  <span className="rounded px-1.5 py-0.5 text-[10px] font-semibold bg-primary/10 text-primary">当前激活</span>
+                )}
+              </div>
+              <div className="text-xs text-muted-foreground mt-0.5">
+                {ENGINE_FEATURES.tinyasr}
+              </div>
+              <div className="text-xs text-muted-foreground mt-0.5">
+                按语言包下载（单包约 30~38MB），长按输入框实时流式识别
+              </div>
+            </div>
+          </div>
+
+          {tinyStatus && !tinyStatus.nativeAvailable && (
+            <Alert variant="destructive">
+              <AlertDescription>服务器未部署 TinyASR 原生扩展，无法加载语言包（请使用包含 Rust 原生扩展的部署版本）</AlertDescription>
+            </Alert>
+          )}
+
+          {(tinyError || tinyStatus?.error) && (
+            <Alert variant="destructive">
+              <AlertDescription>{tinyError || tinyStatus?.error}</AlertDescription>
+            </Alert>
+          )}
+
+          {tinyStatus && (tinyStatus.downloading || tinyStatus.phase === 'verifying') && (
+            <div className="space-y-1.5">
+              <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full rounded-full bg-primary transition-all"
+                  style={{ width: `${Math.round(Math.max(0, Math.min(1, tinyStatus.progress || 0)) * 100)}%` }}
+                />
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {tinyStatus.phase === 'verifying'
+                  ? '正在校验并解压模型文件…'
+                  : `下载中 ${formatBytes(tinyStatus.downloadedBytes)} / ${formatBytes(tinyStatus.totalBytes)}`}
+                {tinyStatus.currentFile ? ` · ${tinyStatus.currentFile}` : ''}
+              </div>
+            </div>
+          )}
+
+          {/* 默认语言（tinylid 自动检测失败/低置信度时回退） */}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium">默认语言</span>
+            {tinyStatus && tinyStatus.defaultLanguageOptions.length > 0 ? (
+              <select
+                className="h-8 rounded-md border bg-background px-2 text-xs"
+                value={tinyStatus.defaultLang}
+                disabled={!isAdmin || tinyBusy}
+                onChange={(e) => { void changeTinyDefaultLang(e.target.value) }}
+              >
+                {tinyStatus.defaultLanguageOptions.map((opt) => (
+                  <option key={opt.code} value={opt.code}>{opt.name}（{opt.code}）</option>
+                ))}
+              </select>
+            ) : (
+              <span className="text-xs text-muted-foreground">下载任意语言包后可选</span>
+            )}
+            <span className="text-xs text-muted-foreground">自动语种识别失败时回退使用；选项仅包含已下载语言包的语言</span>
+          </div>
+
+          {tinyStatus && tinyStatus.packs.length > 0 && (
+            <div className="max-h-72 space-y-1.5 overflow-auto pr-1">
+              {tinyStatus.packs.map((pack) => {
+                const isDownloading = !!tinyStatus.downloading && tinyStatus.currentPackId === pack.id
+                const isLoaded = tinyStatus.loadedPackId === pack.id
+                return (
+                  <div key={pack.id} className={`flex items-center gap-2 rounded-md border px-2.5 py-2 ${isLoaded ? 'border-primary bg-primary/5' : ''}`}>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="truncate text-xs font-medium">{pack.name}</span>
+                        <span className="text-[10px] text-muted-foreground">{pack.languages.join(' / ')}</span>
+                        {isLoaded && <span className="rounded bg-primary/15 px-1 py-0.5 text-[10px] font-semibold text-primary">已加载</span>}
+                        {pack.downloaded && !isLoaded && <span className="rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground">已下载</span>}
+                      </div>
+                      <div className="text-[10px] text-muted-foreground">
+                        {formatBytes(pack.bytes)}
+                        {isDownloading && tinyStatus.totalBytes > 0
+                          ? ` · 下载中 ${Math.round((tinyStatus.progress || 0) * 100)}%`
+                          : !pack.downloaded && pack.partialBytes > 0
+                            ? ` · 已下载 ${formatBytes(pack.partialBytes)}（可续传）`
+                            : ''}
+                      </div>
+                    </div>
+                    {isAdmin && (
+                      <div className="flex shrink-0 items-center gap-1">
+                        {!pack.downloaded && !isDownloading && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2 text-xs"
+                            disabled={tinyBusy}
+                            onClick={() => { void runTinyAction(() => voiceApi.startTinyAsrDownload(pack.id)) }}
+                          >
+                            {pack.partialBytes > 0 ? '继续' : '下载'}
+                          </Button>
+                        )}
+                        {isDownloading && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2 text-xs"
+                            disabled={tinyBusy}
+                            onClick={() => { void runTinyAction(() => voiceApi.stopTinyAsrDownload(), '已停止下载（分片保留可续传）') }}
+                          >
+                            停止
+                          </Button>
+                        )}
+                        {pack.downloaded && !isLoaded && (
+                          <Button
+                            size="sm"
+                            className="h-7 px-2 text-xs"
+                            disabled={tinyBusy || !tinyStatus.nativeAvailable}
+                            onClick={() => { void runTinyAction(() => voiceApi.loadTinyAsrPack(pack.id), `已加载语言包「${pack.name}」`) }}
+                          >
+                            加载
+                          </Button>
+                        )}
+                        {isLoaded && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-7 px-2 text-xs"
+                            disabled={tinyBusy}
+                            onClick={() => { void runTinyAction(() => voiceApi.unloadTinyAsr(), '已卸载（模型文件保留）') }}
+                          >
+                            卸载
+                          </Button>
+                        )}
+                        {pack.downloaded && (
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            className="h-7 px-2 text-xs"
+                            disabled={tinyBusy}
+                            onClick={() => setTinyDeletePack(pack)}
+                          >
+                            删除
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </div>
       )}
 
@@ -646,6 +901,22 @@ export function VoiceSettings() {
           <AlertDialogFooter>
             <AlertDialogCancel>取消</AlertDialogCancel>
             <HoldConfirmButton onConfirm={() => { void confirmDeleteConfig() }}>删除</HoldConfirmButton>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      {/* 删除 TinyASR 语言包确认 */}
+      <AlertDialog open={!!tinyDeletePack} onOpenChange={(open) => { if (!open) setTinyDeletePack(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>删除 TinyASR 语言包</AlertDialogTitle>
+            <AlertDialogDescription>
+              将删除语言包「{tinyDeletePack?.name}」（{formatBytes(tinyDeletePack?.bytes ?? 0)}）及其压缩包；如正在加载会先卸载。删除后需重新下载才能使用该语言。
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>取消</AlertDialogCancel>
+            <HoldConfirmButton onConfirm={() => { void confirmDeleteTinyPack() }}>删除</HoldConfirmButton>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

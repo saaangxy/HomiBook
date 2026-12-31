@@ -3,7 +3,7 @@
   "main": "index.js",
   "version": "1.6.1",
   "private": true,
-  "license": "MIT",
+  "license": "GPL-3.0-or-later",
   "dependencies": {
     "@dr.pogodin/react-native-fs": "2.40.4",
     "@expo-google-fonts/bebas-neue": "^0.4.1",

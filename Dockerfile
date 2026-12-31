@@ -50,6 +50,23 @@ COPY backend/src ./src
 # prebuild 钩子会先为 sqlite/mysql/postgresql 各生成一份 Prisma Client 到 src/generated/<provider>，再 tsc 编译
 RUN npm run build
 
+# ---- TinyASR 原生扩展（Rust libtinyasr + Node N-API addon）----
+# 拉取 TinyASR 源码构建静态库 libtinyasr.a，再编译 backend/native/tinyasr-node 为 .node 扩展
+FROM rust:1-slim-bookworm AS tinyasr-build
+RUN apt-get update && apt-get install -y --no-install-recommends git ca-certificates build-essential pkg-config \
+    && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 https://github.com/dkaraush/tinyasr.git /src/tinyasr
+WORKDIR /src/tinyasr
+RUN cargo build --release --features c-api
+WORKDIR /src/tinyasr-node
+COPY backend/native/tinyasr-node ./
+ENV TINYASR_LIB_DIR=/src/tinyasr/target/release
+# libtinyasr 静态库内含 std，与本 crate 的 std 为同一 rlib，允许重复符号合并
+ENV RUSTFLAGS="-C link-arg=-Wl,--allow-multiple-definition"
+RUN cargo build --release \
+    && mkdir -p /out \
+    && cp target/release/libtinyasr_node.so /out/tinyasr-node.linux-x64-gnu.node
+
 # ---- 生产依赖（仅 dependencies，Puppeteer 自动下载 Chrome）----
 FROM ${NODE_IMAGE} AS prod-deps
 WORKDIR /app/backend
@@ -97,6 +114,9 @@ COPY --from=backend-build /app/packages/core/dist ./packages/core/dist
 RUN rm -rf node_modules/@homibook/core && ln -s /app/packages/core node_modules/@homibook/core
 
 COPY --from=backend-build /app/backend/dist ./dist
+# TinyASR 原生扩展（N-API .node + 加载器）
+COPY --from=tinyasr-build /out/tinyasr-node.linux-x64-gnu.node ./native/tinyasr-node/tinyasr-node.linux-x64-gnu.node
+COPY backend/native/tinyasr-node/index.cjs backend/native/tinyasr-node/package.json ./native/tinyasr-node/
 COPY --from=frontend-build /app/frontend/dist ./public
 # package.json 的 version 每版必变，放最后避免使前面层失效
 COPY --from=backend-build /app/backend/package.json ./package.json

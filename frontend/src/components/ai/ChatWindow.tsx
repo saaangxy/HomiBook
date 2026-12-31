@@ -81,6 +81,9 @@ export function ChatWindow({
     },
   })
   const voiceCancelling = voice.status === 'recording' && voice.cancelHint
+  /** 流式识别实时文字：只展示最新内容（最多两行），空时保留原提示 */
+  const liveRaw = voice.liveText.trim()
+  const voiceLiveText = liveRaw.length > 90 ? `…${liveRaw.slice(-90)}` : liveRaw
   const voiceStatusLabel = voice.status === 'preparing'
     ? '正在准备…'
     : voice.status === 'transcribing'
@@ -1105,6 +1108,11 @@ export function ChatWindow({
                       : 'radial-gradient(120% 90% at 50% 0%, hsl(var(--primary) / 0.14), transparent 65%)',
                   }}
                 />
+                {voiceLiveText && (
+                  <div className="relative w-full px-1 text-center text-[13px] font-semibold leading-snug break-words line-clamp-2">
+                    {voiceLiveText}
+                  </div>
+                )}
                 <div className="relative flex w-full items-center gap-2">
                   <div
                     className={cn(
@@ -1169,7 +1177,7 @@ export function ChatWindow({
                       {voiceStatusLabel}
                     </span>
                   </span>
-                  {voice.status === 'recording' && !voiceCancelling && (
+                  {voice.status === 'recording' && !voiceCancelling && !voiceLiveText && (
                     <>
                       <span className="tabular-nums text-muted-foreground">{formatRecordElapsed(voice.elapsed)}</span>
                       <span className="text-muted-foreground/50">·</span>

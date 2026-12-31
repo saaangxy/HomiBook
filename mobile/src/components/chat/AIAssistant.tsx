@@ -7,7 +7,6 @@ import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Markdown from 'react-native-markdown-display';
 import { AlertTriangle, ArrowDown, Bot, Camera, Check, ChevronDown, Copy, FileText, FileUp, Globe, ImagePlus, List, Mic, MoreHorizontal, Pencil, Plus, RefreshCw, Send, Settings, Shirt, Sparkles, StopCircle, Trash2, X } from 'lucide-react-native';
 import * as Clipboard from 'expo-clipboard';
-import { LinearGradient } from 'expo-linear-gradient';
 import { useRouter } from 'expo-router';
 import { useTheme, alpha, haptics } from '@/theme';
 import { Text } from '@/components/ui/Text';
@@ -107,13 +106,15 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
   /** 输入框长按语音手势仅对空输入生效；有文字/编辑态时保留原生长按选字/选择文本 */
   const canVoiceGesture = voiceEnabled && !isStreaming && !editingMsg && !input.trim();
   const voiceCancelling = voice.status === 'recording' && voice.cancelHint;
-  const voiceAccent = voiceCancelling ? colors.expense : colors.primary;
   // 长按后面板立即展示录音态文案，不单独显示「正在开启麦克风」中间态
   const voicePanelHint = voice.status === 'transcribing'
     ? '正在识别语音…'
     : voiceCancelling
       ? '松手取消'
       : '松手发送，上滑取消';
+  /** 流式识别实时文字：只展示最新内容（最多两行），空时显示原提示 */
+  const voiceLiveRaw = voice.liveText.trim();
+  const voiceLiveText = voiceLiveRaw.length > 90 ? `…${voiceLiveRaw.slice(-90)}` : voiceLiveRaw;
   const voicePanelSubHint = voice.status === 'transcribing' ? '结果将自动填入输入框' : '';
   /** 语音面板高度：约占屏幕 25% */
   const voicePanelHeight = Math.min(280, Math.max(190, Math.round(Dimensions.get('screen').height * 0.25)));
@@ -619,9 +620,11 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
    * 弹窗在独立覆盖层/Modal 里,拿不到根布局的页面级手势,这里单独挂一份。
    * activeOffsetX 区间为「不激活的死区」,右边界=阈值 → 只响应向右位移;
    * 纵向超过容差即失败,把滚动让给消息列表。
+   * 语音输入进行中禁用(长按录音时手指向右移动不应误触会话列表)。
    */
   const sessionSwipe = Gesture.Pan()
-    .enabled(!sessionListOpen)
+    // 语音输入期间（准备/录音/识别中）禁用，避免长按录音时手指右移误触会话列表
+    .enabled(!sessionListOpen && voice.status === 'idle')
     .activeOffsetX([-10000, 28])
     .failOffsetY([-24, 24])
     .runOnJS(true)
@@ -1422,32 +1425,18 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
       {/* 非图片附件保存方式选择(保存到设备/系统分享) */}
       <DownloadModeSheet visible={!!dlTarget} title="保存附件" onMode={runDownload} onClose={() => setDlTarget(null)} />
 
-      {/* 语音输入底部面板：约占屏幕 25%，盖住并隐藏输入区域 */}
+      {/* 语音输入底部面板：约占屏幕 25%，盖住并隐藏输入区域；透明背景与聊天框同色 */}
       {voice.status !== 'idle' && (
         <Animated.View
           style={[
             {
               position: 'absolute', left: 0, right: 0, bottom: 0,
-              height: voicePanelHeight, zIndex: 60, elevation: 14,
-              borderTopLeftRadius: 28, borderTopRightRadius: 28,
-              backgroundColor: colors.background, overflow: 'hidden',
+              height: voicePanelHeight, zIndex: 60,
+              backgroundColor: 'transparent',
             },
             voicePanelAnim,
           ]}
         >
-          <LinearGradient
-            pointerEvents="none"
-            colors={[
-              colors.background,
-              alpha(voiceAccent, 0.45),
-              alpha(voiceAccent, 0.9),
-              voiceAccent,
-            ]}
-            locations={[0, 0.18, 0.5, 1]}
-            start={{ x: 0.5, y: 0 }}
-            end={{ x: 0.5, y: 1 }}
-            style={StyleSheet.absoluteFill}
-          />
           <View
             style={{
               flex: 1, alignItems: 'center', justifyContent: 'space-between',
@@ -1457,12 +1446,15 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
             }}
           >
             <Text
+              numberOfLines={2}
+              ellipsizeMode="head"
               style={{
-                fontSize: 17, fontWeight: '600', color: '#fff', letterSpacing: 0.3,
-                textShadowColor: 'rgba(0,0,0,0.18)', textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4,
+                fontSize: 17, fontWeight: '600',
+                color: voiceCancelling ? colors.expense : colors.foreground,
+                letterSpacing: 0.3, textAlign: 'center',
               }}
             >
-              {voicePanelHint}
+              {voiceLiveText || voicePanelHint}
             </Text>
             <View style={{ width: '100%', height: 30, alignItems: 'center', justifyContent: 'center' }}>
               <VoiceLevelBars
@@ -1471,7 +1463,7 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
                 barWidth={2}
                 gap={4}
                 speed={1.2}
-                color="#fff"
+                color={colors.primary}
                 getLevel={voice.getLevel}
               />
             </View>
@@ -1486,11 +1478,11 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
                     accessibilityLabel="取消语音输入"
                     style={{
                       width: 38, height: 38, borderRadius: 19,
-                      backgroundColor: 'rgba(255,255,255,0.24)',
+                      backgroundColor: alpha(colors.foreground, 0.1),
                       alignItems: 'center', justifyContent: 'center',
                     }}
                   >
-                    <X size={17} color="#fff" />
+                    <X size={17} color={colors.foreground} />
                   </AnimatedPressable>
                 )}
                 {voice.status === 'recording' ? (
@@ -1502,26 +1494,26 @@ export function AIAssistant({ onClose, shareIntake, hideChatPet }: { onClose?: (
                     accessibilityLabel="完成并发送"
                     style={{
                       width: 44, height: 44, borderRadius: 22,
-                      backgroundColor: '#fff',
+                      backgroundColor: colors.primary,
                       alignItems: 'center', justifyContent: 'center',
                     }}
                   >
-                    <Check size={20} color={voiceAccent} strokeWidth={3} />
+                    <Check size={20} color={colors.primaryForeground} strokeWidth={3} />
                   </AnimatedPressable>
                 ) : (
                   <View
                     style={{
                       width: 44, height: 44, borderRadius: 22,
-                      backgroundColor: 'rgba(255,255,255,0.86)',
+                      backgroundColor: alpha(colors.primary, 0.14),
                       alignItems: 'center', justifyContent: 'center',
                     }}
                   >
-                    <ActivityIndicator size="small" color={voiceAccent} />
+                    <ActivityIndicator size="small" color={colors.primary} />
                   </View>
                 )}
               </View>
               {voicePanelSubHint ? (
-                <Text style={{ fontSize: 12, color: 'rgba(255,255,255,0.86)' }}>{voicePanelSubHint}</Text>
+                <Text style={{ fontSize: 12, color: colors.mutedForeground }}>{voicePanelSubHint}</Text>
               ) : null}
             </View>
           </View>

@@ -23,6 +23,8 @@ import { mcpRoutes } from './routes/mcp.js'
 import { themeRoutes } from './routes/themes.js'
 import { voiceRoutes } from './routes/voice.js'
 import { restoreServerRecognizerState } from './services/voice/sensevoice.js'
+import { restoreTinyAsrState } from './services/voice/tinyasr.js'
+import { attachVoiceStream } from './routes/voice-stream.js'
 import { seedDefaults } from './seed.js'
 import { startScheduler } from './services/scheduler.js'
 import { APP_VERSION } from './version.js'
@@ -46,8 +48,9 @@ async function main() {
   // 初始化默认数据
   await seedDefaults()
 
-  // 恢复服务器语音模型上次的加载/卸载状态（已加载则预热进内存，已卸载保持释放）
+  // 恢复服务器语音模型上次的加载/卸载状态（按 active.json 单活恢复：SenseVoice 或 TinyASR 语言包）
   await restoreServerRecognizerState()
+  await restoreTinyAsrState()
 
   // 注册路由
   app.register(authRoutes, { prefix: '/api/auth' })
@@ -77,6 +80,8 @@ async function main() {
   app.register(themeRoutes, { prefix: '/api/themes' })
   // 语音记账：云 ASR 配置、服务器/本地离线模型管理、语音转写（cloud/server）
   app.register(voiceRoutes, { prefix: '/api/voice' })
+  // 服务端 TinyASR 流式识别 WebSocket（/api/voice/stream，挂在同一 HTTP server 的 upgrade 上）
+  attachVoiceStream(app)
 
   // 启动固定收支调度器
   startScheduler()
