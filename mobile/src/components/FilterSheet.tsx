@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, alpha, haptics, sheetShadow, glassSurfaceColor, inputTheme } from '@/theme';
@@ -115,16 +115,6 @@ export function FilterSheet({ visible, initial, onApply, onClose }: FilterSheetP
 
   const appliedCount = countActiveFilters(draft);
 
-  // Android 返回键关闭(Modal 替换为主 window 覆盖层后,需自行拦截返回键)
-  useEffect(() => {
-    if (!visible) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      onClose();
-      return true;
-    });
-    return () => sub.remove();
-  }, [visible, onClose]);
-
   // 入场动画(共享值驱动,替代 entering —— 见 useAppearAnimation.ts 顶部说明)
   const appear = useAppearProgress({ active: visible });
   const backdropAnim = useAnimatedStyle(() => ({ opacity: appear.value }));
@@ -133,12 +123,13 @@ export function FilterSheet({ visible, initial, onApply, onClose }: FilterSheetP
     transform: [{ translateY: (1 - appear.value) * 24 }],
   }));
 
-  // 主 window 覆盖层(替代 RN Modal):Android 上 Modal 的独立 Dialog 窗口在
-  // edge-to-edge 全屏设备上高度会被截断(底部缝隙),改用绝对定位覆盖层
+  // 全屏 Modal(透明):与 FormSheet 一致,必须盖住整个屏幕。
+  // 早期用 StyleSheet.absoluteFill 覆盖层,它只能盖住所在父容器,底部操作按钮会被 tab bar 压住;
+  // Android edge-to-edge 下需带 statusBarTranslucent + navigationBarTranslucent,否则高度被截断。
   if (!visible) return null;
 
   return (
-    <View style={StyleSheet.absoluteFill}>
+    <Modal visible transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
       <KeyboardAvoidingView style={{ flex: 1, justifyContent: 'flex-end' }} behavior="padding">
         <Animated.View style={[StyleSheet.absoluteFill, backdropAnim]}>
           <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' }} onPress={onClose} />
@@ -172,7 +163,7 @@ export function FilterSheet({ visible, initial, onApply, onClose }: FilterSheetP
             </Pressable>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             {/* 类型 */}
             <Text variant="label">类型(可多选)</Text>
             <View style={{ flexDirection: 'row', gap: 8, marginBottom: 16 }}>
@@ -298,6 +289,6 @@ export function FilterSheet({ visible, initial, onApply, onClose }: FilterSheetP
           </TextureSurface>
         </Animated.View>
       </KeyboardAvoidingView>
-    </View>
+    </Modal>
   );
 }

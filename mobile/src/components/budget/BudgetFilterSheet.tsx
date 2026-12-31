@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme, alpha, haptics, sheetShadow, glassSurfaceColor, inputTheme } from '@/theme';
@@ -110,16 +110,6 @@ export function BudgetFilterSheet({
 
   const appliedCount = countActiveBudgetFilters(draft);
 
-  // Android 返回键关闭
-  useEffect(() => {
-    if (!visible) return;
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-      onClose();
-      return true;
-    });
-    return () => sub.remove();
-  }, [visible, onClose]);
-
   const appear = useAppearProgress({ active: visible });
   const backdropAnim = useAnimatedStyle(() => ({ opacity: appear.value }));
   const sheetAnim = useAnimatedStyle(() => ({
@@ -127,10 +117,13 @@ export function BudgetFilterSheet({
     transform: [{ translateY: (1 - appear.value) * 24 }],
   }));
 
+  // 全屏 Modal(透明):与 FormSheet 一致,必须盖住整个屏幕。
+  // 页内 absoluteFill 覆盖层只能盖住所在父容器,底部操作按钮会被 tab bar 压住;
+  // Android edge-to-edge 下需带 statusBarTranslucent + navigationBarTranslucent,否则高度被截断。
   if (!visible) return null;
 
   return (
-    <View style={StyleSheet.absoluteFill}>
+    <Modal visible transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={onClose}>
       <KeyboardAvoidingView style={{ flex: 1, justifyContent: 'flex-end' }} behavior="padding">
         <Animated.View style={[StyleSheet.absoluteFill, backdropAnim]}>
           <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' }} onPress={onClose} />
@@ -164,7 +157,7 @@ export function BudgetFilterSheet({
             </Pressable>
           </View>
 
-          <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+          <ScrollView style={{ flexShrink: 1 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             {/* 类型 */}
             <Text variant="label">类型(可多选)</Text>
             <View style={{ flexDirection: 'row', gap: 8, marginBottom: 16 }}>
@@ -259,6 +252,6 @@ export function BudgetFilterSheet({
           </TextureSurface>
         </Animated.View>
       </KeyboardAvoidingView>
-    </View>
+    </Modal>
   );
 }

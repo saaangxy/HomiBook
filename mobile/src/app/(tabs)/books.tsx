@@ -1,7 +1,8 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import {
-  ActivityIndicator, ScrollView, View, Pressable, TextInput, Keyboard, Dimensions,
+  ActivityIndicator, ScrollView, View, Pressable, TextInput, Keyboard, Dimensions, Modal,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Screen } from '@/components/Screen';
 import { useTabBarInset } from '@/hooks/useTabBarInset';
 import * as Clipboard from 'expo-clipboard';
@@ -24,6 +25,7 @@ import type { Ledger, LedgerMember, ShareCodeItem } from '@/types';
 // 账本管理页:对齐网页端 CRUD(创建/编辑/删除/成员管理/分享码/加入/退出)
 export default function BooksPage() {
   const tabBarInset = useTabBarInset();
+  const insets = useSafeAreaInsets();
   const { colors, palette } = useTheme();
   const { ledgers, ledgersLoading, createLedger, refreshLedgers } = useUIShell();
   const { user } = useAuth();
@@ -439,13 +441,22 @@ export default function BooksPage() {
       </ScrollView>
 
       {/* ── 底部弹出表单 ── */}
-      {activeSheet && (
-        <Pressable style={{ position: 'absolute', inset: 0, backgroundColor: 'rgba(0,0,0,0.4)' }}
-          onPress={() => { setCreating(false); setEditing(null); setJoining(false); setManaging(null); }}>
+      {/* 用全屏 Modal 而非页内 absolute 覆盖层:页内覆盖层会被底部 tab bar 压住 */}
+      <Modal
+        visible={!!activeSheet}
+        transparent
+        animationType="none"
+        statusBarTranslucent
+        navigationBarTranslucent
+        onRequestClose={() => { setCreating(false); setEditing(null); setJoining(false); setManaging(null); }}
+      >
+        <Pressable
+          style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.4)' }}
+          onPress={() => { setCreating(false); setEditing(null); setJoining(false); setManaging(null); }}
+        >
           <Pressable style={{
-            position: 'absolute', bottom: 0, left: 0, right: 0,
             backgroundColor: colors.background, borderTopLeftRadius: 20, borderTopRightRadius: 20,
-            padding: 4, paddingBottom: kbH,
+            padding: 4, paddingBottom: Math.max(kbH, insets.bottom + 8),
           }} onPress={() => {}}>
             {activeSheet === 'create' && renderFormSheet('创建账本', handleCreate)}
             {activeSheet === 'edit' && renderFormSheet('编辑账本', handleEdit)}
@@ -453,7 +464,7 @@ export default function BooksPage() {
             {activeSheet === 'manage' && renderManageSheet()}
           </Pressable>
         </Pressable>
-      )}
+      </Modal>
 
       {/* 危险操作二次确认 */}
       <ConfirmSheet

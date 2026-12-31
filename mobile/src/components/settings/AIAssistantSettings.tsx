@@ -750,7 +750,7 @@ export function AIAssistantSettings() {
       />
 
       {/* 模型配置编辑弹窗 */}
-      <Modal visible={formOpen} transparent animationType="fade" onRequestClose={() => setFormOpen(false)}>
+      <Modal visible={formOpen} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setFormOpen(false)}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 20 }} onPress={() => setFormOpen(false)}>
           <ScrollView keyboardShouldPersistTaps="handled">

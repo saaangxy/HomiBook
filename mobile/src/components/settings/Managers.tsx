@@ -153,7 +153,7 @@ export function DictManager() {
         </View>
       )}
 
-      <Modal visible={adding} transparent animationType="fade" onRequestClose={() => setAdding(false)}>
+      <Modal visible={adding} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setAdding(false)}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 28 }} onPress={() => setAdding(false)}>
           <Pressable style={[{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 12 }, glassCardStyle(palette)]} onPress={() => {}}>
@@ -274,7 +274,7 @@ export function ApiKeyManager() {
         </View>
       )}
 
-      <Modal visible={creating} transparent animationType="fade" onRequestClose={() => setCreating(false)}>
+      <Modal visible={creating} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setCreating(false)}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 28 }} onPress={() => setCreating(false)}>
           <Pressable style={[{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 12 }, glassCardStyle(palette)]} onPress={() => {}}>
@@ -431,7 +431,7 @@ export function CategoryMappingManager({ dictGroups: _dictGroups }: { dictGroups
         </View>
       )}
 
-      <Modal visible={formOpen} transparent animationType="fade" onRequestClose={() => setFormOpen(false)}>
+      <Modal visible={formOpen} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setFormOpen(false)}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 24 }} onPress={() => setFormOpen(false)}>
           <ScrollView style={{ maxHeight: '80%' }} keyboardShouldPersistTaps="handled">
@@ -582,7 +582,7 @@ export function AccountMappingManager() {
         </View>
       )}
 
-      <Modal visible={formOpen} transparent animationType="fade" onRequestClose={() => setFormOpen(false)}>
+      <Modal visible={formOpen} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={() => setFormOpen(false)}>
         <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)', justifyContent: 'center', padding: 24 }} onPress={() => setFormOpen(false)}>
           <ScrollView keyboardShouldPersistTaps="handled">

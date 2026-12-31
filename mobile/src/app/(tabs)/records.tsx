@@ -2,7 +2,8 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dayjs from 'dayjs';
 import { ActivityIndicator, FlatList, Platform, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 import { useIsFocused } from 'expo-router';
-import { ArrowUpRight, ArrowDownRight, ArrowLeftRight, SlidersHorizontal, X, Copy, Trash2, CopyMinus, FileUp, Download, Save, Share2, ChevronDown, ChevronUp, Undo2 } from 'lucide-react-native';
+import { ArrowUpRight, ArrowDownRight, ArrowLeftRight, SlidersHorizontal, X, Copy, Trash2, CopyMinus, FileUp, Download, Save, Share2, ChevronDown, ChevronUp, Undo2, Hash } from 'lucide-react-native';
+import * as Clipboard from 'expo-clipboard';
 import { useTheme, alpha, haptics, glassCardStyle } from '@/theme';
 import { useUIShell, usePageRefresh } from '@/components/chrome/chrome';
 import { useRecords } from '@/stores/records';
@@ -63,6 +64,15 @@ const DayCard = memo(function DayCard({ date, records, index, onClone, onDelete,
   onUnoffset: (r: RecordItem) => void;
 }) {
   const { colors } = useTheme();
+  const copyId = async (r: RecordItem) => {
+    try {
+      await Clipboard.setStringAsync(r.id);
+      haptics.tap();
+      showToast('流水 ID 已复制');
+    } catch {
+      showToast('复制失败');
+    }
+  };
   return (
     <FadeInView index={index}>
       <Card className="px-5 py-4 mb-4">
@@ -75,12 +85,13 @@ const DayCard = memo(function DayCard({ date, records, index, onClone, onDelete,
                 ...(r.offsetAt
                   ? [{ key: 'unoffset', label: '取消平账', color: colors.transfer, icon: Undo2, onPress: () => onUnoffset(r) }]
                   : []),
+                { key: 'copyId', label: '复制ID', color: colors.muted, fg: colors.foreground, icon: Hash, onPress: () => void copyId(r) },
                 { key: 'clone', label: '克隆', color: colors.transfer, icon: Copy, onPress: () => onClone(r) },
                 { key: 'del', label: '删除', color: colors.expense, icon: Trash2, onPress: () => onDelete(r) },
               ]}
             >
               <Pressable onPress={() => onOpen(r)}>
-                <RecordRow record={r} showCopyId />
+                <RecordRow record={r} />
               </Pressable>
             </SwipeRow>
             {i < records.length - 1 && <View style={{ height: 14 }} />}

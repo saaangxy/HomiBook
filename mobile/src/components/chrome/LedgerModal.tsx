@@ -71,7 +71,7 @@ export function LedgerModal() {
   };
 
   return (
-    <Modal visible={ledgerOpen} transparent animationType="none" onRequestClose={closeLedger}>
+    <Modal visible={ledgerOpen} transparent animationType="none" statusBarTranslucent navigationBarTranslucent onRequestClose={closeLedger}>
       <View style={{ flex: 1, justifyContent: 'flex-end' }}>
         <Animated.View entering={FadeIn.duration(180)} style={StyleSheet.absoluteFill}>
           <Pressable style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.5)' }} onPress={closeLedger} />
