@@ -535,7 +535,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
     if (ar?.action === 'create') return !!ar.name.trim()
     return ownerPool.some(a => a.name === name) || pendingAccountNames.includes(name)
   }
-  const buildTransferResolutions = () => Object.entries(transferResolutions).flatMap(([rowIndex, t]) => {
+  const buildTransferResolutions = () => Object.entries(transferResolutions).flatMap(([rowIndex, t]): Array<{ rowIndex: number; toAccountId: string } | { rowIndex: number; toAccountName: string; toAccountType: string }> => {
     // 只提交仍缺转入账户的行(账户映射改动后行可能已解决)
     const idx = Number(rowIndex)
     if (!missingToTransfers.some(r => r.rowIndex === idx)) return []
@@ -570,7 +570,7 @@ export function ImportDialog({ open, onOpenChange, bookId, accounts, dictCodes, 
     return matchImportOwnerMember(sourceOwnerName, ownerMemberOptions) || ''
   }
   const unresolvedOwnerCount = ownerNames.filter(name => !ownerSelectValue(name)).length
-  const buildOwnerResolutions = () => Object.entries(ownerResolutions).flatMap(([sourceOwnerName, v]) => {
+  const buildOwnerResolutions = () => Object.entries(ownerResolutions).flatMap(([sourceOwnerName, v]): Array<{ sourceOwnerName: string; useDefault: boolean } | { sourceOwnerName: string; targetOwnerId: string }> => {
     if (v === '__default__') return [{ sourceOwnerName, useDefault: true }]
     return v ? [{ sourceOwnerName, targetOwnerId: v }] : []
   })

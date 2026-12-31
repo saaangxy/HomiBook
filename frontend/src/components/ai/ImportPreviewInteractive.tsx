@@ -309,7 +309,7 @@ export function ImportPreviewInteractive({ data, accountBookId, toolCallId, aiAr
   }
   const isTransferTargetResolved = (t?: TransferTargetState) =>
     !!t && (t.kind === 'existing' ? !!t.accountId : !!t.name.trim())
-  const buildTransferResolutions = () => Object.entries(transferResolutions).flatMap(([rowIndex, t]) => {
+  const buildTransferResolutions = () => Object.entries(transferResolutions).flatMap(([rowIndex, t]): Array<{ rowIndex: number; toAccountId: string } | { rowIndex: number; toAccountName: string; toAccountType: string }> => {
     const idx = Number(rowIndex)
     if (t.kind === 'existing') return t.accountId ? [{ rowIndex: idx, toAccountId: t.accountId }] : []
     const name = t.name.trim()

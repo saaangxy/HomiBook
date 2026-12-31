@@ -359,7 +359,7 @@ function buildCartesianOption(data: ChartData, t: ReturnType<typeof useChartThem
       },
     },
     yAxis,
-    series: series.map((s, si) => {
+    series: series.map((s) => {
       const mark = s.type
         ?? (data.chartType === 'area' ? 'area'
           : data.chartType === 'scatter' ? 'scatter'

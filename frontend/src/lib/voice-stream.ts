@@ -28,7 +28,11 @@ export class TinyAsrStreamClient {
   private connectTimer: ReturnType<typeof setTimeout> | null = null
   private finishTimer: ReturnType<typeof setTimeout> | null = null
 
-  constructor(private readonly callbacks: TinyAsrStreamCallbacks = {}) {}
+  private readonly callbacks: TinyAsrStreamCallbacks
+
+  constructor(callbacks: TinyAsrStreamCallbacks = {}) {
+    this.callbacks = callbacks
+  }
 
   connect(token: string): void {
     if (typeof WebSocket === 'undefined') {
