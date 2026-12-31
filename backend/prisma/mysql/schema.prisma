@@ -586,6 +586,9 @@ model OperationLog {
   entityLabel   String?     // 实体摘要快照（金额/名称等，便于列表展示）
   batchId       String?     // 批量操作批次标识（导入/合并/批量编辑/批量删除等）
   changes       String? @db.MediumText     // JSON: [{ field, before, after }]
+  // A8 批量撤销：该日志所属批次被撤销的时间 / 操作人（未撤销为空）
+  undoneAt      DateTime?
+  undoneBy      String?
   createdAt     DateTime    @default(now())
 
   @@index([accountBookId, createdAt])

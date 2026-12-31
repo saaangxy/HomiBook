@@ -16,8 +16,11 @@ const AI_BATCH_TOOLS = new Set([
   'copy_budgets',
 ])
 
-/** 以 AI 来源执行工具（操作日志 source=AI），批量工具附带 batchId */
-function executeToolWithContext(tool: ToolDef, args: any, ctx: ToolContext) {
+/**
+ * 以 AI 来源执行工具（操作日志 source=AI），批量工具附带 batchId。
+ * 同时供「用户确认后的续流执行」（chat/confirm.ts）复用，确保确认路径也按 AI 批次记录日志。
+ */
+export function executeToolWithContext(tool: ToolDef, args: any, ctx: ToolContext) {
   return runWithSource('AI', () => {
     if (AI_BATCH_TOOLS.has(tool.name)) patchRequestContext({ batchId: randomUUID() })
     return tool.execute(args, ctx)

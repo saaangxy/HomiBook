@@ -2,6 +2,7 @@ import {prisma} from '../../../app.js'
 import {ALL_TOOLS, peekImportOverrides, storeImportOverrides} from '../tools/index.js'
 import {assertIsMember, classifyToolError} from '../security.js'
 import {logToolCall} from '../audit.js'
+import {executeToolWithContext} from '../runtime/run-tool.js'
 import {buildChatMessages, findPendingToolMessage} from './history.js'
 import {continueWithLLM} from './continue.js'
 import type {EmitSSE} from './sse.js'
@@ -19,6 +20,7 @@ export interface ConfirmDecision {
  * 注意：这里仍直接调 `tool.execute`（历史路径），与 runtime/runTool 的差异是
  * 没有 validateArgs 与 assertMember —— 参数早已在弹卡前校验过，改接运行时要单独设计
  * 「已确认续流」入口，不要在这里硬塞分支。
+ * 写库执行统一走 `executeToolWithContext`，保证 AI 来源与批量操作批次号（操作日志归组）不丢失。
  */
 export async function runConfirmationTurn(opts: {
   userId: string
@@ -173,9 +175,9 @@ export async function runConfirmationTurn(opts: {
         }
         if (mergedArgs.fixedType == null && siblingPreview?.args?.fixedType != null) mergedArgs.fixedType = siblingPreview.args.fixedType
         if (userOverrides?.ownerId) mergedArgs.ownerId = userOverrides.ownerId
-        toolResult = { success: true, data: await tool.execute(mergedArgs, ctx), retryable: false }
+        toolResult = { success: true, data: await executeToolWithContext(tool, mergedArgs, ctx), retryable: false }
       } else {
-        toolResult = { success: true, data: await tool.execute(entry.args || {}, ctx), retryable: false }
+        toolResult = { success: true, data: await executeToolWithContext(tool, entry.args || {}, ctx), retryable: false }
       }
     } catch (err) {
       const info = classifyToolError(err)

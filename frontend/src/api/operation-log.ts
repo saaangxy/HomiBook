@@ -1,5 +1,5 @@
 import { api } from './http'
-import type { OperationLogItem, OperationLogListResult } from '@homibook/core'
+import type { OperationLogItem, OperationLogListResult, OperationUndoResult } from '@homibook/core'
 
 export interface OperationLogQuery {
   bookId: string
@@ -28,4 +28,7 @@ export const operationLogApi = {
     api.get<{ items: OperationLogItem[] }>(
       `/api/operation-logs/batch/${encodeURIComponent(batchId)}?bookId=${encodeURIComponent(bookId)}`,
     ),
+
+  undo: (bookId: string, batchId: string) =>
+    api.post<OperationUndoResult>('/api/operation-logs/undo', { bookId, batchId }),
 }

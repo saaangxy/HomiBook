@@ -36,6 +36,10 @@ import {
 import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from '@/components/ui/table'
+import {
+  AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
 
 const ACTION_BADGE_CLASS: Record<string, string> = {
   CREATE: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
@@ -81,40 +85,57 @@ function fieldLabel(entityType: string, field: string): string {
   return map?.[field] ?? field
 }
 
-function ChangeList({ entityType, changes }: { entityType: string; changes: OperationLogChange[] }) {
+function ChangeList({ entityType, action, changes }: { entityType: string; action?: string; changes: OperationLogChange[] }) {
   if (!changes || changes.length === 0) {
     return <span className="text-xs text-muted-foreground">无字段变更</span>
   }
+  const singleSide = action === 'CREATE' || action === 'DELETE'
+  const isCreate = action === 'CREATE'
   return (
-    <div className="space-y-1">
-      {changes.map((c, idx) => (
-        <div key={`${c.field}-${idx}`} className="flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="text-muted-foreground shrink-0">{fieldLabel(entityType, c.field)}：</span>
-          <span className="line-through text-muted-foreground break-all">
-            {formatChangeValue(c.field, c.before)}
+    <div className="flex flex-wrap items-center gap-1.5">
+      {changes.map((c, idx) => {
+        const label = fieldLabel(entityType, c.field)
+        const before = formatChangeValue(c.field, c.before)
+        const after = formatChangeValue(c.field, c.after)
+        const singleValue = isCreate ? after : before
+        const title = singleSide ? `${label}：${singleValue}` : `${label}：${before} → ${after}`
+        return (
+          <span
+            key={`${c.field}-${idx}`}
+            title={title}
+            className="inline-flex max-w-full items-center gap-1 rounded-md border bg-background/70 px-1.5 py-0.5 text-xs"
+          >
+            <span className="shrink-0 text-muted-foreground">{label}</span>
+            {singleSide ? (
+              <span className="truncate font-medium max-w-[220px]">{singleValue}</span>
+            ) : (
+              <>
+                <span className="truncate line-through text-muted-foreground max-w-[140px]">{before}</span>
+                <span className="text-muted-foreground">→</span>
+                <span className="truncate font-medium max-w-[160px]">{after}</span>
+              </>
+            )}
           </span>
-          <span className="text-muted-foreground">→</span>
-          <span className="font-medium break-all">
-            {formatChangeValue(c.field, c.after)}
-          </span>
-        </div>
-      ))}
+        )
+      })}
     </div>
   )
 }
 
-function ItemDetailRow({ item }: { item: OperationLogItem }) {
+function ItemDetailRow({ item, showHeader = true }: { item: OperationLogItem; showHeader?: boolean }) {
   return (
-    <div className="flex flex-col gap-1.5 px-4 py-3 border-t bg-muted/30 first:border-t-0">
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="text-muted-foreground">{formatDateTime(item.createdAt)}</span>
-        <Badge className={`${ACTION_BADGE_CLASS[item.action] ?? ''} border-transparent`}>
-          {OPERATION_ACTION_LABELS[item.action as keyof typeof OPERATION_ACTION_LABELS] ?? item.action}
-        </Badge>
-        <Badge variant="secondary">{OPERATION_ENTITY_LABELS[item.entityType as keyof typeof OPERATION_ENTITY_LABELS] ?? item.entityType}</Badge>
-        <span className="font-medium">{item.entityLabel || item.entityId}</span>
-      </div>
-      <ChangeList entityType={item.entityType} changes={item.changes} />
+    <div className="flex flex-col gap-1.5 px-4 py-2.5 border-t bg-muted/30 first:border-t-0">
+      {showHeader && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-muted-foreground">{formatDateTime(item.createdAt)}</span>
+          <Badge className={`${ACTION_BADGE_CLASS[item.action] ?? ''} border-transparent`}>
+            {OPERATION_ACTION_LABELS[item.action as keyof typeof OPERATION_ACTION_LABELS] ?? item.action}
+          </Badge>
+          <Badge variant="secondary">{OPERATION_ENTITY_LABELS[item.entityType as keyof typeof OPERATION_ENTITY_LABELS] ?? item.entityType}</Badge>
+          <span className="font-medium">{item.entityLabel || item.entityId}</span>
+        </div>
+      )}
+      <ChangeList entityType={item.entityType} action={item.action} changes={item.changes} />
     </div>
   )
 }
@@ -138,6 +159,9 @@ export function OperationLogPage() {
 
   // 展开的组（单条直接展开显示变更；批次展开显示明细）
   const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  // 待确认撤销的批次
+  const [undoTarget, setUndoTarget] = useState<OperationLogGroup | null>(null)
+  const [undoing, setUndoing] = useState(false)
 
   const groupKey = (g: OperationLogGroup, idx: number) => g.batchId ? `batch:${g.batchId}` : `single:${g.items[0]?.id ?? idx}`
 
@@ -187,6 +211,21 @@ export function OperationLogPage() {
       else next.add(key)
       return next
     })
+  }
+
+  const handleUndo = async () => {
+    if (!currentBookId || !undoTarget?.batchId) return
+    setUndoing(true)
+    try {
+      const res = await operationLogApi.undo(currentBookId, undoTarget.batchId)
+      toast.success(`已撤销该批次：恢复 ${res.restored} 条，还原 ${res.updated} 条，删除 ${res.deleted} 条`)
+      setUndoTarget(null)
+      await load(page)
+    } catch (e) {
+      toast.error(errorMessage(e, '撤销失败'))
+    } finally {
+      setUndoing(false)
+    }
   }
 
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
@@ -304,6 +343,7 @@ export function OperationLogPage() {
                 <TableHead className="w-32">操作人</TableHead>
                 <TableHead className="w-24">来源</TableHead>
                 <TableHead className="w-28">对象</TableHead>
+                <TableHead className="w-24">撤销</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -324,23 +364,22 @@ export function OperationLogPage() {
                         {formatDateTime(group.createdAt)}
                       </TableCell>
                       <TableCell>
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 min-w-0">
                           {group.batchId ? (
-                            <Badge variant="secondary">{group.summary}</Badge>
+                            <Badge variant="secondary" className="max-w-[520px] truncate" title={group.summary}>{group.summary}</Badge>
                           ) : (
                             <>
-                              <Badge className={`${ACTION_BADGE_CLASS[group.action] ?? ''} border-transparent`}>
+                              <Badge className={`${ACTION_BADGE_CLASS[group.action] ?? ''} border-transparent shrink-0`}>
                                 {OPERATION_ACTION_LABELS[group.action as keyof typeof OPERATION_ACTION_LABELS] ?? group.action}
                               </Badge>
-                              {preview && <span className="text-sm">{preview.entityLabel || preview.entityId}</span>}
+                              {preview && (
+                                <span className="text-sm truncate max-w-[520px]" title={preview.entityLabel || preview.entityId}>
+                                  {preview.entityLabel || preview.entityId}
+                                </span>
+                              )}
                             </>
                           )}
                         </div>
-                        {single && preview && (
-                          <div className="mt-1">
-                            <ChangeList entityType={preview.entityType} changes={preview.changes} />
-                          </div>
-                        )}
                       </TableCell>
                       <TableCell className="text-xs">{group.actorName || '-'}</TableCell>
                       <TableCell className="text-xs text-muted-foreground">
@@ -350,12 +389,31 @@ export function OperationLogPage() {
                         {OPERATION_ENTITY_LABELS[group.entityType as keyof typeof OPERATION_ENTITY_LABELS] ?? group.entityType}
                         {group.count > 1 ? ` ×${group.count}` : ''}
                       </TableCell>
+                      <TableCell>
+                        {group.batchId ? (
+                          group.undone ? (
+                            <Badge variant="secondary">已撤销</Badge>
+                          ) : group.undoable ? (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-7 px-2 text-xs"
+                              disabled={undoing}
+                              onClick={(e) => { e.stopPropagation(); setUndoTarget(group) }}
+                            >
+                              <RotateCcw size={12} className="mr-1" /> 撤销
+                            </Button>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">不可撤销</span>
+                          )
+                        ) : null}
+                      </TableCell>
                     </TableRow>
                     {isOpen && (
-                      <TableRow>
-                        <TableCell colSpan={6} className="p-0">
+                      <TableRow className="hover:bg-transparent">
+                        <TableCell colSpan={7} className="p-0">
                           {group.items.map((item) => (
-                            <ItemDetailRow key={item.id} item={item} />
+                            <ItemDetailRow key={item.id} item={item} showHeader={!!group.batchId} />
                           ))}
                         </TableCell>
                       </TableRow>
@@ -380,6 +438,25 @@ export function OperationLogPage() {
           </Button>
         </div>
       )}
+
+      {/* 撤销批次确认 */}
+      <AlertDialog open={!!undoTarget} onOpenChange={(open) => { if (!open && !undoing) setUndoTarget(null) }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>撤销该批次</AlertDialogTitle>
+            <AlertDialogDescription>
+              将按该批次的 {undoTarget?.count ?? 0} 条操作记录反向还原：修改的字段恢复原值、删除的记录从回收站恢复、新建的记录移入回收站。
+              若其中条目在批量操作后又被修改（或关联账户已在回收站），撤销会被整体拒绝。是否继续？
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={undoing}>取消</AlertDialogCancel>
+            <Button onClick={() => void handleUndo()} disabled={undoing}>
+              {undoing ? '撤销中...' : '确认撤销'}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

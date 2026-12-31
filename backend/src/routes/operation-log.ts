@@ -15,6 +15,11 @@ import { prisma, rawPrisma } from '../app.js'
 import { authenticate, assertIsMember } from '../middleware/auth.js'
 import { zSchema } from '../lib/schema-helpers.js'
 import { dayStart, dayEnd } from '../lib/date-time.js'
+import {
+  isBatchUndoable,
+  OperationUndoConflictError,
+  undoOperationBatch,
+} from '../services/operation-undo.js'
 
 const ACCOUNT_FIELDS = new Set(['accountId', 'fromAccountId', 'toAccountId'])
 const MAX_SCAN_ROWS = 5000
@@ -38,6 +43,7 @@ function parseLogRow(row: any): OperationLogItem {
     entityLabel: row.entityLabel ?? null,
     batchId: row.batchId ?? null,
     changes: Array.isArray(changes) ? changes : [],
+    undoneAt: row.undoneAt instanceof Date ? row.undoneAt.toISOString() : (row.undoneAt ? String(row.undoneAt) : null),
     createdAt: row.createdAt instanceof Date ? row.createdAt.toISOString() : String(row.createdAt),
   }
 }
@@ -115,6 +121,7 @@ function groupLogs(items: OperationLogItem[]): OperationLogGroup[] {
       const entityLabel = OPERATION_ENTITY_LABELS[newest.entityType as keyof typeof OPERATION_ENTITY_LABELS] || newest.entityType
       summary = `${actionLabel}${entityLabel}`
     }
+    const undone = sorted.some((i) => !!i.undoneAt)
     groups.push({
       batchId,
       items: sorted,
@@ -125,6 +132,8 @@ function groupLogs(items: OperationLogItem[]): OperationLogGroup[] {
       action: newest.action,
       entityType: newest.entityType,
       count: sorted.length,
+      undoable: !!batchId && !undone && isBatchUndoable(sorted),
+      undone,
     })
   }
   groups.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
@@ -232,5 +241,29 @@ export async function operationLogRoutes(app: FastifyInstance) {
     })
     const items = await resolveReferenceValues(rows.map(parseLogRow))
     return { items }
+  })
+
+  // A8 批量操作撤销：按批次反向还原（整批原子；冲突或不可撤销返回 409）
+  app.post('/undo', {
+    schema: {
+      description: '撤销一个批量操作批次（按批次日志反向还原，冲突或不可撤销时整批拒绝）',
+      tags: ['操作日志'],
+      body: zSchema(z.object({
+        bookId: z.string().min(1),
+        batchId: z.string().min(1),
+      })),
+    },
+  }, async (req, reply) => {
+    const { bookId, batchId } = req.body as { bookId: string; batchId: string }
+    const userId = (req as any).user.id as string
+    try {
+      await assertIsMember(bookId, userId)
+      return await undoOperationBatch(bookId, batchId)
+    } catch (e: any) {
+      if (e instanceof OperationUndoConflictError) {
+        return reply.status(409).send({ message: e.message, conflicts: e.conflicts })
+      }
+      return reply.status(e?.statusCode || 500).send({ message: e?.message || '撤销失败' })
+    }
   })
 }

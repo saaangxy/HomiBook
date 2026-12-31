@@ -104,6 +104,8 @@ export interface OperationLogItem {
   entityLabel: string | null;
   batchId: string | null;
   changes: OperationLogChange[];
+  /** A8：所属批次是否已被撤销（撤销时间） */
+  undoneAt: string | null;
   createdAt: string;
 }
 
@@ -118,6 +120,29 @@ export interface OperationLogGroup {
   action: string;
   entityType: string;
   count: number;
+  /** A8：该批次是否可撤销（仅 CREATE/UPDATE/DELETE 批次且未撤销） */
+  undoable: boolean;
+  /** A8：该批次是否已撤销 */
+  undone: boolean;
+}
+
+/** A8 批量撤销冲突条目（当前状态已不允许还原） */
+export interface OperationUndoConflict {
+  entityType: string;
+  entityId: string;
+  entityLabel: string | null;
+  field?: string;
+  reason: string;
+}
+
+/** A8 批量撤销结果（restored/updated/deleted 为按撤销动作统计的实体数） */
+export interface OperationUndoResult {
+  success: true;
+  batchId: string;
+  undone: number;
+  restored: number;
+  updated: number;
+  deleted: number;
 }
 
 export interface TrashItem {
